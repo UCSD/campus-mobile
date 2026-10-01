@@ -70,6 +70,7 @@ flutter:
     - assets/images/tgpt/
     - assets/esri_map_assets/
     - assets/images/circles/
+    - assets/data/campus_districts.json
     - .env
   fonts:
     - family: Refrigerator Deluxe
