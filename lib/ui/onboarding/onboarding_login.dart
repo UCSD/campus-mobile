@@ -1,6 +1,7 @@
 import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/providers/user.dart';
+import 'package:campus_mobile_experimental/core/services/remembered_username.dart';
 import 'package:campus_mobile_experimental/ui/common/alert_dialog_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,21 +16,50 @@ class OnboardingLogin extends StatefulWidget {
 class _OnboardingLoginState extends State<OnboardingLogin> {
   /// STATES
   var _passwordObscured = true;
+  var _rememberUsername = false;
 
   /// PROVIDERS
   late UserDataProvider _userDataProvider;
 
+  /// SERVICES
+  final _rememberedUsernameService = RememberedUsernameService();
+
   final _emailTextFieldController = TextEditingController();
   final _passwordTextFieldController = TextEditingController();
 
-  late final _screenWidth = MediaQuery.sizeOf(context).width;
-  late final _screenHeight = MediaQuery.sizeOf(context).height;
+  @override
+  void initState() {
+    super.initState();
+    _loadRememberedUsername();
+  }
+
+  /// Prefills the email field with the previously remembered username when
+  /// "Remember Username" was enabled during an earlier login.
+  Future<void> _loadRememberedUsername() async {
+    final bool enabled = await _rememberedUsernameService.readOptIn();
+    final String? rememberedUsername = enabled ? await _rememberedUsernameService.read() : null;
+    if (!mounted) return;
+    setState(() {
+      _rememberUsername = enabled;
+      _emailTextFieldController.text = rememberedUsername ?? '';
+    });
+  }
+
+  @override
+  void dispose() {
+    _emailTextFieldController.dispose();
+    _passwordTextFieldController.dispose();
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _userDataProvider = context.watch();
   }
+
+  late final _screenWidth = MediaQuery.sizeOf(context).width;
+  late final _screenHeight = MediaQuery.sizeOf(context).height;
 
   @override
   Widget build(BuildContext context) =>
@@ -130,7 +160,11 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
 
         // Password Input
         _buildPasswordField(),
-        const SizedBox(height: 20.0),
+        const SizedBox(height: 6.0),
+
+        // Remember Username opt-in
+        _buildRememberUsernameCheckbox(),
+        const SizedBox(height: 6.0),
 
         // SIGN IN and Forgot Password?
         Row(
@@ -164,48 +198,38 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
                     ),
                   ),
                 ),
-                onPressed: _userDataProvider.isLoading
-                    ? null
-                    : () {
-                        _userDataProvider
-                            .manualLogin(_emailTextFieldController.text, _passwordTextFieldController.text)
-                            .then((isLoggedIn) async {
-                              if (isLoggedIn) {
-                                Navigator.pushNamedAndRemoveUntil(context, RoutePaths.ONBOARDING_INITIAL, (_) => false);
-                              } else {
-                                showAlertDialog(context);
-                              }
-                            });
-                      },
+                onPressed: _userDataProvider.isLoading ? null : _handleSignIn,
               ),
             ),
 
             // the spacer in between sign in and forgot password
             // SizedBox(width: _screenWidth * 0.202),
-            Padding(
-              padding: EdgeInsets.only(right: MediaQuery.of(context).size.width * ((1 - 0.74444444) / 2) + 6),
-              child: GestureDetector(
-                child: Semantics(
-                  hint: 'press to be redirected to the UCSD Password reset page',
-                  child: const Text(
-                    'Forgot Password?',
-                    style: const TextStyle(
-                      color: const Color(0xFF00629B),
-                      height: 1.42857143,
-                      decoration: TextDecoration.underline,
-                      fontSize: 18.0,
-                    ), // Light Blue
+            Flexible(
+              child: Padding(
+                padding: EdgeInsets.only(right: MediaQuery.of(context).size.width * ((1 - 0.74444444) / 2) + 6),
+                child: GestureDetector(
+                  child: Semantics(
+                    hint: 'press to be redirected to the UCSD Password reset page',
+                    child: const Text(
+                      'Forgot Password?',
+                      style: const TextStyle(
+                        color: const Color(0xFF00629B),
+                        height: 1.42857143,
+                        decoration: TextDecoration.underline,
+                        fontSize: 18.0,
+                      ), // Light Blue
+                    ),
                   ),
+                  onTap: () async {
+                    try {
+                      // TODO: Update link to redirect to password reset - December 2025
+                      String link = 'https://acms.ucsd.edu/students/accounts-and-passwords/index.html';
+                      await launchUrl(Uri.parse(link), mode: LaunchMode.inAppBrowserView);
+                    } catch (e) {
+                      // an error occurred, do nothing
+                    }
+                  },
                 ),
-                onTap: () async {
-                  try {
-                    // TODO: Update link to redirect to password reset - December 2025
-                    String link = 'https://acms.ucsd.edu/students/accounts-and-passwords/index.html';
-                    await launchUrl(Uri.parse(link), mode: LaunchMode.inAppBrowserView);
-                  } catch (e) {
-                    // an error occurred, do nothing
-                  }
-                },
               ),
             ),
           ],
@@ -344,6 +368,56 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
       _passwordObscured = !_passwordObscured;
     });
   }
+
+  /// Stores or clears the remembered username when signing in, then logs in.
+  /// Password handling and authentication are left untouched in
+  /// [UserDataProvider.manualLogin].
+  Future<void> _handleSignIn() async {
+    final String username = _emailTextFieldController.text.trim();
+    if (_rememberUsername && username.isNotEmpty) {
+      await _rememberedUsernameService.writeOptIn(true);
+      await _rememberedUsernameService.write(username);
+    } else {
+      await _rememberedUsernameService.clear();
+    }
+    if (!mounted) return;
+    _userDataProvider.manualLogin(_emailTextFieldController.text, _passwordTextFieldController.text).then((
+      isLoggedIn,
+    ) async {
+      if (isLoggedIn) {
+        Navigator.pushNamedAndRemoveUntil(context, RoutePaths.ONBOARDING_INITIAL, (_) => false);
+      } else {
+        showAlertDialog(context);
+      }
+    });
+  }
+
+  Future<void> _setRememberUsername(bool remember) async {
+    if (!mounted) return;
+    setState(() {
+      _rememberUsername = remember;
+    });
+    if (!remember) {
+      await _rememberedUsernameService.clear();
+    }
+  }
+
+  Widget _buildRememberUsernameCheckbox() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 10.0),
+    child: FractionallySizedBox(
+      widthFactor: 0.74444444,
+      child: CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        value: _rememberUsername,
+        onChanged: (bool? value) => _setRememberUsername(value ?? false),
+        title: const Text(
+          'Remember Username',
+          style: TextStyle(fontFamily: 'Brix Sans', fontSize: 16.0, height: 1.2778, color: Color(0xFF182B49)),
+        ),
+      ),
+    ),
+  );
 
   void showAlertDialog(BuildContext context) {
     showDialog(
