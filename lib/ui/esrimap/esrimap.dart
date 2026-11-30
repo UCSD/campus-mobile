@@ -1039,6 +1039,12 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
     final prefetch = _showRouteFields ? null : _prefetch.lookup(query);
     final readyResults = prefetch?.result;
     _prefetch.clear();
+    for (final cat in _categories) {
+      final matchesCat =
+          (cat.poiClassValue.toLowerCase().contains(q) || cat.label.toLowerCase().contains(q)) &&
+          !matched.contains(cat.poiClassValue);
+      if (matchesCat) matched.insert(0, cat.poiClassValue);
+    }
 
     setState(() {
       _isSearching = readyResults == null;
@@ -1098,6 +1104,17 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
     }
   }
 
+  /// Runs one Study aggregation leg, degrading to an empty list on failure so
+  /// a single dead request yields partial results instead of a full error.
+  Future<List<MapSearchResult>> _studyLeg(Future<List<MapSearchResult>> leg) async {
+    try {
+      return await leg;
+    } catch (e) {
+      debugPrint('Study search leg failed: $e');
+      return [];
+    }
+  }
+
   /// Category search: queries matching locations and plots pins on the map.
   Future<void> _performCategorySearch(EsriSearchCategory category) async {
     _cancelPendingSearch();
@@ -1121,8 +1138,25 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
     try {
       var isRec = category.poiClassValue == 'Recreation Facilities';
       var allResults = <MapSearchResult>[];
+      final isStudy = category.poiClassValue == 'Library';
 
-      if (isRec) {
+      if (isStudy) {
+        final legs = await Future.wait([
+          _studyLeg(EsriMapSearchService.queryBuildings('library')),
+          _studyLeg(EsriMapSearchService.queryPOIsByClass('Student Services')),
+          // Load-bearing keyword: it matches the "Computer Labs" subcategory
+          // label and keeps the payload small; mergeStudyResults validates
+          // subtitles for precision.
+          _studyLeg(EsriMapSearchService.queryPOIs('Computer Lab')),
+          _studyLeg(EsriMapSearchService.fetchStudyExceptions()),
+        ]);
+        allResults = EsriMapSearchService.mergeStudyResults(
+          libraryBuildings: legs[0],
+          studentServices: legs[1],
+          computerLabs: legs[2],
+          exceptions: legs[3],
+        );
+      } else if (isRec) {
         final baseSearch = EsriMapSearchService.queryPOIsByClass(category.poiClassValue);
         final extraSearches = <Future<List<MapSearchResult>>>[
           EsriMapSearchService.queryBuildings('gym'),
