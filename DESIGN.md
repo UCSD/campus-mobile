@@ -1,6 +1,6 @@
 # Esri Map Stabilization
 
-Status: implementation in progress. Steps 1–12 are merged and marked DONE. Step 13 deferred/shared optional loading and map-type selection are implemented and verified. Final verification remains pending. The user authorized autonomous PR creation and merge into `dev-esri-map`, and explicitly deferred physical Android/iOS validation and startup timings.
+Status: final verification in progress. Steps 1–13 are merged and marked DONE. Step 14 automated verification is complete. Native/emulator outcome recording remains pending. The user authorized autonomous PR creation and merge into `dev-esri-map`, and explicitly deferred physical Android/iOS validation and startup timings.
 
 Baseline: `dev-esri-map`, commit `721072906`.
 
@@ -319,7 +319,7 @@ Branch: `step-12-esri-map-lifecycle-cleanup`, from integration commit `7a6198073
 
 ## Deferred Optional Loading Verification (Step 13)
 
-Branch: `step-13-esri-map-optional-loads`, from integration commit `37101a9ee`.
+Branch: `step-13-esri-map-optional-loads`, from integration commit `37101a9ee`. PR #2419 merged in `c38c019a1` after its `precommit` check passed; DONE-marker cleanup was pushed in `4477c0b7b`.
 
 - Tests-first commit `c9be2eda8` adds five controlled optional-loading tests. The first run could not compile before the seams existed. After unimplemented seams in `0b8874695`, all five executed and failed.
 - `323f54138` shares construction attempts, validates operational layers before caching, attaches each instance once, and starts independent optional preloads once after readiness with master and individual flags. Three tests passed; the two selection tests remained red.
@@ -328,6 +328,20 @@ Branch: `step-13-esri-map-optional-loads`, from integration commit `37101a9ee`.
 - The same five tests cover readiness deferral, both master flags and individual layer flags, independent preload failure, shared construction/load attempts, basemap construction failure followed by recovery, metadata retry without reconstruction, latest selection including displayed-type reselection, stale-error suppression, valid layer caching, rejection of empty/null-containing lists, duplicate insertion, and removal during construction/selection. SDK-free adapters use the actual shared production helpers and owned-load coordinator.
 - Relevant Esri tests: 73 passed. Full suite: 171 passed. Scoped production plus startup-test analysis: the same 18 existing diagnostics (6 warnings, 12 info), no new diagnostics. Formatting and final diff checks passed.
 - Physical Android/iOS validation and startup/first-layer activation timings are deferred by explicit user authorization. The centered startup spinner remains hidden; the nonvisual loading semantics remain intact.
+
+## Final Automated Verification (Step 14)
+
+Verification branch: `step-14-esri-map-final-tests`, from integration commit `4477c0b7b`. This step verifies existing behavior and introduces no production code or manufactured failing tests.
+
+- `flutter test test/ui/esrimap test/core/services/esrimap_basemap_factory_test.dart test/core/services/esrimap_config_service_test.dart`: 73 passed, exit 0.
+- `flutter test`: 171 passed, exit 0.
+- `flutter analyze lib/ui/esrimap lib/core/services/esri_map_services`: exit 1, the same 18 existing diagnostics (6 warnings, 12 info), no new diagnostics. Analysis of the viewport, all Esri UI tests, and configuration retry tests is clean, exit 0.
+- Viewport coverage includes both prescribed sizes, tight local constraints, first-frame deferral, integrated parent-data layout, retained child state across tabs/errors/retries and keyboard resizing, hidden visual spinner, loading semantics, blocked input, disabled pending Reload, and removal before deferred mounting.
+- Controlled startup coverage includes both attachment orders, listener-before-assignment ordering, partial-listener rollback, repeated/reentrant attachment, current SDK completion before load futures, active-plus-warning readiness, immediate metadata/rendering failures, and no post-readiness startup mutation.
+- Retry/visibility coverage includes configuration cache eviction and concurrent retry, failed-resource `retryLoad`, independent retry-wait release, repeated Reload with pending loads, loaded-resource rendering-recovery limitations, current/null lifecycle state, Home/background timeout cancellation, resumed fresh deadlines, and SDK progress preserving an existing deadline.
+- Cleanup/optional coverage includes owned pending-load cancellation, settled-load removal, portal/temporary-map disposal, late location starts after replacement/timeout/removal, observer/subscription cleanup, no late native reads or new work, flagged deferred preloads, shared construction/loading, invalid-layer rejection, failed construction and metadata retry, single insertion, and out-of-order selection including displayed-type reselection.
+- Final diff checks passed. Source inspection confirms the basemap factory has no autonomous retry listeners/timers and the screen does not dispose the native controller. The only production files changed from the baseline are the planned screen, viewport, configuration service, and basemap factory.
+- These checks exercise SDK-free adapters and fake native children. Physical rendering, partial-content acceptance, timeout suitability, camera retention on actual devices, and network/rendering recovery still require the explicitly deferred phone scenarios.
 
 ## Completion Criteria
 
