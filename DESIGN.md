@@ -1,6 +1,6 @@
 # Esri Map Stabilization
 
-Status: implementation in progress. Viewport integration, repeat-safe construction, attachment, native-action guards, initial readiness, visibility/timeout handling, and configuration retry are complete. Retained-map retry is implemented and awaiting Step 11 human review. Full lifecycle cleanup and deferred optional loads remain pending.
+Status: implementation in progress. Steps 1–11 are merged and marked DONE. Step 12 lifecycle cleanup is implemented and verified; deferred optional loads remain pending. The user authorized autonomous PR creation and merge into `dev-esri-map`, and explicitly deferred physical Android/iOS validation and startup timings.
 
 Baseline: `dev-esri-map`, commit `721072906`.
 
@@ -293,7 +293,7 @@ Implementation branch: `step-10-esri-map-config-retry`, created from `dev-esri-m
 
 ## Retained-map Retry Verification (Step 11)
 
-Implementation branch: `step-11-esri-map-retained-retry`, created from `dev-esri-map` at `d47e4a31b` after Step 10's merge and cleanup. Step 11 awaits human review and is not marked DONE.
+Implementation branch: `step-11-esri-map-retained-retry`, created from `dev-esri-map` at `d47e4a31b` after Step 10's merge and cleanup. Merged in `33fc8392f` (PR #2417); DONE-marker cleanup was pushed in `7a6198073`.
 
 - Tests-first commit: `4ba242062`, adding five controlled-event widget tests to `test/ui/esrimap/esrimap_startup_test.dart`. The initial run could not compile before the retry seams existed. `2e94f692c` exposes unimplemented retry coordination, a shared attachment entry point, an injectable SDK retry callback, and an unconnected viewport retry-pending parameter. All five new tests then executed and failed; all 41 earlier startup/viewport/layout tests passed. No retry implementation preceded the tests commit.
 - `f094442f8` implements `EsriMapStartupRetry` in the existing screen file. It publishes one retry wait before callbacks, shares that wait across repeated Reload calls, and releases it on readiness, failure, or timeout independently of configuration and SDK futures. Configuration initialization is reused before map creation; an existing map retries attachment directly. Awaited configuration continuations check liveness and wait identity. Disposal releases the retry wait without updating removed-screen state. One new test passed at this increment; four remained red.
@@ -306,6 +306,16 @@ Implementation branch: `step-11-esri-map-retained-retry`, created from `dev-esri
 - `flutter analyze --no-pub test/ui/esrimap/esrimap_startup_test.dart`: passed, no issues, exit code 0.
 - `flutter analyze --no-pub lib/ui/esrimap lib/core/services/esri_map_services`: exit code 1, the same 18 existing diagnostics (6 warnings and 12 informational), with no new diagnostics. Formatting and final diff checks passed.
 - Staged behavior: the independent retry wait is now cleaned up on disposal, but full SDK-load cancellation and location-source cleanup remain Step 12. Map-type selection and deferred/shared optional loads remain Step 13 by explicit user instruction; the centered startup spinner remains hidden. No explicit loaded-resource rendering-recovery operation is enabled: Reload resumes observation, and only actual SDK readiness clears a persisting rendering failure. No device or native-build validation was performed for Step 11. Phone retry/timeout/network scenarios, confirmation of native retention, and startup timings remain pending.
+
+## Lifecycle Cleanup Verification (Step 12)
+
+Branch: `step-12-esri-map-lifecycle-cleanup`, from integration commit `7a6198073`.
+
+- Tests-first commit `d095ac31f` adds five controlled lifecycle tests. After unimplemented seams in `459ea34ed`, all five executed and failed while the 46 prior startup/viewport/layout tests passed.
+- `ee8c19b78` implements shared owned load attempts, cancellation, portal/temporary-map construction, and attachment subscription cleanup. Four new tests passed; the location test remained red. `e0aeed528` retains original location start futures, stops replaced/active sources, and stops captured sources again after late completion. All 33 startup tests then passed.
+- `4e23978b9` connects the screen to those helpers. Resources are owned before explicit or attachment-triggered loads; settled resources are pruned. Disposal marks the screen removed first, releases retry waits, removes observers/listeners/timers, cancels pending loads, and stops captured sources without controller access or state updates. The native view retains controller-disposal ownership. All remaining screen SDK load calls use the owned adapter. Portal-item and basemap-factory dependencies are tracked too.
+- Relevant Esri tests: 68 passed. Full suite: 166 passed. Startup test analysis: clean. Scoped production analysis: the same 18 existing diagnostics (6 warnings, 12 info), no new diagnostics. Formatting and final diff checks passed.
+- Optional construction validation and deferred/shared preloads remain Step 13. Physical-phone scenarios and startup timings are explicitly deferred by user authorization; automated results do not establish native stabilization.
 
 ## Completion Criteria
 
