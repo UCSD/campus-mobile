@@ -1,6 +1,6 @@
 # Esri Map Stabilization
 
-Status: implementation in progress. Viewport integration is complete. Repeat-safe construction is implemented and awaiting Step 5 human review. Attachment, startup readiness, retained-map retry, and lifecycle cleanup remain pending.
+Status: implementation in progress. Viewport integration and repeat-safe construction are complete. Attachment is implemented and awaiting Step 6 human review. Native-action guards, startup readiness, retained-map retry, and full lifecycle cleanup remain pending.
 
 Baseline: `dev-esri-map`, commit `721072906`.
 
@@ -174,7 +174,7 @@ Verification branch: `step-04-esri-map-viewport-integration`, created from `dev-
 
 ## Repeat-safe Construction Verification (Step 5)
 
-Implementation branch: `step-05-esri-map-repeat-safe-construction`, created from `dev-esri-map` at `4d38e6a08` after Step 4's merge and cleanup. Step 5 awaits human review and is not marked DONE.
+Implementation branch: `step-05-esri-map-repeat-safe-construction`, created from `dev-esri-map` at `4d38e6a08` after Step 4's merge and cleanup. The user merged Step 5 in `43e353696` (PR #2411) and explicitly instructed `continue`. Step 5 is marked DONE; cleanup was pushed in `d8dac8a8d`.
 
 - Tests-first commit: `e0e133406`, adding five tests in `test/ui/esrimap/esrimap_startup_test.dart`. The first run failed to compile because the injection seam did not exist. After extracting the existing initialization logic in `60d9acb77`, all five tests ran and failed against baseline behavior; all 10 viewport tests still passed.
 - `EsriMapInitialization` is a small mixin in the existing `esrimap.dart`, shared by the stateful screen and the SDK-free test probe. It retains screen-owned map/cache state and uses injectable configuration, construction, and state-notification callbacks. It does not create another screen or controller.
@@ -186,6 +186,21 @@ Implementation branch: `step-05-esri-map-repeat-safe-construction`, created from
 - `flutter analyze --no-pub test/ui/esrimap/esrimap_startup_test.dart test/ui/esrimap/esrimap_viewport_test.dart`: passed, no issues, exit code 0.
 - `flutter analyze --no-pub lib/ui/esrimap lib/core/services/esri_map_services`: exit code 1, the same 19 pre-existing diagnostics (7 warnings and 12 informational diagnostics); no new diagnostics. Formatting and final diff checks passed.
 - Staged behavior: `_onMapViewReady` temporarily awaits the configuration attempt and records successful map assignment. Step 6 implements attachment from both initialization orders and attachment-failure recovery. The real configuration service's failed asset-cache recovery remains Step 10; these tests inject configuration failures rather than claim that recovery is implemented. Only the default basemap is cached now; deferred optional construction and activation remain Step 13. Native phone scenarios and startup timing remain pending.
+
+## Attachment Verification (Step 6)
+
+Implementation branch: `step-06-esri-map-attach-once`, created from `dev-esri-map` at `d8dac8a8d` after Step 5's merge and cleanup. Step 6 awaits human review and is not marked DONE.
+
+- Tests-first commit: `3205b0974`, adding five attachment tests to `test/ui/esrimap/esrimap_startup_test.dart`. The initial run failed to compile because the view-ready injection seam did not exist. After extracting the current attachment callbacks in `f35af0f74`, all five new tests ran and failed; the five construction tests and all 10 viewport tests still passed.
+- `fe085c72d` made `_onMapViewReady()` synchronous and added `_attachMapIfReady()` calls from view readiness and `_initMap()`, including the retained-map path. Attachment requires a live screen, a ready view, a constructed map, and no successful or in-progress attachment. The in-progress guard handles reentrant setup callbacks. At this increment, three attachment tests passed and the two failure-recovery tests still failed.
+- Authentication and the existing location/viewpoint listeners are registered before controller, overlay, and location-display setup. `_mapAttached` is set immediately before `arcGISMap` assignment so synchronous SDK events see the correct flag. Location starts only after successful assignment. The existing controller, map, overlays, and camera are retained.
+- `6e642f3e5` added rollback for synchronous authentication, listener-registration, view-configuration, and assignment failures. Each newly registered subscription is tracked immediately, cancelled on failure, and removed from the owned list. The attachment flag is cleared and the existing error overlay is activated. Subscription cancellation errors are logged without preventing remaining cleanup. Successful subscriptions are retained and cancelled during disposal, extending the prior viewpoint cleanup to the location listener as required for attachment rollback.
+- The five controlled-event tests cover map-before-view ordering, view-before-map attachment before configuration settles, listener-before-assignment ordering and synchronous events, repeated/reentrant callbacks without duplicate attachment, partial-setup rollback, assignment rollback, retained-map/camera retry, and rejection of a view-ready notification on a removed screen. Final review strengthened the setup-failure test to retry through initialization, exercising the existing Reload path.
+- `flutter test --no-pub test/ui/esrimap/esrimap_startup_test.dart test/ui/esrimap/esrimap_viewport_test.dart`: passed, 20 tests, exit code 0. The final strengthened startup test file was rerun: all 10 tests passed.
+- `flutter test --no-pub`: passed, 130 tests, exit code 0.
+- `flutter analyze --no-pub test/ui/esrimap/esrimap_startup_test.dart test/ui/esrimap/esrimap_viewport_test.dart`: passed, no issues, exit code 0. The final startup test file also analyzes cleanly.
+- `flutter analyze --no-pub lib/ui/esrimap lib/core/services/esri_map_services`: exit code 1, the same 19 pre-existing diagnostics (7 warnings and 12 informational diagnostics); no new diagnostics. Formatting and final diff checks passed.
+- Staged behavior: native-action guards remain Step 7; required-resource subscriptions/readiness remain Step 8; full retry handling remains Step 11; complete callback, pending-load, and location-source cleanup remains Step 12. Existing optional preloads still start after attachment; Step 13 defers them until initial readiness. Physical Android/iOS scenarios and startup timing remain pending; these SDK-free tests do not establish native stabilization.
 
 ## Completion Criteria
 
