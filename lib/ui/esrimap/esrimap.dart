@@ -92,13 +92,20 @@ Widget buildEsriMapViewport({
           ],
         ),
       ),
-      isLoading: isLoading,
+      isLoading: isLoading && isActiveTab && errorMessage == null,
       errorMessage: errorMessage,
       onRetry: onRetry,
       isRetryPending: false,
       isActiveTab: isActiveTab,
     ),
   ),
+);
+
+/// Screen stack shared with SDK-free tests of the Scaffold's body constraints.
+Widget buildEsriMapStack({required List<Widget> children}) => SizedBox.expand(
+  // Reserve the full body while keeping non-positioned overlays loosely sized.
+  // Expanding the empty disabled detail panel would absorb taps on Reload.
+  child: Stack(children: children),
 );
 
 /// Shared wrapper for screen controls during startup feedback.
@@ -137,7 +144,7 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   void assignMapToView(TMap map);
   void onMapAttached();
   void onMapAttachmentFailed(Object error);
-  // Step 8 connects SDK readiness; keep actions gated until then.
+  // Screens without a readiness implementation keep user actions gated.
   bool get isMapStartupLoading => true;
   bool get hasMapStartupError => false;
 
@@ -161,6 +168,8 @@ mixin EsriMapInitialization<TMap, TBasemap> {
 
   @visibleForTesting
   bool get mapAttached => _mapAttached;
+
+  bool get mapAttachmentComplete => _mapAttached && !_attachmentInProgress;
 
   @visibleForTesting
   TMap? get constructedMap => _mapCreated ? _map : null;
@@ -255,6 +264,158 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   }
 }
 
+/// SDK-free snapshot of a required base layer's current view state.
+class EsriMapInitialLayerState {
+  const EsriMapInitialLayerState({required this.status, this.error});
+
+  final Set<LayerViewStatus> status;
+  final Object? error;
+}
+
+/// Screen-owned startup observation with injectable SDK reads and loads.
+mixin EsriMapInitialReadiness<TResource> {
+  bool _initialMapReady = false;
+  String? _startupError;
+  final _warnedInitialLayers = Set<TResource>.identity();
+  final _reportedInitialFailures = <String>{};
+  final _initialMapLoadAttempts = Map<TResource, Future<void>>.identity();
+  bool _observingInitialMap = false;
+
+  bool get isInitialMapLive;
+  bool get isInitialMapAttached;
+  List<TResource> get requiredInitialMapResources;
+  List<TResource> get requiredInitialMapLayers;
+  LoadStatus initialResourceLoadStatus(TResource resource);
+  Object? initialResourceLoadError(TResource resource);
+  Future<void> loadInitialMapResource(TResource resource);
+  DrawStatus get initialMapDrawStatus;
+  Object? get initialMapGeoModelError;
+  EsriMapInitialLayerState? initialLayerViewState(TResource layer);
+  void onInitialMapChanged();
+  void onInitialMapFailure(Object error);
+  void onInitialMapWarning(TResource layer, Object? error);
+
+  bool get initialMapReady => _initialMapReady;
+  String? get initialMapError => _startupError;
+  int get pendingInitialMapLoadCount => _initialMapLoadAttempts.length;
+
+  void observeInitialMap() {
+    if (!isInitialMapLive || !isInitialMapAttached || _initialMapReady || _observingInitialMap) return;
+    _observingInitialMap = true;
+    try {
+      _checkInitialMapReady();
+      if (_initialMapReady) return;
+      for (final resource in requiredInitialMapResources) {
+        if (!isInitialMapLive || _initialMapReady) return;
+        final status = initialResourceLoadStatus(resource);
+        if (status == LoadStatus.loaded || status == LoadStatus.failedToLoad) continue;
+        if (_initialMapLoadAttempts.containsKey(resource)) continue;
+        // Publish the attempt before calling an SDK load that may emit events.
+        final attempt = Completer<void>();
+        _initialMapLoadAttempts[resource] = attempt.future;
+        _runInitialMapLoad(resource, attempt);
+      }
+      _checkInitialMapReady();
+    } catch (error) {
+      reportInitialMapFailure(error);
+    } finally {
+      _observingInitialMap = false;
+    }
+  }
+
+  Future<void> _runInitialMapLoad(TResource resource, Completer<void> attempt) async {
+    var succeeded = false;
+    try {
+      await loadInitialMapResource(resource);
+      succeeded = true;
+    } catch (error) {
+      reportInitialMapFailure(error);
+    } finally {
+      _initialMapLoadAttempts.remove(resource);
+      attempt.complete();
+    }
+    if (!isInitialMapLive || _initialMapReady) return;
+    if (succeeded) {
+      // Loaded maps/basemaps may expose additional required base layers.
+      observeInitialMap();
+    } else {
+      notifyInitialMapStateChanged();
+    }
+  }
+
+  void notifyInitialMapStateChanged() {
+    try {
+      _checkInitialMapReady();
+    } catch (error) {
+      reportInitialMapFailure(error, rendering: true);
+    }
+  }
+
+  void reportInitialMapFailure(Object error, {bool rendering = false}) {
+    if (!isInitialMapLive || _initialMapReady) return;
+    if (_reportedInitialFailures.add(error.toString())) onInitialMapFailure(error);
+    if (!isInitialMapLive || _initialMapReady) return;
+    const renderingMessage = 'Map could not display. Please try again.';
+    final message = rendering || _startupError == renderingMessage
+        ? renderingMessage
+        : 'Map could not load. Please try again.';
+    if (_startupError == message) return;
+    _startupError = message;
+    onInitialMapChanged();
+  }
+
+  void _checkInitialMapReady() {
+    if (!isInitialMapLive || !isInitialMapAttached || _initialMapReady) return;
+
+    var resourcesLoaded = true;
+    var hasFailure = false;
+    for (final resource in requiredInitialMapResources) {
+      if (!isInitialMapLive || _initialMapReady) return;
+      final status = initialResourceLoadStatus(resource);
+      resourcesLoaded = resourcesLoaded && status == LoadStatus.loaded;
+      if (status == LoadStatus.failedToLoad) {
+        hasFailure = true;
+        reportInitialMapFailure(
+          initialResourceLoadError(resource) ?? StateError('Required map resource failed to load'),
+        );
+      }
+    }
+
+    if (!isInitialMapLive || _initialMapReady) return;
+    final geoError = initialMapGeoModelError;
+    if (geoError != null) {
+      hasFailure = true;
+      reportInitialMapFailure(geoError, rendering: true);
+    }
+
+    var layersActive = true;
+    for (final layer in requiredInitialMapLayers) {
+      if (!isInitialMapLive || _initialMapReady) return;
+      final state = initialLayerViewState(layer);
+      if (state == null) {
+        layersActive = false;
+        continue;
+      }
+      final warning = state.status.contains(LayerViewStatus.warning);
+      final error = state.status.contains(LayerViewStatus.error) || (state.error != null && !warning);
+      if (error) {
+        hasFailure = true;
+        reportInitialMapFailure(state.error ?? StateError('Required base layer failed to display'), rendering: true);
+      } else if (warning && _warnedInitialLayers.add(layer)) {
+        onInitialMapWarning(layer, state.error);
+      }
+      layersActive = layersActive && state.status.contains(LayerViewStatus.active) && !error;
+    }
+
+    if (!isInitialMapLive || _initialMapReady) return;
+    if (!hasFailure && resourcesLoaded && layersActive && initialMapDrawStatus == DrawStatus.completed) {
+      _initialMapReady = true;
+      _startupError = null;
+      onInitialMapChanged();
+    }
+  }
+}
+
 /// Primary StatefulWidget for the interactive Esri Campus Map screen.
 class EsriMap extends StatefulWidget {
   /// Constructs an [EsriMap] instance.
@@ -265,7 +426,7 @@ class EsriMap extends StatefulWidget {
 }
 
 class _EsriMapState extends State<EsriMap>
-    with AutomaticKeepAliveClientMixin, EsriMapInitialization<ArcGISMap, Basemap> {
+    with AutomaticKeepAliveClientMixin, EsriMapInitialization<ArcGISMap, Basemap>, EsriMapInitialReadiness<Loadable> {
   // ---------------------------------------------------------------------------
   // Controllers & Overlay Graphics
   // ---------------------------------------------------------------------------
@@ -338,7 +499,6 @@ class _EsriMapState extends State<EsriMap>
   double _mapRotation = 0.0;
   double _currentScale = 24000.0;
   bool _isDisposed = false;
-  bool _hasNetworkError = false;
 
   // Routing State
   bool _isRouting = false;
@@ -413,7 +573,58 @@ class _EsriMapState extends State<EsriMap>
   bool get isMapInitializationLive => mounted && !_isDisposed;
 
   @override
-  bool get hasMapStartupError => _hasNetworkError;
+  bool get hasMapStartupError => _startupError != null;
+
+  @override
+  bool get isMapStartupLoading => !_initialMapReady;
+
+  @override
+  bool get isInitialMapLive => isMapInitializationLive;
+
+  @override
+  bool get isInitialMapAttached => mapAttachmentComplete;
+
+  @override
+  List<Loadable> get requiredInitialMapResources => [
+    _map,
+    _basemaps[BasemapType.defaultMap]!,
+    ...requiredInitialMapLayers,
+  ];
+
+  @override
+  List<Loadable> get requiredInitialMapLayers => _basemaps[BasemapType.defaultMap]!.baseLayers.toList();
+
+  @override
+  LoadStatus initialResourceLoadStatus(Loadable resource) => resource.loadStatus;
+
+  @override
+  Object? initialResourceLoadError(Loadable resource) => resource.loadError;
+
+  @override
+  Future<void> loadInitialMapResource(Loadable resource) => resource.load();
+
+  @override
+  DrawStatus get initialMapDrawStatus => _mapViewController.drawStatus;
+
+  @override
+  Object? get initialMapGeoModelError => _mapViewController.geoModelError;
+
+  @override
+  EsriMapInitialLayerState? initialLayerViewState(Loadable layer) {
+    final state = _mapViewController.getLayerViewState(layer as Layer);
+    return state == null ? null : EsriMapInitialLayerState(status: state.status, error: state.error);
+  }
+
+  @override
+  void onInitialMapChanged() {
+    if (isMapInitializationLive) setState(() {});
+  }
+
+  @override
+  void onInitialMapFailure(Object error) => debugPrint('Map startup failed: $error');
+
+  @override
+  void onInitialMapWarning(Loadable layer, Object? error) => debugPrint('Map base layer warning: $error');
 
   @override
   Future<EsriMapConfig> fetchMapConfiguration() => EsriMapConfigService.instance.fetch();
@@ -425,7 +636,9 @@ class _EsriMapState extends State<EsriMap>
   ArcGISMap createInitialMap(Basemap basemap) => ArcGISMap.withBasemap(basemap);
 
   @override
-  void onMapInitializationStarted() => setState(() => _hasNetworkError = false);
+  void onMapInitializationStarted() {
+    if (!_initialMapReady) setState(() => _startupError = null);
+  }
 
   @override
   void onMapConfigurationReceived(EsriMapConfig config) => setState(() => _config = config);
@@ -433,7 +646,7 @@ class _EsriMapState extends State<EsriMap>
   @override
   void onMapInitializationFailed(Object error) {
     debugPrint('Config fetch failed: $error');
-    if (mounted) setState(() => _hasNetworkError = true);
+    reportInitialMapFailure(error);
   }
 
   @override
@@ -466,7 +679,7 @@ class _EsriMapState extends State<EsriMap>
   @override
   void onMapAttachmentFailed(Object error) {
     debugPrint('Map attachment failed: $error');
-    if (mounted) setState(() => _hasNetworkError = true);
+    reportInitialMapFailure(error);
   }
 
   /// Configures the existing controller, overlays, and location display.
@@ -529,10 +742,15 @@ class _EsriMapState extends State<EsriMap>
         }
       }),
     );
+
+    track(_mapViewController.onDrawStatusChanged.listen((_) => notifyInitialMapStateChanged()));
+    track(_mapViewController.onGeoModelErrorChanged.listen((_) => notifyInitialMapStateChanged()));
+    track(_mapViewController.onLayerViewStateChanged.listen((_) => notifyInitialMapStateChanged()));
   }
 
   @override
   void onMapAttached() {
+    observeInitialMap();
     _startLocationDisplay();
     _preloadAlternateBasemaps();
     _preloadHeavyLayers();
@@ -2834,7 +3052,7 @@ class _EsriMapState extends State<EsriMap>
     final shouldShowScaleBar =
         _sceneMode == 'default' && _selectedResult == null && !shouldShowCatListPanel && !shouldShowPoiListPanel;
     final isFabVisible =
-        !_hasNetworkError &&
+        _startupError == null &&
         !keyboardVisible &&
         !_showLayersPanel &&
         _selectedResult == null &&
@@ -2843,7 +3061,7 @@ class _EsriMapState extends State<EsriMap>
         !_showResults;
     final isBottomChromeVisible = isFabVisible && !shouldShowPoiListPanel;
     final isLayersPanelVisible = actionsEnabled && _showLayersPanel && _config != null;
-    final isSearchEnabledAndDefault = FeatureFlags.MAP_SEARCH_ENABLED && isDefaultScene && !_hasNetworkError;
+    final isSearchEnabledAndDefault = FeatureFlags.MAP_SEARCH_ENABLED && isDefaultScene && _startupError == null;
     final hasMappableResults = actionsEnabled && (_mappedResults.isNotEmpty || _poiResults.isNotEmpty);
     final isActiveTab = context.select<BottomNavigationBarProvider, bool>(
       (navigation) => navigation.currentIndex == NavigatorConstants.MAP_TAB,
@@ -2852,7 +3070,7 @@ class _EsriMapState extends State<EsriMap>
     final mapScaffold = Scaffold(
       body: LayoutBuilder(
         builder: (context, constraints) {
-          return Stack(
+          return buildEsriMapStack(
             children: [
               // Map View Stack (2D Map View vs 3D Scene View)
               buildEsriMapViewport(
@@ -2865,7 +3083,7 @@ class _EsriMapState extends State<EsriMap>
                 scene3D: _scene3DWidget,
                 sceneDrone: _sceneDroneWidget,
                 onPointerDown: _onMapPointerDown,
-                errorMessage: _hasNetworkError ? 'Network error. Please try again.' : null,
+                errorMessage: _startupError,
                 onRetry: _fetchConfigThenInit,
                 isActiveTab: isActiveTab,
                 isMapAttached: _mapAttached,

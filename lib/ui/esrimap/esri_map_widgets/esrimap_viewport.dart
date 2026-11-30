@@ -63,7 +63,7 @@ class _EsriMapViewportState extends State<EsriMapViewport> {
           ),
         )
       else if (widget.isActiveTab && widget.isLoading)
-        const Center(child: CircularProgressIndicator(semanticsLabel: 'Loading map')),
+        Semantics(label: 'Loading map', liveRegion: true, child: const SizedBox.shrink()),
     ],
   );
 }
