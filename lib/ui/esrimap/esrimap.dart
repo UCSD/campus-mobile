@@ -92,7 +92,7 @@ Widget buildEsriMapViewport({
           ],
         ),
       ),
-      isLoading: isLoading,
+      isLoading: isLoading && isActiveTab && errorMessage == null,
       errorMessage: errorMessage,
       onRetry: onRetry,
       isRetryPending: false,
@@ -403,7 +403,7 @@ class EsriMap extends StatefulWidget {
 }
 
 class _EsriMapState extends State<EsriMap>
-    with AutomaticKeepAliveClientMixin, EsriMapInitialization<ArcGISMap, Basemap> {
+    with AutomaticKeepAliveClientMixin, EsriMapInitialization<ArcGISMap, Basemap>, EsriMapInitialReadiness<Loadable> {
   // ---------------------------------------------------------------------------
   // Controllers & Overlay Graphics
   // ---------------------------------------------------------------------------
@@ -476,7 +476,6 @@ class _EsriMapState extends State<EsriMap>
   double _mapRotation = 0.0;
   double _currentScale = 24000.0;
   bool _isDisposed = false;
-  bool _hasNetworkError = false;
 
   // Routing State
   bool _isRouting = false;
@@ -551,7 +550,58 @@ class _EsriMapState extends State<EsriMap>
   bool get isMapInitializationLive => mounted && !_isDisposed;
 
   @override
-  bool get hasMapStartupError => _hasNetworkError;
+  bool get hasMapStartupError => _startupError != null;
+
+  @override
+  bool get isMapStartupLoading => !_initialMapReady;
+
+  @override
+  bool get isInitialMapLive => isMapInitializationLive;
+
+  @override
+  bool get isInitialMapAttached => _mapAttached;
+
+  @override
+  List<Loadable> get requiredInitialMapResources => [
+    _map,
+    _basemaps[BasemapType.defaultMap]!,
+    ...requiredInitialMapLayers,
+  ];
+
+  @override
+  List<Loadable> get requiredInitialMapLayers => _basemaps[BasemapType.defaultMap]!.baseLayers.toList();
+
+  @override
+  LoadStatus initialResourceLoadStatus(Loadable resource) => resource.loadStatus;
+
+  @override
+  Object? initialResourceLoadError(Loadable resource) => resource.loadError;
+
+  @override
+  Future<void> loadInitialMapResource(Loadable resource) => resource.load();
+
+  @override
+  DrawStatus get initialMapDrawStatus => _mapViewController.drawStatus;
+
+  @override
+  Object? get initialMapGeoModelError => _mapViewController.geoModelError;
+
+  @override
+  EsriMapInitialLayerState? initialLayerViewState(Loadable layer) {
+    final state = _mapViewController.getLayerViewState(layer as Layer);
+    return state == null ? null : EsriMapInitialLayerState(status: state.status, error: state.error);
+  }
+
+  @override
+  void onInitialMapChanged() {
+    if (isMapInitializationLive) setState(() {});
+  }
+
+  @override
+  void onInitialMapFailure(Object error) => debugPrint('Map startup failed: $error');
+
+  @override
+  void onInitialMapWarning(Loadable layer, Object? error) => debugPrint('Map base layer warning: $error');
 
   @override
   Future<EsriMapConfig> fetchMapConfiguration() => EsriMapConfigService.instance.fetch();
@@ -563,7 +613,9 @@ class _EsriMapState extends State<EsriMap>
   ArcGISMap createInitialMap(Basemap basemap) => ArcGISMap.withBasemap(basemap);
 
   @override
-  void onMapInitializationStarted() => setState(() => _hasNetworkError = false);
+  void onMapInitializationStarted() {
+    if (!_initialMapReady) setState(() => _startupError = null);
+  }
 
   @override
   void onMapConfigurationReceived(EsriMapConfig config) => setState(() => _config = config);
@@ -571,7 +623,7 @@ class _EsriMapState extends State<EsriMap>
   @override
   void onMapInitializationFailed(Object error) {
     debugPrint('Config fetch failed: $error');
-    if (mounted) setState(() => _hasNetworkError = true);
+    reportInitialMapFailure(error);
   }
 
   @override
@@ -604,7 +656,7 @@ class _EsriMapState extends State<EsriMap>
   @override
   void onMapAttachmentFailed(Object error) {
     debugPrint('Map attachment failed: $error');
-    if (mounted) setState(() => _hasNetworkError = true);
+    reportInitialMapFailure(error);
   }
 
   /// Configures the existing controller, overlays, and location display.
@@ -667,10 +719,15 @@ class _EsriMapState extends State<EsriMap>
         }
       }),
     );
+
+    track(_mapViewController.onDrawStatusChanged.listen((_) => notifyInitialMapStateChanged()));
+    track(_mapViewController.onGeoModelErrorChanged.listen((_) => notifyInitialMapStateChanged()));
+    track(_mapViewController.onLayerViewStateChanged.listen((_) => notifyInitialMapStateChanged()));
   }
 
   @override
   void onMapAttached() {
+    observeInitialMap();
     _startLocationDisplay();
     _preloadAlternateBasemaps();
     _preloadHeavyLayers();
@@ -2972,7 +3029,7 @@ class _EsriMapState extends State<EsriMap>
     final shouldShowScaleBar =
         _sceneMode == 'default' && _selectedResult == null && !shouldShowCatListPanel && !shouldShowPoiListPanel;
     final isFabVisible =
-        !_hasNetworkError &&
+        _startupError == null &&
         !keyboardVisible &&
         !_showLayersPanel &&
         _selectedResult == null &&
@@ -2981,7 +3038,7 @@ class _EsriMapState extends State<EsriMap>
         !_showResults;
     final isBottomChromeVisible = isFabVisible && !shouldShowPoiListPanel;
     final isLayersPanelVisible = actionsEnabled && _showLayersPanel && _config != null;
-    final isSearchEnabledAndDefault = FeatureFlags.MAP_SEARCH_ENABLED && isDefaultScene && !_hasNetworkError;
+    final isSearchEnabledAndDefault = FeatureFlags.MAP_SEARCH_ENABLED && isDefaultScene && _startupError == null;
     final hasMappableResults = actionsEnabled && (_mappedResults.isNotEmpty || _poiResults.isNotEmpty);
     final isActiveTab = context.select<BottomNavigationBarProvider, bool>(
       (navigation) => navigation.currentIndex == NavigatorConstants.MAP_TAB,
@@ -3003,7 +3060,7 @@ class _EsriMapState extends State<EsriMap>
                 scene3D: _scene3DWidget,
                 sceneDrone: _sceneDroneWidget,
                 onPointerDown: _onMapPointerDown,
-                errorMessage: _hasNetworkError ? 'Network error. Please try again.' : null,
+                errorMessage: _startupError,
                 onRetry: _fetchConfigThenInit,
                 isActiveTab: isActiveTab,
                 isMapAttached: _mapAttached,
