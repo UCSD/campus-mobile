@@ -368,7 +368,7 @@ void main() {
         expect(probe.cancellations, failure == 'authentication' ? 0 : (failure == 'listeners' ? 1 : 2));
 
         probe.failAt = null;
-        probe.notifyMapViewReady();
+        await probe.initializeMap(); // The existing Reload path must also retry a retained map's attachment.
         expect(probe.mapAttached, isTrue);
         expect(probe.assignments, 1);
         expect(probe.receivedEvents, 1);
