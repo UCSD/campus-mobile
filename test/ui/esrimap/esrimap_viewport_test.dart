@@ -283,7 +283,6 @@ void main() {
 
     testWidgets('disabled map controls reject taps, keyboard focus, and semantic actions then recover', (tester) async {
       final semantics = tester.ensureSemantics();
-      addTearDown(semantics.dispose);
       final focus = FocusNode();
       addTearDown(focus.dispose);
       var presses = 0;
@@ -311,16 +310,20 @@ void main() {
       await tester.pumpWidget(app(false));
       expect(focus.hasFocus, isFalse);
       expect(tester.getSemantics(button).getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
-      await tester.tap(button);
-      await tester.tap(find.byType(TextField));
+      await tester.tap(button, warnIfMissed: false);
+      await tester.tap(find.byType(TextField), warnIfMissed: false);
       await tester.pump();
       expect(presses, 1);
+      expect(focus.hasFocus, isFalse);
+      focus.requestFocus();
+      await tester.pump();
       expect(focus.hasFocus, isFalse);
 
       await tester.pumpWidget(app(true));
       await tester.tap(button);
       expect(presses, 2);
       expect(tester.getSemantics(button).getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      semantics.dispose();
     });
   });
 

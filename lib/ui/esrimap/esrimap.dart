@@ -68,29 +68,31 @@ Widget buildEsriMapViewport({
   child: Semantics(
     sortKey: const OrdinalSortKey(3.0),
     child: EsriMapViewport(
-      mapBuilder: (context) => IndexedStack(
-        index: sceneIndex,
-        sizing: StackFit.expand,
-        children: [
-          Semantics(
-            label: 'Interactive 2D Campus Map',
-            hint: 'Double tap and hold, then drag to pan. Pinch to zoom.',
-            child: Listener(onPointerDown: onPointerDown, child: mapBuilder(context)),
-          ),
-          Semantics(
-            label: 'Interactive 3D Campus Scene',
-            hint: 'Double tap and hold, then drag to pan. Pinch to zoom.',
-            child: scene3D ?? const SizedBox.shrink(),
-          ),
-          Semantics(
-            label: 'Interactive 3D Drone Scene',
-            hint: 'Double tap and hold, then drag to pan. Pinch to zoom.',
-            child: sceneDrone ?? const SizedBox.shrink(),
-          ),
-        ],
+      mapBuilder: (context) => AbsorbPointer(
+        absorbing: !isMapAttached || isLoading || errorMessage != null,
+        child: IndexedStack(
+          index: sceneIndex,
+          sizing: StackFit.expand,
+          children: [
+            Semantics(
+              label: 'Interactive 2D Campus Map',
+              hint: 'Double tap and hold, then drag to pan. Pinch to zoom.',
+              child: Listener(onPointerDown: onPointerDown, child: mapBuilder(context)),
+            ),
+            Semantics(
+              label: 'Interactive 3D Campus Scene',
+              hint: 'Double tap and hold, then drag to pan. Pinch to zoom.',
+              child: scene3D ?? const SizedBox.shrink(),
+            ),
+            Semantics(
+              label: 'Interactive 3D Drone Scene',
+              hint: 'Double tap and hold, then drag to pan. Pinch to zoom.',
+              child: sceneDrone ?? const SizedBox.shrink(),
+            ),
+          ],
+        ),
       ),
-      // Startup readiness and retry state are connected in subsequent steps.
-      isLoading: false,
+      isLoading: isLoading,
       errorMessage: errorMessage,
       onRetry: onRetry,
       isRetryPending: false,
@@ -100,7 +102,13 @@ Widget buildEsriMapViewport({
 );
 
 /// Shared wrapper for screen controls during startup feedback.
-Widget buildEsriMapControls({required bool enabled, required Widget child}) => child;
+Widget buildEsriMapControls({required bool enabled, required Widget child}) => Semantics(
+  enabled: enabled,
+  child: ExcludeFocus(
+    excluding: !enabled,
+    child: AbsorbPointer(absorbing: !enabled, child: child),
+  ),
+);
 
 /// Screen-owned initialization with injectable factories for SDK-free tests.
 /// The native screen and the test probe execute the same construction methods.
