@@ -348,7 +348,10 @@ mixin EsriMapInitialReadiness<TResource> {
     if (!isInitialMapLive || _initialMapReady) return;
     if (_reportedInitialFailures.add(error.toString())) onInitialMapFailure(error);
     if (!isInitialMapLive || _initialMapReady) return;
-    final message = rendering ? 'Map could not display. Please try again.' : 'Map could not load. Please try again.';
+    const renderingMessage = 'Map could not display. Please try again.';
+    final message = rendering || _startupError == renderingMessage
+        ? renderingMessage
+        : 'Map could not load. Please try again.';
     if (_startupError == message) return;
     _startupError = message;
     onInitialMapChanged();
