@@ -62,6 +62,8 @@ Widget buildEsriMapViewport({
   required String? errorMessage,
   required VoidCallback onRetry,
   required bool isActiveTab,
+  bool isMapAttached = true,
+  bool isLoading = false,
 }) => Positioned.fill(
   child: Semantics(
     sortKey: const OrdinalSortKey(3.0),
@@ -97,6 +99,9 @@ Widget buildEsriMapViewport({
   ),
 );
 
+/// Shared wrapper for screen controls during startup feedback.
+Widget buildEsriMapControls({required bool enabled, required Widget child}) => child;
+
 /// Screen-owned initialization with injectable factories for SDK-free tests.
 /// The native screen and the test probe execute the same construction methods.
 mixin EsriMapInitialization<TMap, TBasemap> {
@@ -124,6 +129,14 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   void assignMapToView(TMap map);
   void onMapAttached();
   void onMapAttachmentFailed(Object error);
+  bool get isMapStartupLoading => true;
+  bool get hasMapStartupError => false;
+
+  bool get canUseMapController => true;
+  bool get canPerformMapActions => true;
+
+  T? readMapController<T>(T Function() read) => read();
+  T? performMapAction<T>(T Function() action) => action();
 
   @visibleForTesting
   Future<void> initializeMap() => _fetchConfigThenInit();
