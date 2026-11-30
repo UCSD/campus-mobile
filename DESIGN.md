@@ -1,6 +1,6 @@
 # Esri Map Stabilization
 
-Status: implementation in progress. Viewport integration, repeat-safe construction, attachment, and native-action guards are complete. Initial readiness is implemented and awaiting Step 8 human review. Visibility/timeout handling, retained-map retry, and full lifecycle cleanup remain pending.
+Status: implementation in progress. Viewport integration, repeat-safe construction, attachment, native-action guards, and initial readiness are complete. Visibility/timeout handling is implemented and awaiting Step 9 human review. Configuration retry, retained-map retry, full lifecycle cleanup, and deferred optional loads remain pending.
 
 Baseline: `dev-esri-map`, commit `721072906`.
 
@@ -220,7 +220,7 @@ Implementation branch: `step-07-esri-map-native-action-guards`, created from `de
 
 ## Initial Readiness Verification (Step 8)
 
-Implementation branch: `step-08-esri-map-initial-readiness`, created from `dev-esri-map` at `057ce1c14` after Step 7's merge and cleanup. Step 8 awaits human review and is not marked DONE.
+Implementation branch: `step-08-esri-map-initial-readiness`, created from `dev-esri-map` at `057ce1c14` after Step 7's merge and cleanup. The user merged Step 8, including its phone-feedback corrections, in `944d188ff` (PR #2414) and explicitly instructed `continue`. Step 8 is marked DONE; cleanup was pushed in `fefec1555`.
 
 - Tests-first commit: `016086f7c`, adding five controlled-resource/readiness tests. The initial run failed to compile because the startup seam did not exist. With the unimplemented seam in `08c139b02`, all five new tests executed and failed; the 25 earlier startup/viewport tests passed. No readiness implementation preceded the tests commit.
 - `EsriMapInitialReadiness` lives in the existing `esrimap.dart` and runs in both the stateful screen and the SDK-free probe. It owns `_initialMapReady`, nullable `_startupError`, and required-resource load attempts. `EsriMapInitialLayerState` carries the SDK's status flags and associated error without requiring native SDK objects in tests. Every `_hasNetworkError` check is replaced with startup-error state.
@@ -237,7 +237,7 @@ Implementation branch: `step-08-esri-map-initial-readiness`, created from `dev-e
 
 ### Phone Review: Blank Map Body (Step 8)
 
-The user tested `step-08-esri-map-initial-readiness` on an iPhone and reported a blank Map body, with the header and bottom navigation visible but no map, controls, or loading feedback. No Flutter/Xcode errors were reported. The user had also observed this on earlier Esri branches. The iPhone model, iOS version, network conditions, launch scenario, and startup timings were not supplied; successful phone validation remains pending. This correction addresses Step 8 human feedback without starting Step 9 or marking Step 8 DONE.
+The user tested `step-08-esri-map-initial-readiness` on an iPhone and reported a blank Map body, with the header and bottom navigation visible but no map, controls, or loading feedback. No Flutter/Xcode errors were reported. The user had also observed this on earlier Esri branches. The iPhone model, iOS version, network conditions, launch scenario, and startup timings were not supplied; full phone validation remains pending. This correction addressed Step 8 human feedback before Step 9 began or Step 8 was marked DONE.
 
 - The screen's `Scaffold` supplies loose body constraints. After positioning the map viewport and controls, the empty, non-positioned detail switcher can size the outer `Stack` to `0 x 0`. This produces the missing body without a Flutter exception. Earlier viewport tests used tight outer constraints or omitted that empty detail child, so they did not reproduce this screen layout.
 - Tests-first commit `f64ff1c54` adds five SDK-free screen-layout regression tests in `test/ui/esrimap/esrimap_screen_layout_test.dart`. The initial run could not compile until the stack seam existed. `ff8866f48` extracts the unchanged production stack into `buildEsriMapStack`; all five tests then executed and failed with zero-sized viewports before the correction.
@@ -247,11 +247,11 @@ The user tested `step-08-esri-map-initial-readiness` on an iPhone and reported a
 - `flutter test --no-pub`: passed, 145 tests, exit code 0.
 - `flutter analyze --no-pub test/ui/esrimap/esrimap_screen_layout_test.dart`: passed, no issues, exit code 0.
 - Scoped production analysis reports the same 18 existing diagnostics (6 warnings, 12 informational), with no new diagnostics. Formatting and final diff checks passed.
-- These tests establish the Flutter layout correction, not successful native rendering on the iPhone. The corrected Step 8 branch requires another phone review before proceeding.
+- These tests establish the Flutter layout correction. The subsequent phone review below confirmed map rendering on the iPhone.
 
 ### Phone Review: Startup Spinner and Map Types (Step 8)
 
-The user confirmed that the map now renders on the iPhone and the centered startup spinner disappears after a few seconds. The user requested hiding that spinner because map content is already visible. The Map types panel opens, but selecting another type does nothing. The user explicitly chose to keep type-selection work in Step 13 instead of bringing it forward into this feedback correction. Step 8 remains under review.
+The user confirmed that the map now renders on the iPhone and the centered startup spinner disappears after a few seconds. The user requested hiding that spinner because map content is already visible. The Map types panel opens, but selecting another type does nothing. The user explicitly chose to keep type-selection work in Step 13 instead of bringing it forward into this feedback correction. Step 8 was subsequently merged as recorded above.
 
 - `98f453dac` updates four existing viewport/screen-layout tests and adds one deferred-mounting test. All five changed/new behavior tests failed against the centered-spinner implementation before any production change; the other 13 tests in those files passed.
 - `1d4e92932` replaces only the viewport's visible startup indicator with non-visual, live-region loading semantics. Initial readiness, disabled actions during startup, error/Reload feedback, and the retained map are preserved. All 18 viewport/screen-layout tests pass after the correction.
@@ -260,6 +260,21 @@ The user confirmed that the map now renders on the iPhone and the centered start
 - `flutter test --no-pub`: passed, 146 tests, exit code 0. Scoped production/test analysis reports the same 18 existing diagnostics (6 warnings, 12 informational), with no new diagnostics. Formatting and final diff checks passed.
 - `flutter build apk --debug --no-pub --target-platform android-x64`: passed; the normal app entry point was restored and installed on the emulator after the diagnostic run. Missing local x64 ArcGIS binaries were restored from the matching diagnostic APK. The all-architecture build remains unavailable on this workstation because its arm64 ArcGIS binaries are absent; this is a local SDK installation limitation. No iOS build or phone validation was performed here.
 - Updated phone validation remains pending; the centered indicator requirement above now reflects the user's requested behavior.
+
+## Visibility and Timeout Verification (Step 9)
+
+Implementation branch: `step-09-esri-map-visibility-timeout`, created from `dev-esri-map` at `fefec1555` after Step 8's merge and cleanup. Step 9 awaits human review and is not marked DONE.
+
+- Tests-first commit: `299a223f8`, adding five controlled-event widget tests to `test/ui/esrimap/esrimap_startup_test.dart`. The initial run failed to compile because the visibility seam did not exist. With the unimplemented seam in `2087f3cc1`, all five new tests executed and failed; all 36 earlier startup/viewport/layout tests passed. No visibility or timeout implementation preceded the tests commit.
+- `89f333b09` adds `EsriMapStartupVisibility` in the existing `esrimap.dart`. It registers a lifecycle observer once and immediately reads the current lifecycle state; null and every non-resumed state prevent a startup wait. Navigation observation replaces its listener only when the provider instance changes. One 20-second timer runs only while Map is selected, the app is resumed, and startup is unresolved without error. Progress and repeated notifications preserve its deadline; leaving Map or backgrounding cancels it, and returning starts a full fresh wait. One new test passed at this increment; four remained red.
+- `3eed3c216` tracks timeout feedback separately from required-resource and rendering failures, with the message `Map is taking longer than expected. Try again.` Expiry rechecks current eligibility and leaves SDK load attempts intact. Later exact SDK readiness clears timeout feedback once; metadata/rendering failures replace its timeout classification. Feedback clearing through the existing initialization/Reload path synchronizes the timer without replacing the map or camera. All 41 startup/viewport/layout tests passed at this increment.
+- `dc3198e8b` connects the real screen to the shared visibility logic: initialization in `initState`, provider observation in `didChangeDependencies`, synchronization on readiness/error/initialization changes, and idempotent observer/listener/timer removal after setting `_isDisposed`. The timer reads only screen startup state, not native SDK state. The centered startup spinner remains hidden as requested.
+- The five tests cover immediate lifecycle initialization, Home/background cancellation and fresh return deadlines, progress without deadline extension, provider replacement and idempotent cleanup, and timeout recovery on later SDK readiness. They also cover retained pending loads, metadata/rendering failures, existing initialization retry, disposal, and late completion without native map/camera replacement.
+- `flutter test --no-pub test/ui/esrimap test/core/services/esrimap_basemap_factory_test.dart`: passed, 53 tests, exit code 0.
+- `flutter test --no-pub`: passed, 151 tests, exit code 0.
+- `flutter analyze --no-pub test/ui/esrimap/esrimap_startup_test.dart`: passed, no issues, exit code 0.
+- Scoped production/test analysis reports the same 18 existing diagnostics (6 warnings and 12 informational), with no new diagnostics. Formatting and final implementation diff checks passed.
+- Staged behavior: failed configuration asset-cache recovery remains Step 10; retained-resource retry, retry-pending release, autonomous factory retry removal, and loaded-resource rendering-recovery feedback remain Step 11. Complete pending-load and location-source cleanup remain Step 12. Alternate map-type selection and readiness-triggered optional preloads remain Step 13 by explicit user instruction. No native build or device validation was performed for Step 9. Physical Android/iOS timeout/background scenarios, confirmation of the 20-second duration, and startup timings remain pending; these SDK-free tests do not establish native stabilization.
 
 ## Completion Criteria
 

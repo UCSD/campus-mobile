@@ -276,6 +276,7 @@ class EsriMapInitialLayerState {
 mixin EsriMapInitialReadiness<TResource> {
   bool _initialMapReady = false;
   String? _startupError;
+  bool _startupTimedOut = false;
   final _warnedInitialLayers = Set<TResource>.identity();
   final _reportedInitialFailures = <String>{};
   final _initialMapLoadAttempts = Map<TResource, Future<void>>.identity();
@@ -297,7 +298,22 @@ mixin EsriMapInitialReadiness<TResource> {
 
   bool get initialMapReady => _initialMapReady;
   String? get initialMapError => _startupError;
+  bool get initialMapTimedOut => _startupTimedOut;
   int get pendingInitialMapLoadCount => _initialMapLoadAttempts.length;
+
+  void reportInitialMapTimeout() {
+    if (!isInitialMapLive || _initialMapReady || _startupError != null) return;
+    _startupTimedOut = true;
+    _startupError = 'Map is taking longer than expected. Try again.';
+    onInitialMapChanged();
+  }
+
+  void clearInitialMapFeedback() {
+    if (!isInitialMapLive || _initialMapReady || _startupError == null) return;
+    _startupTimedOut = false;
+    _startupError = null;
+    onInitialMapChanged();
+  }
 
   void observeInitialMap() {
     if (!isInitialMapLive || !isInitialMapAttached || _initialMapReady || _observingInitialMap) return;
@@ -360,6 +376,7 @@ mixin EsriMapInitialReadiness<TResource> {
         ? renderingMessage
         : 'Map could not load. Please try again.';
     if (_startupError == message) return;
+    _startupTimedOut = false;
     _startupError = message;
     onInitialMapChanged();
   }
@@ -410,9 +427,93 @@ mixin EsriMapInitialReadiness<TResource> {
     if (!isInitialMapLive || _initialMapReady) return;
     if (!hasFailure && resourcesLoaded && layersActive && initialMapDrawStatus == DrawStatus.completed) {
       _initialMapReady = true;
+      _startupTimedOut = false;
       _startupError = null;
       onInitialMapChanged();
     }
+  }
+}
+
+/// Screen-owned visible startup wait with SDK-free lifecycle/navigation tests.
+mixin EsriMapStartupVisibility on WidgetsBindingObserver {
+  BottomNavigationBarProvider? _startupNavigation;
+  WidgetsBinding? _startupObserverBinding;
+  AppLifecycleState? _startupLifecycleState;
+  Timer? _startupWaitTimer;
+  bool _startupVisibilityDisposed = false;
+
+  WidgetsBinding get startupVisibilityBinding => WidgetsBinding.instance;
+  bool get isStartupWaitLive;
+  bool get isStartupWaitReady;
+  bool get hasStartupWaitError;
+  void onStartupWaitTimedOut();
+
+  bool get startupWaitPending => _startupWaitTimer != null;
+
+  void initializeStartupVisibility() {
+    if (!isStartupWaitLive || _startupVisibilityDisposed || _startupObserverBinding != null) return;
+    final binding = startupVisibilityBinding;
+    _startupObserverBinding = binding;
+    binding.addObserver(this);
+    // A lifecycle event may already have occurred before this screen mounted.
+    _startupLifecycleState = binding.lifecycleState;
+    _syncStartupTimer();
+  }
+
+  void observeStartupNavigation(BottomNavigationBarProvider navigation) {
+    if (!isStartupWaitLive || _startupVisibilityDisposed) return;
+    if (!identical(_startupNavigation, navigation)) {
+      _startupNavigation?.removeListener(_onStartupNavigationChanged);
+      _startupNavigation = navigation;
+      navigation.addListener(_onStartupNavigationChanged);
+    }
+    _syncStartupTimer();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!isStartupWaitLive || _startupVisibilityDisposed) return;
+    _startupLifecycleState = state;
+    _syncStartupTimer();
+  }
+
+  void _onStartupNavigationChanged() {
+    if (!isStartupWaitLive || _startupVisibilityDisposed) return;
+    _syncStartupTimer();
+  }
+
+  void notifyStartupWaitStateChanged() => _syncStartupTimer();
+
+  bool get _canRunStartupWait =>
+      isStartupWaitLive &&
+      !_startupVisibilityDisposed &&
+      _startupNavigation?.currentIndex == NavigatorConstants.MAP_TAB &&
+      _startupLifecycleState == AppLifecycleState.resumed &&
+      !isStartupWaitReady &&
+      !hasStartupWaitError;
+
+  void _syncStartupTimer() {
+    if (!_canRunStartupWait) {
+      _startupWaitTimer?.cancel();
+      _startupWaitTimer = null;
+      return;
+    }
+    // Progress, rebuilds, and repeated notifications retain the current deadline.
+    _startupWaitTimer ??= Timer(const Duration(seconds: 20), () {
+      _startupWaitTimer = null;
+      if (_canRunStartupWait) onStartupWaitTimedOut();
+    });
+  }
+
+  void disposeStartupVisibility() {
+    if (_startupVisibilityDisposed) return;
+    _startupVisibilityDisposed = true;
+    _startupWaitTimer?.cancel();
+    _startupWaitTimer = null;
+    _startupNavigation?.removeListener(_onStartupNavigationChanged);
+    _startupNavigation = null;
+    _startupObserverBinding?.removeObserver(this);
+    _startupObserverBinding = null;
   }
 }
 
@@ -426,7 +527,12 @@ class EsriMap extends StatefulWidget {
 }
 
 class _EsriMapState extends State<EsriMap>
-    with AutomaticKeepAliveClientMixin, EsriMapInitialization<ArcGISMap, Basemap>, EsriMapInitialReadiness<Loadable> {
+    with
+        AutomaticKeepAliveClientMixin,
+        WidgetsBindingObserver,
+        EsriMapInitialization<ArcGISMap, Basemap>,
+        EsriMapInitialReadiness<Loadable>,
+        EsriMapStartupVisibility {
   // ---------------------------------------------------------------------------
   // Controllers & Overlay Graphics
   // ---------------------------------------------------------------------------
@@ -562,12 +668,31 @@ class _EsriMapState extends State<EsriMap>
   @override
   void initState() {
     super.initState();
+    initializeStartupVisibility();
     _fetchConfigThenInit();
     _loadRecentSearches();
     _focusNode.addListener(_onFocusChanged);
     _fromFocusNode.addListener(_onFromFocusChanged);
     _toFocusNode.addListener(_onToFocusChanged);
   }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    observeStartupNavigation(Provider.of<BottomNavigationBarProvider>(context));
+  }
+
+  @override
+  bool get isStartupWaitLive => isMapInitializationLive;
+
+  @override
+  bool get isStartupWaitReady => _initialMapReady;
+
+  @override
+  bool get hasStartupWaitError => _startupError != null;
+
+  @override
+  void onStartupWaitTimedOut() => reportInitialMapTimeout();
 
   @override
   bool get isMapInitializationLive => mounted && !_isDisposed;
@@ -617,7 +742,9 @@ class _EsriMapState extends State<EsriMap>
 
   @override
   void onInitialMapChanged() {
-    if (isMapInitializationLive) setState(() {});
+    if (!isMapInitializationLive) return;
+    setState(() {});
+    notifyStartupWaitStateChanged();
   }
 
   @override
@@ -637,7 +764,8 @@ class _EsriMapState extends State<EsriMap>
 
   @override
   void onMapInitializationStarted() {
-    if (!_initialMapReady) setState(() => _startupError = null);
+    clearInitialMapFeedback();
+    notifyStartupWaitStateChanged();
   }
 
   @override
@@ -794,6 +922,7 @@ class _EsriMapState extends State<EsriMap>
   @override
   void dispose() {
     _isDisposed = true;
+    disposeStartupVisibility();
     _searchDebounce?.cancel();
     _categorySheetController.dispose();
     _poiSheetController.dispose();
