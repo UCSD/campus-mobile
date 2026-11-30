@@ -121,6 +121,20 @@ Follow these steps in order. Keep the existing stateful screen; add only the vie
 15. **Verify native behavior on phones (section 7).** On Android and iOS, run every scenario in section 7, including still-pending loads after timeout, attachment retry, optional failures after readiness, and late location starts. Check both configuration-before-view and view-before-configuration startup orders. Confirm one native view, no size jump, no camera reset, and no screen callbacks or autonomous layer retries after disposal.
 16. **Record the outcome.** Add verification results below this plan: device/OS, scenario, pass/fail, startup timing before/after, and first optional-layer activation time. Record unresolved failures explicitly. Check every completion criterion before marking implementation complete.
 
+## Baseline Verification (Step 1)
+
+Recorded on 2026-11-29. Automated baseline checks passed; phone startup timing remains pending.
+
+- Integration branch: `dev-esri-map` (used as `main` for the execution protocol, per user instruction).
+- Verification branch: `step-01-esri-map-baseline`, created from `dev-esri-map` at `2bad13f108d3ec9bc88f8e66489056d522537d80`.
+- Confirmed baseline commit: `7210729064a2f996a15a3ea8190df6f35110037f`. The three subsequent commits change only `DESIGN.md`; application code and tests match that baseline.
+- Environment: Windows 10.0.26300.9974, Flutter 3.44.6 stable (framework `ee80f08bbf`), Dart 3.12.2, ArcGIS Maps 300.0.0+4935 from the lockfile.
+- `flutter pub get --enforce-lockfile`: passed (exit code 0); `pubspec.lock` unchanged.
+- `flutter test test/ui/esrimap test/core/services/esrimap_basemap_factory_test.dart`: passed (exit code 0), 12 tests passed, no existing failures observed in this suite.
+- `flutter devices`: Windows, Chrome, and Edge detected; no Android or iOS phone connected. Pre-change phone startup timing has not been measured. Device/OS, network, launch scenario, and time to first usable map must still be recorded, or explicitly deferred by the user, before Step 1 is marked DONE.
+- Step 1 introduces no new application behavior. The user approved applying the five-failing-tests requirement from Step 2. No application code or tests were changed for this verification.
+- Human review and explicit `continue` are still required before cleanup or the next implementation step. Step 1 is not marked DONE.
+
 ## Completion Criteria
 
 - One native map view and controller per mounted Esri screen.
