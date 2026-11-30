@@ -612,6 +612,11 @@ class _OptionalProbe extends _LifecycleProbe with EsriMapOptionalLoads<_FakeStar
   }
 
   @override
+  LoadStatus optionalBasemapLoadStatus(_FakeStartupResource basemap) => basemap.status;
+  @override
+  LoadStatus optionalLayerLoadStatus(_FakeStartupResource layer) => layer.status;
+
+  @override
   Future<void> loadOptionalBasemap(_FakeStartupResource basemap) =>
       loadOwnedMapResource(basemap, retry: basemap.status == LoadStatus.failedToLoad);
   @override

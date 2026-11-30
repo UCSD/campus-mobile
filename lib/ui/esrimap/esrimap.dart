@@ -719,6 +719,10 @@ mixin EsriMapLifecycleCleanup<TResource, TSource> {
 
 /// Shared optional construction and selection, with SDK-free adapters.
 mixin EsriMapOptionalLoads<TBasemap, TLayer> {
+  final _optionalBasemapConstruction = <BasemapType, Future<TBasemap>>{};
+  final _optionalLayerConstruction = <String, Future<List<TLayer>>>{};
+  final _attachedOptionalLayers = Set<TLayer>.identity();
+  bool _optionalPreloadsStarted = false;
   bool get isOptionalMapLive;
   bool get isOptionalMapReady;
   bool get optionalBasemapsEnabled;
@@ -730,15 +734,130 @@ mixin EsriMapOptionalLoads<TBasemap, TLayer> {
   BasemapType get selectedOptionalBasemap;
   Future<TBasemap> constructOptionalBasemap(BasemapType type);
   Future<List<TLayer?>> constructOptionalLayers(String key);
+  LoadStatus optionalBasemapLoadStatus(TBasemap basemap);
+  LoadStatus optionalLayerLoadStatus(TLayer layer);
   Future<void> loadOptionalBasemap(TBasemap basemap);
   Future<void> loadOptionalLayer(TLayer layer);
   void attachOptionalLayer(TLayer layer);
   void assignOptionalBasemap(BasemapType type, TBasemap basemap);
   void onOptionalMapFailure(String key, Object error, {required bool userInitiated});
 
-  void startOptionalPreloads() {}
+  void _requireOptionalWork() {
+    if (!isOptionalMapLive || !isOptionalMapReady) throw StateError('Map is not available');
+  }
+
+  Future<TBasemap> _getOptionalBasemap(BasemapType type) {
+    _requireOptionalWork();
+    if (type != BasemapType.defaultMap && !optionalBasemapsEnabled) {
+      throw StateError('Alternate basemaps are disabled');
+    }
+    final cached = optionalBasemapCache[type];
+    if (cached != null) return Future.value(cached);
+    final pending = _optionalBasemapConstruction[type];
+    if (pending != null) return pending;
+    final attempt = Completer<TBasemap>();
+    _optionalBasemapConstruction[type] = attempt.future;
+    _runOptionalBasemapConstruction(type, attempt);
+    return attempt.future;
+  }
+
+  Future<void> _runOptionalBasemapConstruction(BasemapType type, Completer<TBasemap> attempt) async {
+    try {
+      final basemap = await constructOptionalBasemap(type);
+      _requireOptionalWork();
+      optionalBasemapCache[type] = basemap;
+      attempt.complete(basemap);
+    } catch (error, stack) {
+      attempt.completeError(error, stack);
+    } finally {
+      _optionalBasemapConstruction.remove(type);
+    }
+  }
+
+  Future<TBasemap> _ensureOptionalBasemap(BasemapType type) async {
+    final basemap = await _getOptionalBasemap(type);
+    _requireOptionalWork();
+    if (optionalBasemapLoadStatus(basemap) != LoadStatus.loaded) await loadOptionalBasemap(basemap);
+    _requireOptionalWork();
+    return basemap;
+  }
+
+  Future<List<TLayer>> _getOptionalLayers(String key) {
+    _requireOptionalWork();
+    if (!optionalOperationalLayersEnabled || !isOptionalLayerEnabled(key)) {
+      throw StateError('Layer $key is disabled');
+    }
+    final cached = optionalLayerCache[key];
+    if (cached != null) return Future.value(cached.cast<TLayer>());
+    final pending = _optionalLayerConstruction[key];
+    if (pending != null) return pending;
+    final attempt = Completer<List<TLayer>>();
+    _optionalLayerConstruction[key] = attempt.future;
+    _runOptionalLayerConstruction(key, attempt);
+    return attempt.future;
+  }
+
+  Future<void> _runOptionalLayerConstruction(String key, Completer<List<TLayer>> attempt) async {
+    try {
+      final layers = await constructOptionalLayers(key);
+      _requireOptionalWork();
+      if (layers.isEmpty || layers.any((layer) => layer == null)) {
+        throw StateError('Layer $key has no valid operational layers');
+      }
+      final valid = layers.cast<TLayer>();
+      optionalLayerCache[key] = valid;
+      attempt.complete(valid);
+    } catch (error, stack) {
+      attempt.completeError(error, stack);
+    } finally {
+      _optionalLayerConstruction.remove(key);
+    }
+  }
+
+  Future<List<TLayer>> ensureOptionalLayers(String key) async {
+    final layers = await _getOptionalLayers(key);
+    _requireOptionalWork();
+    for (final layer in layers) {
+      if (!_attachedOptionalLayers.contains(layer)) {
+        attachOptionalLayer(layer);
+        _attachedOptionalLayers.add(layer);
+      }
+    }
+    await Future.wait(
+      layers.map((layer) {
+        _requireOptionalWork();
+        return optionalLayerLoadStatus(layer) == LoadStatus.loaded ? Future<void>.value() : loadOptionalLayer(layer);
+      }),
+    );
+    _requireOptionalWork();
+    return layers;
+  }
+
+  void startOptionalPreloads() {
+    if (!isOptionalMapLive || !isOptionalMapReady || _optionalPreloadsStarted) return;
+    _optionalPreloadsStarted = true;
+    if (optionalBasemapsEnabled) {
+      for (final type in BasemapType.values.where((type) => type != BasemapType.defaultMap)) {
+        _preloadOptional(type.name, () => _ensureOptionalBasemap(type));
+      }
+    }
+    if (optionalOperationalLayersEnabled) {
+      for (final key in optionalHeavyLayerKeys.toList()) {
+        if (isOptionalLayerEnabled(key)) _preloadOptional(key, () => ensureOptionalLayers(key));
+      }
+    }
+  }
+
+  Future<void> _preloadOptional(String key, Future<Object?> Function() preload) async {
+    try {
+      _requireOptionalWork();
+      await preload();
+    } catch (error) {
+      if (isOptionalMapLive) onOptionalMapFailure(key, error, userInitiated: false);
+    }
+  }
+
   Future<void> selectOptionalBasemap(BasemapType type) => Future.value();
-  Future<List<TLayer>> ensureOptionalLayers(String key) => Future.value([]);
 }
 
 /// Screen-owned visible startup wait with SDK-free lifecycle/navigation tests.
