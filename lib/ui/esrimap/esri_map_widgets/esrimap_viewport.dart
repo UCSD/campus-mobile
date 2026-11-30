@@ -38,6 +38,32 @@ class _EsriMapViewportState extends State<EsriMapViewport> {
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
-    children: [Positioned.fill(child: _mountMap ? widget.mapBuilder(context) : const SizedBox.expand())],
+    children: [
+      Positioned.fill(child: _mountMap ? widget.mapBuilder(context) : const SizedBox.expand()),
+      if (widget.isActiveTab && widget.errorMessage != null)
+        Positioned.fill(
+          child: ColoredBox(
+            color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.9),
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Semantics(liveRegion: true, child: Text(widget.errorMessage!, textAlign: TextAlign.center)),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: widget.isRetryPending ? null : widget.onRetry,
+                      child: const Text('Reload'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        )
+      else if (widget.isActiveTab && widget.isLoading)
+        const Center(child: CircularProgressIndicator(semanticsLabel: 'Loading map')),
+    ],
   );
 }
