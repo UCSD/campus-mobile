@@ -195,17 +195,41 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   void _attachMapIfReady() {
     if (!isMapInitializationLive || !_viewReady || !_mapCreated || _mapAttached || _attachmentInProgress) return;
     _attachmentInProgress = true;
+    final newSubscriptions = <StreamSubscription<dynamic>>[];
     try {
       installMapAuthentication();
-      registerMapListeners(_attachmentSubscriptions.add);
+      registerMapListeners((subscription) {
+        newSubscriptions.add(subscription);
+        _attachmentSubscriptions.add(subscription);
+      });
       configureMapView();
       // Assignment starts SDK loading and may emit synchronous SDK events.
       _mapAttached = true;
       assignMapToView(_map);
+    } catch (error) {
+      _mapAttached = false;
+      for (final subscription in newSubscriptions) {
+        _attachmentSubscriptions.remove(subscription);
+        _cancelAttachmentSubscription(subscription);
+      }
+      if (isMapInitializationLive) onMapAttachmentFailed(error);
+      return;
     } finally {
       _attachmentInProgress = false;
     }
     onMapAttached();
+  }
+
+  void _cancelAttachmentSubscription(StreamSubscription<dynamic> subscription) {
+    try {
+      unawaited(
+        subscription.cancel().catchError((Object error) {
+          debugPrint('Map attachment listener cleanup failed: $error');
+        }),
+      );
+    } catch (error) {
+      debugPrint('Map attachment listener cleanup failed: $error');
+    }
   }
 }
 
@@ -535,8 +559,9 @@ class _EsriMapState extends State<EsriMap>
       timer.cancel();
     }
     for (final subscription in _attachmentSubscriptions) {
-      subscription.cancel();
+      _cancelAttachmentSubscription(subscription);
     }
+    _attachmentSubscriptions.clear();
     super.dispose();
   }
 
