@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:arcgis_maps/arcgis_maps.dart' show DrawStatus, LayerViewStatus, LoadStatus;
+import 'package:campus_mobile_experimental/app_constants.dart';
+import 'package:campus_mobile_experimental/core/providers/bottom_nav.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_basemaps.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_config.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esrimap.dart'
-    show EsriMapInitialization, EsriMapInitialReadiness, EsriMapInitialLayerState;
+    show EsriMapInitialization, EsriMapInitialReadiness, EsriMapInitialLayerState, EsriMapStartupVisibility;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _config = EsriMapConfig(
@@ -304,7 +307,290 @@ Future<void> _flushStartupCompletions() async {
   await Future<void>.delayed(Duration.zero);
 }
 
+class _LifecycleBinding extends Fake implements WidgetsBinding {
+  _LifecycleBinding(this.currentState);
+
+  AppLifecycleState? currentState;
+  final observers = <WidgetsBindingObserver>[];
+  int registrations = 0;
+  int removals = 0;
+  int lifecycleReads = 0;
+
+  @override
+  AppLifecycleState? get lifecycleState {
+    lifecycleReads++;
+    return currentState;
+  }
+
+  @override
+  void addObserver(WidgetsBindingObserver observer) {
+    registrations++;
+    observers.add(observer);
+  }
+
+  @override
+  bool removeObserver(WidgetsBindingObserver observer) {
+    removals++;
+    return observers.remove(observer);
+  }
+
+  void notify(AppLifecycleState state) {
+    currentState = state;
+    for (final observer in observers.toList()) {
+      observer.didChangeAppLifecycleState(state);
+    }
+  }
+}
+
+class _TrackedNavigation extends BottomNavigationBarProvider {
+  int additions = 0;
+  int removals = 0;
+  bool get hasTrackedListeners => hasListeners;
+
+  @override
+  void addListener(VoidCallback listener) {
+    additions++;
+    super.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    removals++;
+    super.removeListener(listener);
+  }
+}
+
+class _VisibilityProbe extends _ReadinessProbe with WidgetsBindingObserver, EsriMapStartupVisibility {
+  _VisibilityProbe(this.binding);
+
+  final _LifecycleBinding binding;
+
+  @override
+  WidgetsBinding get startupVisibilityBinding => binding;
+
+  @override
+  bool get isStartupWaitLive => live;
+
+  @override
+  bool get isStartupWaitReady => initialMapReady;
+
+  @override
+  bool get hasStartupWaitError => initialMapError != null;
+
+  @override
+  void onStartupWaitTimedOut() => reportInitialMapTimeout();
+
+  @override
+  void onInitialMapChanged() {
+    super.onInitialMapChanged();
+    notifyStartupWaitStateChanged();
+  }
+
+  @override
+  void onMapInitializationStarted() => clearInitialMapFeedback();
+}
+
+void _watchVisibility(_VisibilityProbe probe, _TrackedNavigation navigation) {
+  probe.initializeStartupVisibility();
+  probe.observeStartupNavigation(navigation);
+  addTearDown(() async {
+    probe.live = false;
+    probe.disposeStartupVisibility();
+    await probe.closeStreams();
+  });
+}
+
 void main() {
+  group('Esri startup visibility and timeout', () {
+    testWidgets('observer reads current lifecycle immediately and waits only when resumed', (tester) async {
+      for (final state in <AppLifecycleState?>[
+        AppLifecycleState.resumed,
+        null,
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.detached,
+      ]) {
+        final binding = _LifecycleBinding(state);
+        final navigation = _TrackedNavigation()..currentIndex = NavigatorConstants.MAP_TAB;
+        addTearDown(navigation.dispose);
+        final probe = _VisibilityProbe(binding);
+        _watchVisibility(probe, navigation);
+        await probe.attach();
+        expect(binding.registrations, 1);
+        expect(binding.lifecycleReads, 1);
+        expect(probe.startupWaitPending, state == AppLifecycleState.resumed);
+        if (state != AppLifecycleState.resumed) {
+          await tester.pump(const Duration(seconds: 40));
+          expect(probe.initialMapError, isNull);
+          binding.notify(AppLifecycleState.resumed);
+          expect(probe.startupWaitPending, isTrue);
+        }
+        probe.live = false;
+        probe.disposeStartupVisibility();
+        expect(binding.observers, isEmpty);
+      }
+    });
+
+    testWidgets('tab hiding and backgrounding cancel the wait and return starts a fresh 20 seconds', (tester) async {
+      final binding = _LifecycleBinding(AppLifecycleState.resumed);
+      final navigation = _TrackedNavigation();
+      addTearDown(navigation.dispose);
+      final probe = _VisibilityProbe(binding);
+      _watchVisibility(probe, navigation);
+      await probe.attach();
+      expect(probe.startupWaitPending, isFalse);
+      await tester.pump(const Duration(seconds: 40));
+      navigation.currentIndex = NavigatorConstants.MAP_TAB;
+      expect(probe.startupWaitPending, isTrue);
+
+      for (final background in [null, AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        await tester.pump(const Duration(seconds: 19));
+        if (background == null) {
+          navigation.currentIndex = NavigatorConstants.HOME_TAB;
+        } else {
+          binding.notify(background);
+        }
+        expect(probe.startupWaitPending, isFalse);
+        await tester.pump(const Duration(seconds: 40));
+        expect(probe.initialMapError, isNull);
+        if (background == null) {
+          navigation.currentIndex = NavigatorConstants.MAP_TAB;
+        } else {
+          binding.notify(AppLifecycleState.resumed);
+        }
+        expect(probe.startupWaitPending, isTrue);
+      }
+      await tester.pump(const Duration(seconds: 19));
+      expect(probe.initialMapError, isNull);
+      await tester.pump(const Duration(seconds: 1));
+      expect(probe.initialMapError, 'Map is taking longer than expected. Try again.');
+      expect(probe.startupWaitPending, isFalse);
+    });
+
+    testWidgets('SDK progress and repeated synchronization preserve the original deadline', (tester) async {
+      final binding = _LifecycleBinding(AppLifecycleState.resumed);
+      final navigation = _TrackedNavigation()..currentIndex = NavigatorConstants.MAP_TAB;
+      addTearDown(navigation.dispose);
+      final probe = _VisibilityProbe(binding);
+      _watchVisibility(probe, navigation);
+      await probe.attach();
+      for (var second = 0; second < 19; second++) {
+        await tester.pump(const Duration(seconds: 1));
+        probe.notifyInitialMapStateChanged();
+        probe.notifyStartupWaitStateChanged();
+        navigation.currentIndex = NavigatorConstants.MAP_TAB;
+        binding.notify(AppLifecycleState.resumed);
+      }
+      expect(probe.initialMapError, isNull);
+      await tester.pump(const Duration(seconds: 1));
+      expect(probe.initialMapTimedOut, isTrue);
+      expect(probe.initialMapError, 'Map is taking longer than expected. Try again.');
+      expect(probe.pendingInitialMapLoadCount, 4);
+      expect(probe.loads, hasLength(4));
+      final changes = probe.startupChanges;
+      await tester.pump(const Duration(seconds: 40));
+      probe.notifyStartupWaitStateChanged();
+      expect(probe.startupChanges, changes);
+      expect(probe.startupWaitPending, isFalse);
+    });
+
+    testWidgets('dependency updates retain one listener and replacing the provider detaches the old one', (
+      tester,
+    ) async {
+      final binding = _LifecycleBinding(AppLifecycleState.resumed);
+      final first = _TrackedNavigation()..currentIndex = NavigatorConstants.MAP_TAB;
+      final replacement = _TrackedNavigation()..currentIndex = NavigatorConstants.MAP_TAB;
+      addTearDown(first.dispose);
+      addTearDown(replacement.dispose);
+      final probe = _VisibilityProbe(binding);
+      _watchVisibility(probe, first);
+      await probe.attach();
+      for (var update = 0; update < 3; update++) {
+        probe.initializeStartupVisibility();
+        probe.observeStartupNavigation(first);
+      }
+      expect(first.additions, 1);
+      expect(first.removals, 0);
+      expect(binding.registrations, 1);
+      await tester.pump(const Duration(seconds: 12));
+      probe.observeStartupNavigation(replacement);
+      expect(first.removals, 1);
+      expect(replacement.additions, 1);
+      first.currentIndex = NavigatorConstants.HOME_TAB;
+      expect(probe.startupWaitPending, isTrue);
+      await tester.pump(const Duration(seconds: 8));
+      expect(probe.initialMapTimedOut, isTrue);
+      probe.live = false;
+      probe.disposeStartupVisibility();
+      probe.disposeStartupVisibility();
+      expect(replacement.removals, 1);
+      expect(binding.removals, 1);
+    });
+
+    testWidgets('timeout can recover on SDK success while failures, retry, and disposal synchronize the wait', (
+      tester,
+    ) async {
+      final binding = _LifecycleBinding(AppLifecycleState.resumed);
+      final navigation = _TrackedNavigation()..currentIndex = NavigatorConstants.MAP_TAB;
+      addTearDown(navigation.dispose);
+      final probe = _VisibilityProbe(binding);
+      _watchVisibility(probe, navigation);
+      await probe.attach();
+      final map = probe.constructedMap!;
+      map.camera = 'user camera';
+      await tester.pump(const Duration(seconds: 20));
+      expect(probe.initialMapTimedOut, isTrue);
+      probe.setUsableState();
+      probe.notifyInitialMapStateChanged();
+      expect(probe.initialMapReady, isTrue);
+      expect(probe.initialMapTimedOut, isFalse);
+      expect(probe.initialMapError, isNull);
+      expect(probe.canPerformMapActions, isTrue);
+      expect(probe.constructedMap, same(map));
+      expect(map.camera, 'user camera');
+      expect(probe.assignments, 1);
+      await tester.pump(const Duration(seconds: 40));
+      expect(probe.startupWaitPending, isFalse);
+      probe.disposeStartupVisibility();
+
+      final failedBinding = _LifecycleBinding(AppLifecycleState.resumed);
+      final failed = _VisibilityProbe(failedBinding);
+      _watchVisibility(failed, navigation);
+      await failed.attach();
+      failed.reportInitialMapFailure(StateError('required resource failed'));
+      expect(failed.startupWaitPending, isFalse);
+      expect(failed.initialMapTimedOut, isFalse);
+      await tester.pump(const Duration(seconds: 40));
+      expect(failed.initialMapError, 'Map could not load. Please try again.');
+      await failed.initializeMap(); // Existing Reload clears feedback before Step 11's SDK retry work.
+      expect(failed.initialMapError, isNull);
+      expect(failed.startupWaitPending, isTrue);
+      expect(failed.assignments, 1);
+      await tester.pump(const Duration(seconds: 20));
+      expect(failed.initialMapTimedOut, isTrue);
+      failed.reportInitialMapFailure(StateError('required layer cannot draw'), rendering: true);
+      expect(failed.initialMapTimedOut, isFalse);
+      expect(failed.initialMapError, 'Map could not display. Please try again.');
+      await failed.initializeMap();
+      expect(failed.startupWaitPending, isTrue);
+      failed.live = false;
+      failed.disposeStartupVisibility();
+      final changes = failed.startupChanges;
+      final reads = failed.nativeReads;
+      navigation.currentIndex = NavigatorConstants.HOME_TAB;
+      failedBinding.notify(AppLifecycleState.resumed);
+      failed.mapResource.succeed();
+      await tester.pump(const Duration(seconds: 40));
+      failed.notifyInitialMapStateChanged();
+      expect(failed.startupWaitPending, isFalse);
+      expect(failed.startupChanges, changes);
+      expect(failed.nativeReads, reads);
+      expect(failedBinding.observers, isEmpty);
+      expect(navigation.hasTrackedListeners, isFalse);
+    });
+  });
+
   group('Esri map construction', () {
     test('pending startup requests share one configuration future before any view is ready', () async {
       final config = Completer<EsriMapConfig>();
