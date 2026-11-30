@@ -565,6 +565,10 @@ mixin EsriMapStartupRetry<TResource> on EsriMapInitialReadiness<TResource> {
 mixin EsriMapLifecycleCleanup<TResource, TSource> {
   final _ownedMapResources = Set<TResource>.identity();
   final _ownedMapLoads = Map<TResource, Future<void>>.identity();
+  final _ownedLocationSources = Set<TSource>.identity();
+  final _locationStartFutures = Map<TSource, Future<void>>.identity();
+  final _locationStopFutures = Map<TSource, Future<void>>.identity();
+  TSource? _activeOwnedLocationSource;
   bool _mapLifecycleDisposed = false;
   bool get isMapLifecycleLive;
   LoadStatus ownedMapResourceStatus(TResource resource);
@@ -611,8 +615,62 @@ mixin EsriMapLifecycleCleanup<TResource, TSource> {
       _ownedMapResources.remove(resource);
     }
   }
-  Future<void> startOwnedLocationSource(TSource source) => Future.value();
-  void adoptOwnedLocationSource(TSource source) {}
+  Future<void> startOwnedLocationSource(TSource source) {
+    if (!_canStartOwnedWork) return Future.value();
+    adoptOwnedLocationSource(source);
+    if (!_canStartOwnedWork) return Future.value();
+    final pending = _locationStartFutures[source];
+    if (pending != null) return pending;
+    // Keep the original future; caller timeouts cannot detach late-start cleanup.
+    final start = startMapLocationSource(source);
+    _locationStartFutures[source] = start;
+    unawaited(_observeLocationStart(source, start));
+    return start;
+  }
+
+  Future<void> _observeLocationStart(TSource source, Future<void> start) async {
+    try {
+      await start;
+    } catch (error) {
+      logMapCleanupFailure(error);
+    } finally {
+      _locationStartFutures.remove(source);
+      if (!_canStartOwnedWork || !identical(source, _activeOwnedLocationSource)) {
+        await _stopOwnedLocationSource(source);
+      }
+    }
+  }
+
+  void adoptOwnedLocationSource(TSource source) {
+    if (!_canStartOwnedWork) return;
+    final previous = _activeOwnedLocationSource;
+    _activeOwnedLocationSource = source;
+    _ownedLocationSources.add(source);
+    if (previous != null && !identical(previous, source)) unawaited(_stopOwnedLocationSource(previous));
+  }
+
+  Future<void> _stopOwnedLocationSource(TSource source) {
+    final pending = _locationStopFutures[source];
+    if (pending != null) return pending;
+    final stop = Completer<void>();
+    _locationStopFutures[source] = stop.future;
+    _runLocationStop(source, stop);
+    return stop.future;
+  }
+
+  Future<void> _runLocationStop(TSource source, Completer<void> stop) async {
+    try {
+      await stopMapLocationSource(source);
+    } catch (error) {
+      logMapCleanupFailure(error);
+    } finally {
+      _locationStopFutures.remove(source);
+      if (!identical(source, _activeOwnedLocationSource) && !_locationStartFutures.containsKey(source)) {
+        _ownedLocationSources.remove(source);
+      }
+      stop.complete();
+    }
+  }
   void disposeMapLifecycle() {
     if (_mapLifecycleDisposed) return;
     _mapLifecycleDisposed = true;
@@ -629,6 +687,12 @@ mixin EsriMapLifecycleCleanup<TResource, TSource> {
       } catch (error) {
         logMapCleanupFailure(error);
       }
+    }
+    final sources = _ownedLocationSources.toList();
+    _activeOwnedLocationSource = null;
+    _ownedLocationSources.clear();
+    for (final source in sources) {
+      unawaited(_stopOwnedLocationSource(source));
     }
   }
 
