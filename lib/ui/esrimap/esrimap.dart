@@ -1034,6 +1034,7 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
   /// Text search: queries buildings and POIs concurrently.
   Future<void> _performSearch(String query, int requestId) async {
     final loadingStopwatch = Stopwatch()..start();
+    final q = query.trim().toLowerCase();
     final matched = _localCategoryMatches(query);
 
     final prefetch = _showRouteFields ? null : _prefetch.lookup(query);
