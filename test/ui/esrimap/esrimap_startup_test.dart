@@ -12,6 +12,7 @@ import 'package:campus_mobile_experimental/ui/esrimap/esrimap.dart'
         EsriMapInitialLayerState,
         EsriMapStartupVisibility,
         EsriMapStartupRetry,
+        EsriMapLifecycleCleanup,
         buildEsriMapViewport;
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_viewport.dart';
 import 'package:flutter/material.dart';
@@ -199,6 +200,7 @@ class _FakeStartupResource {
   LoadStatus status = LoadStatus.notLoaded;
   Object? error;
   Object? synchronousFailure;
+  int cancellations = 0;
   final pending = Completer<void>();
 
   void succeed() {
@@ -503,6 +505,50 @@ void _watchRetry(_RetryProbe probe, _TrackedNavigation navigation) {
   });
 }
 
+class _FakeLocationSource {
+  final start = Completer<void>();
+  int starts = 0;
+  int stops = 0;
+  bool failStop = false;
+}
+
+class _LifecycleProbe with EsriMapLifecycleCleanup<_FakeStartupResource, _FakeLocationSource> {
+  bool live = true;
+  final loads = <_FakeStartupResource>[];
+  final cleanupFailures = <Object>[];
+
+  @override
+  bool get isMapLifecycleLive => live;
+
+  @override
+  LoadStatus ownedMapResourceStatus(_FakeStartupResource resource) => resource.status;
+
+  @override
+  Future<void> startOwnedMapResourceLoad(_FakeStartupResource resource, {required bool retry}) {
+    loads.add(resource);
+    resource.status = LoadStatus.loading;
+    return resource.pending.future;
+  }
+
+  @override
+  void cancelOwnedMapResource(_FakeStartupResource resource) => resource.cancellations++;
+
+  @override
+  Future<void> startMapLocationSource(_FakeLocationSource source) {
+    source.starts++;
+    return source.start.future;
+  }
+
+  @override
+  Future<void> stopMapLocationSource(_FakeLocationSource source) async {
+    source.stops++;
+    if (source.failStop) throw StateError('location stop failed');
+  }
+
+  @override
+  void logMapCleanupFailure(Object error) => cleanupFailures.add(error);
+}
+
 class _RetainedRetryMap extends StatefulWidget {
   const _RetainedRetryMap();
 
@@ -518,6 +564,170 @@ class _RetainedRetryMapState extends State<_RetainedRetryMap> {
 }
 
 void main() {
+  group('Esri owned lifecycle cleanup', () {
+    test('pending owned loads share attempts, settled loads leave tracking, and disposal cancels once', () async {
+      final probe = _LifecycleProbe();
+      final pending = _FakeStartupResource('pending map');
+      final settled = _FakeStartupResource('loaded basemap');
+      final first = probe.loadOwnedMapResource(pending);
+      expect(probe.loadOwnedMapResource(pending), same(first));
+      final completed = probe.loadOwnedMapResource(settled);
+      expect(probe.ownedMapResourceCount, 2);
+      settled.succeed();
+      await completed;
+      expect(probe.ownedMapResourceCount, 1);
+      probe.live = false;
+      probe.disposeMapLifecycle();
+      probe.disposeMapLifecycle();
+      expect(pending.cancellations, 1);
+      expect(settled.cancellations, 0);
+      expect(probe.ownedMapResourceCount, 0);
+      pending.pending.complete();
+      await first;
+      expect(probe.loads, [pending, settled]);
+    });
+
+    test(
+      'implicit map, basemap, layer, and portal loads are owned before attachment and reject new loads after removal',
+      () async {
+        final probe = _LifecycleProbe();
+        final resources = ['map', 'basemap', 'base layer', 'portal item'].map(_FakeStartupResource.new).toList();
+        for (final resource in resources) {
+          probe.trackOwnedMapResource(resource);
+          resource.status = LoadStatus.loading; // Native assignment starts these implicitly.
+        }
+        final unloaded = _FakeStartupResource('not started');
+        final loaded = _FakeStartupResource('settled implicit layer')..status = LoadStatus.loaded;
+        probe.trackOwnedMapResource(unloaded);
+        probe.trackOwnedMapResource(loaded);
+        probe.pruneOwnedMapResources();
+        expect(probe.ownedMapResourceCount, 5);
+        probe.live = false;
+        probe.disposeMapLifecycle();
+        expect(resources.map((resource) => resource.cancellations), everyElement(1));
+        expect(unloaded.cancellations, 0);
+        expect(loaded.cancellations, 0);
+        final late = _FakeStartupResource('late load');
+        await expectLater(probe.loadOwnedMapResource(late), throwsStateError);
+        probe.trackOwnedMapResource(late);
+        expect(probe.loads, isEmpty);
+        expect(probe.ownedMapResourceCount, 0);
+      },
+    );
+
+    test(
+      'disposal during portal or temporary-map loading cancels the captured resource and prevents later construction',
+      () async {
+        for (final disposeAt in ['portal', 'temporary map']) {
+          final probe = _LifecycleProbe();
+          final portal = _FakeStartupResource('portal');
+          final tempMap = _FakeStartupResource('temporary map');
+          var creations = 0;
+          var detachments = 0;
+          final result = probe.buildOwnedPortalLayers<String>(
+            portalItem: portal,
+            isWebMap: (_) => true,
+            createMap: (_) {
+              creations++;
+              return tempMap;
+            },
+            detachLayers: (_) {
+              detachments++;
+              return ['owned layer'];
+            },
+            createLayer: (_) => 'feature layer',
+          );
+          expect(probe.loads, [portal]);
+          if (disposeAt == 'temporary map') {
+            portal.succeed();
+            await _flushStartupCompletions();
+            expect(probe.loads, [portal, tempMap]);
+          }
+          probe.live = false;
+          probe.disposeMapLifecycle();
+          if (disposeAt == 'portal') {
+            expect(portal.cancellations, 1);
+            portal.succeed();
+          } else {
+            expect(tempMap.cancellations, 1);
+            tempMap.succeed();
+          }
+          expect(await result, isEmpty);
+          expect(creations, disposeAt == 'portal' ? 0 : 1);
+          expect(detachments, 0);
+        }
+      },
+    );
+
+    testWidgets('replacement and disposal stop captured sources again after late starts, even after timeout', (
+      tester,
+    ) async {
+      final probe = _LifecycleProbe();
+      final first = _FakeLocationSource();
+      final start = probe.startOwnedLocationSource(first);
+      expect(first.starts, 1);
+      expect(probe.startOwnedLocationSource(first), same(start));
+      final timeout = expectLater(start.timeout(const Duration(seconds: 5)), throwsA(isA<TimeoutException>()));
+      await tester.pump(const Duration(seconds: 5));
+      await timeout;
+      final replacement = _FakeLocationSource();
+      final replacementStart = probe.startOwnedLocationSource(replacement);
+      await tester.pump();
+      expect(first.stops, 1);
+      first.start.complete();
+      await tester.pump();
+      expect(first.stops, 2, reason: 'Stopping before the original start completes is not sufficient.');
+      replacement.failStop = true;
+      probe.live = false;
+      probe.disposeMapLifecycle();
+      await tester.pump();
+      expect(replacement.stops, 1);
+      replacement.start.complete();
+      await replacementStart;
+      await tester.pump();
+      expect(replacement.stops, 2);
+      expect(probe.cleanupFailures, hasLength(2));
+      final late = _FakeLocationSource();
+      await probe.startOwnedLocationSource(late);
+      expect(late.starts, 0);
+    });
+
+    testWidgets('removed startup cancels listeners and retry waits and late completions perform no native reads', (
+      tester,
+    ) async {
+      final probe = _RetryProbe();
+      final navigation = _TrackedNavigation()..currentIndex = NavigatorConstants.MAP_TAB;
+      addTearDown(navigation.dispose);
+      _watchRetry(probe, navigation);
+      await probe.attach();
+      await tester.pump(const Duration(seconds: 20));
+      final retry = probe.retryStartup();
+      expect(probe.isStartupRetryPending, isTrue);
+      final changes = probe.startupChanges;
+      final reads = probe.nativeReads;
+      probe.live = false;
+      probe.disposeStartupRetry();
+      probe.disposeStartupVisibility();
+      probe.disposeMapAttachment();
+      await retry;
+      expect(probe.cancellations, 2);
+      expect(probe.binding.observers, isEmpty);
+      expect(navigation.hasTrackedListeners, isFalse);
+      final events = probe.receivedEvents;
+      probe.events.add(null);
+      expect(probe.receivedEvents, events);
+      for (final resource in probe.loads) {
+        resource.succeed();
+      }
+      await tester.pump();
+      probe.notifyInitialMapStateChanged();
+      probe.observeInitialMap();
+      expect(probe.startupChanges, changes);
+      expect(probe.nativeReads, reads);
+      expect(probe.pendingInitialMapLoadCount, 0);
+    });
+  });
+
   group('Esri retained startup retry', () {
     testWidgets('configuration retry is shared and later attachment retry retains the constructed map', (tester) async {
       final probe = _RetryProbe();
