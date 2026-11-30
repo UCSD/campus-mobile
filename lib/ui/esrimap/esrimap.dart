@@ -164,7 +164,12 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   @visibleForTesting
   void retryMapAttachment() => _attachMapIfReady();
 
-  void disposeMapAttachment() {}
+  void disposeMapAttachment() {
+    for (final subscription in _attachmentSubscriptions) {
+      _cancelAttachmentSubscription(subscription);
+    }
+    _attachmentSubscriptions.clear();
+  }
 
   @visibleForTesting
   bool get viewReady => _viewReady;
@@ -212,10 +217,14 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   }
 
   void _initMap(EsriMapConfig config) {
+    if (!isMapInitializationLive) return;
     if (!_mapCreated) {
       final basemap = createInitialBasemap(BasemapType.defaultMap, config);
+      if (!isMapInitializationLive) return;
       final map = createInitialMap(basemap);
+      if (!isMapInitializationLive) return;
       configureInitialMap(map);
+      if (!isMapInitializationLive) return;
       _map = map;
       _basemaps[BasemapType.defaultMap] = basemap;
       _mapCreated = true;
@@ -240,6 +249,10 @@ mixin EsriMapInitialization<TMap, TBasemap> {
         _attachmentSubscriptions.add(subscription);
       });
       configureMapView();
+      if (!isMapInitializationLive) {
+        disposeMapAttachment();
+        return;
+      }
       // Assignment starts SDK loading and may emit synchronous SDK events.
       _mapAttached = true;
       assignMapToView(_map);
@@ -254,7 +267,7 @@ mixin EsriMapInitialization<TMap, TBasemap> {
     } finally {
       _attachmentInProgress = false;
     }
-    onMapAttached();
+    if (isMapInitializationLive) onMapAttached();
   }
 
   void _cancelAttachmentSubscription(StreamSubscription<dynamic> subscription) {
@@ -550,6 +563,9 @@ mixin EsriMapStartupRetry<TResource> on EsriMapInitialReadiness<TResource> {
 
 /// Screen-owned SDK loads and captured location sources.
 mixin EsriMapLifecycleCleanup<TResource, TSource> {
+  final _ownedMapResources = Set<TResource>.identity();
+  final _ownedMapLoads = Map<TResource, Future<void>>.identity();
+  bool _mapLifecycleDisposed = false;
   bool get isMapLifecycleLive;
   LoadStatus ownedMapResourceStatus(TResource resource);
   Future<void> startOwnedMapResourceLoad(TResource resource, {required bool retry});
@@ -558,13 +574,63 @@ mixin EsriMapLifecycleCleanup<TResource, TSource> {
   Future<void> stopMapLocationSource(TSource source);
   void logMapCleanupFailure(Object error);
 
-  int get ownedMapResourceCount => 0;
-  void trackOwnedMapResource(TResource resource) {}
-  void pruneOwnedMapResources() {}
-  Future<void> loadOwnedMapResource(TResource resource, {bool retry = false}) => Future.value();
+  bool get _canStartOwnedWork => isMapLifecycleLive && !_mapLifecycleDisposed;
+  int get ownedMapResourceCount => _ownedMapResources.length;
+
+  void trackOwnedMapResource(TResource resource) {
+    if (_canStartOwnedWork) _ownedMapResources.add(resource);
+  }
+
+  void pruneOwnedMapResources() {
+    if (!_canStartOwnedWork) return;
+    _ownedMapResources.removeWhere((resource) {
+      final status = ownedMapResourceStatus(resource);
+      return status == LoadStatus.loaded || status == LoadStatus.failedToLoad;
+    });
+  }
+
+  Future<void> loadOwnedMapResource(TResource resource, {bool retry = false}) {
+    if (!_canStartOwnedWork) return Future.error(StateError('Map screen has been removed'));
+    final pending = _ownedMapLoads[resource];
+    if (pending != null) return pending;
+    final attempt = Completer<void>();
+    _ownedMapLoads[resource] = attempt.future;
+    trackOwnedMapResource(resource);
+    _runOwnedMapLoad(resource, attempt, retry: retry);
+    return attempt.future;
+  }
+
+  Future<void> _runOwnedMapLoad(TResource resource, Completer<void> attempt, {required bool retry}) async {
+    try {
+      await startOwnedMapResourceLoad(resource, retry: retry);
+      attempt.complete();
+    } catch (error, stack) {
+      attempt.completeError(error, stack);
+    } finally {
+      _ownedMapLoads.remove(resource);
+      _ownedMapResources.remove(resource);
+    }
+  }
   Future<void> startOwnedLocationSource(TSource source) => Future.value();
   void adoptOwnedLocationSource(TSource source) {}
-  void disposeMapLifecycle() {}
+  void disposeMapLifecycle() {
+    if (_mapLifecycleDisposed) return;
+    _mapLifecycleDisposed = true;
+    final resources = Set<TResource>.identity()
+      ..addAll(_ownedMapResources)
+      ..addAll(_ownedMapLoads.keys);
+    _ownedMapResources.clear();
+    for (final resource in resources) {
+      try {
+        final status = ownedMapResourceStatus(resource);
+        if (status == LoadStatus.loading || (status == LoadStatus.notLoaded && _ownedMapLoads.containsKey(resource))) {
+          cancelOwnedMapResource(resource);
+        }
+      } catch (error) {
+        logMapCleanupFailure(error);
+      }
+    }
+  }
 
   Future<List<TLayer>> buildOwnedPortalLayers<TLayer>({
     required TResource portalItem,
@@ -572,7 +638,17 @@ mixin EsriMapLifecycleCleanup<TResource, TSource> {
     required TResource Function(TResource) createMap,
     required List<TLayer> Function(TResource) detachLayers,
     required TLayer Function(TResource) createLayer,
-  }) async => [];
+  }) async {
+    if (!_canStartOwnedWork) return [];
+    await loadOwnedMapResource(portalItem);
+    if (!_canStartOwnedWork) return [];
+    if (!isWebMap(portalItem)) return [createLayer(portalItem)];
+    final map = createMap(portalItem);
+    if (!_canStartOwnedWork) return [];
+    await loadOwnedMapResource(map);
+    if (!_canStartOwnedWork) return [];
+    return detachLayers(map);
+  }
 }
 
 /// Screen-owned visible startup wait with SDK-free lifecycle/navigation tests.
