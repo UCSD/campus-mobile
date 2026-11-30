@@ -24,6 +24,20 @@ class EsriMapViewport extends StatefulWidget {
 }
 
 class _EsriMapViewportState extends State<EsriMapViewport> {
+  bool _mountMap = false;
+
   @override
-  Widget build(BuildContext context) => Column(children: [Expanded(child: widget.mapBuilder(context))]);
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _mountMap = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [Positioned.fill(child: _mountMap ? widget.mapBuilder(context) : const SizedBox.expand())],
+  );
 }
