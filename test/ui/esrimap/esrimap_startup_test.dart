@@ -223,7 +223,7 @@ class _ReadinessProbe extends _AttachmentProbe with EsriMapInitialReadiness<_Fak
   bool get isInitialMapLive => live;
 
   @override
-  bool get isInitialMapAttached => mapAttached;
+  bool get isInitialMapAttached => mapAttachmentComplete;
 
   @override
   List<_FakeStartupResource> get requiredInitialMapResources => [mapResource, basemapResource, ...baseLayers];

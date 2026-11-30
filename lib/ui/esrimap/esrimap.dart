@@ -137,7 +137,7 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   void assignMapToView(TMap map);
   void onMapAttached();
   void onMapAttachmentFailed(Object error);
-  // Step 8 connects SDK readiness; keep actions gated until then.
+  // Screens without a readiness implementation keep user actions gated.
   bool get isMapStartupLoading => true;
   bool get hasMapStartupError => false;
 
@@ -161,6 +161,8 @@ mixin EsriMapInitialization<TMap, TBasemap> {
 
   @visibleForTesting
   bool get mapAttached => _mapAttached;
+
+  bool get mapAttachmentComplete => _mapAttached && !_attachmentInProgress;
 
   @visibleForTesting
   TMap? get constructedMap => _mapCreated ? _map : null;
@@ -330,15 +332,22 @@ mixin EsriMapInitialReadiness<TResource> {
       // Loaded maps/basemaps may expose additional required base layers.
       observeInitialMap();
     } else {
-      _checkInitialMapReady();
+      notifyInitialMapStateChanged();
     }
   }
 
-  void notifyInitialMapStateChanged() => _checkInitialMapReady();
+  void notifyInitialMapStateChanged() {
+    try {
+      _checkInitialMapReady();
+    } catch (error) {
+      reportInitialMapFailure(error, rendering: true);
+    }
+  }
 
   void reportInitialMapFailure(Object error, {bool rendering = false}) {
     if (!isInitialMapLive || _initialMapReady) return;
     if (_reportedInitialFailures.add(error.toString())) onInitialMapFailure(error);
+    if (!isInitialMapLive || _initialMapReady) return;
     final message = rendering ? 'Map could not display. Please try again.' : 'Map could not load. Please try again.';
     if (_startupError == message) return;
     _startupError = message;
@@ -351,6 +360,7 @@ mixin EsriMapInitialReadiness<TResource> {
     var resourcesLoaded = true;
     var hasFailure = false;
     for (final resource in requiredInitialMapResources) {
+      if (!isInitialMapLive || _initialMapReady) return;
       final status = initialResourceLoadStatus(resource);
       resourcesLoaded = resourcesLoaded && status == LoadStatus.loaded;
       if (status == LoadStatus.failedToLoad) {
@@ -361,6 +371,7 @@ mixin EsriMapInitialReadiness<TResource> {
       }
     }
 
+    if (!isInitialMapLive || _initialMapReady) return;
     final geoError = initialMapGeoModelError;
     if (geoError != null) {
       hasFailure = true;
@@ -369,6 +380,7 @@ mixin EsriMapInitialReadiness<TResource> {
 
     var layersActive = true;
     for (final layer in requiredInitialMapLayers) {
+      if (!isInitialMapLive || _initialMapReady) return;
       final state = initialLayerViewState(layer);
       if (state == null) {
         layersActive = false;
@@ -385,6 +397,7 @@ mixin EsriMapInitialReadiness<TResource> {
       layersActive = layersActive && state.status.contains(LayerViewStatus.active) && !error;
     }
 
+    if (!isInitialMapLive || _initialMapReady) return;
     if (!hasFailure && resourcesLoaded && layersActive && initialMapDrawStatus == DrawStatus.completed) {
       _initialMapReady = true;
       _startupError = null;
@@ -559,7 +572,7 @@ class _EsriMapState extends State<EsriMap>
   bool get isInitialMapLive => isMapInitializationLive;
 
   @override
-  bool get isInitialMapAttached => _mapAttached;
+  bool get isInitialMapAttached => mapAttachmentComplete;
 
   @override
   List<Loadable> get requiredInitialMapResources => [
