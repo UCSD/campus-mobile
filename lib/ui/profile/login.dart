@@ -1,6 +1,7 @@
 import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/providers/user.dart';
+import 'package:campus_mobile_experimental/core/services/remembered_username.dart';
 import 'package:campus_mobile_experimental/ui/common/alert_dialog_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -14,13 +15,41 @@ class Login extends StatefulWidget {
 class _LoginState extends State<Login> {
   /// STATES
   var _passwordObscured = true;
+  var _rememberUsername = false;
 
   /// PROVIDERS
   late UserDataProvider _userDataProvider;
 
   /// SERVICES
+  final _rememberedUsernameService = RememberedUsernameService();
+
   final _emailTextFieldController = TextEditingController();
   final _passwordTextFieldController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRememberedUsername();
+  }
+
+  /// Prefills the email field with the previously remembered username when
+  /// "Remember Username" was enabled during an earlier login.
+  Future<void> _loadRememberedUsername() async {
+    final bool enabled = await _rememberedUsernameService.readOptIn();
+    final String? rememberedUsername = enabled ? await _rememberedUsernameService.read() : null;
+    if (!mounted) return;
+    setState(() {
+      _rememberUsername = enabled;
+      _emailTextFieldController.text = rememberedUsername ?? '';
+    });
+  }
+
+  @override
+  void dispose() {
+    _emailTextFieldController.dispose();
+    _passwordTextFieldController.dispose();
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {
@@ -101,6 +130,14 @@ class _LoginState extends State<Login> {
     _passwordTextFieldController.clear();
     _emailTextFieldController.clear();
     await _userDataProvider.logout(clearChatHistory: true);
+    if (!mounted) return;
+    final bool enabled = await _rememberedUsernameService.readOptIn();
+    final String? rememberedUsername = enabled ? await _rememberedUsernameService.read() : null;
+    if (!mounted) return;
+    setState(() {
+      _rememberUsername = enabled;
+      _emailTextFieldController.text = rememberedUsername ?? '';
+    });
   }
 
   Widget buildLoginWidget() {
@@ -153,6 +190,8 @@ class _LoginState extends State<Login> {
             controller: _passwordTextFieldController,
           ),
           SizedBox(height: 10),
+          _buildRememberUsernameCheckbox(),
+          SizedBox(height: 10),
           Row(
             children: <Widget>[
               Expanded(
@@ -169,30 +208,7 @@ class _LoginState extends State<Login> {
                         color: Theme.of(context).textTheme.labelLarge!.color,
                       ),
                     ),
-                    onPressed: _userDataProvider.isLoading
-                        ? null
-                        : () {
-                            _userDataProvider
-                                .manualLogin(_emailTextFieldController.text, _passwordTextFieldController.text)
-                                .then((isLoggedIn) {
-                                  if (!isLoggedIn) {
-                                    showDialog(
-                                      context: context,
-                                      builder: (context) {
-                                        return AlertDialogWidget(
-                                          type: MessageTypeConstants.ERROR,
-                                          icon: Icons.block_flipped,
-                                          title: LoginConstants.LOGIN_FAILED_TITLE,
-                                          description: LoginConstants.LOGIN_FAILED_DESC,
-                                          onClose: () {
-                                            Navigator.of(context).pop();
-                                          },
-                                        );
-                                      },
-                                    );
-                                  }
-                                });
-                          },
+                    onPressed: _userDataProvider.isLoading ? null : _handleSignIn,
                   ),
                 ),
               ),
@@ -233,6 +249,64 @@ class _LoginState extends State<Login> {
       _passwordObscured = !_passwordObscured;
     });
   }
+
+  /// Stores or clears the remembered username when signing in, then logs in.
+  /// Password handling and authentication are left untouched in
+  /// [UserDataProvider.manualLogin].
+  Future<void> _handleSignIn() async {
+    final String username = _emailTextFieldController.text.trim();
+    if (_rememberUsername && username.isNotEmpty) {
+      await _rememberedUsernameService.writeOptIn(true);
+      await _rememberedUsernameService.write(username);
+    } else {
+      await _rememberedUsernameService.clear();
+    }
+    if (!mounted) return;
+    _userDataProvider.manualLogin(_emailTextFieldController.text, _passwordTextFieldController.text).then((isLoggedIn) {
+      if (!isLoggedIn) {
+        showDialog(
+          context: context,
+          builder: (context) {
+            return AlertDialogWidget(
+              type: MessageTypeConstants.ERROR,
+              icon: Icons.block_flipped,
+              title: LoginConstants.LOGIN_FAILED_TITLE,
+              description: LoginConstants.LOGIN_FAILED_DESC,
+              onClose: () {
+                Navigator.of(context).pop();
+              },
+            );
+          },
+        );
+      }
+    });
+  }
+
+  Future<void> _setRememberUsername(bool remember) async {
+    if (!mounted) return;
+    setState(() {
+      _rememberUsername = remember;
+    });
+    if (!remember) {
+      await _rememberedUsernameService.clear();
+    }
+  }
+
+  Widget _buildRememberUsernameCheckbox() => CheckboxListTile(
+    contentPadding: EdgeInsets.zero,
+    controlAffinity: ListTileControlAffinity.leading,
+    value: _rememberUsername,
+    onChanged: (bool? value) => _setRememberUsername(value ?? false),
+    title: Text(
+      'Remember Username',
+      style: TextStyle(
+        fontFamily: 'Brix Sans',
+        fontWeight: FontWeight.w400,
+        fontSize: 16,
+        color: Theme.of(context).textTheme.labelLarge!.color,
+      ),
+    ),
+  );
 
   showAlertDialog(BuildContext context) {
     // set up the AlertDialog
