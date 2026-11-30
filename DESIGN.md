@@ -1,6 +1,6 @@
 # Esri Map Stabilization
 
-Status: implementation in progress. Viewport integration, repeat-safe construction, and attachment are complete. Native-action guards are implemented and awaiting Step 7 human review. Startup readiness, retained-map retry, and full lifecycle cleanup remain pending.
+Status: implementation in progress. Viewport integration, repeat-safe construction, attachment, and native-action guards are complete. Initial readiness is implemented and awaiting Step 8 human review. Visibility/timeout handling, retained-map retry, and full lifecycle cleanup remain pending.
 
 Baseline: `dev-esri-map`, commit `721072906`.
 
@@ -204,7 +204,7 @@ Implementation branch: `step-06-esri-map-attach-once`, created from `dev-esri-ma
 
 ## Native-action Guard Verification (Step 7)
 
-Implementation branch: `step-07-esri-map-native-action-guards`, created from `dev-esri-map` at `9e7779714` after Step 6's merge and cleanup. Step 7 awaits human review and is not marked DONE.
+Implementation branch: `step-07-esri-map-native-action-guards`, created from `dev-esri-map` at `9e7779714` after Step 6's merge and cleanup. The user merged Step 7 in `03755a7ac` (PR #2413) and explicitly instructed `continue`. Step 7 is marked DONE; cleanup was pushed in `057ce1c14`.
 
 - Tests-first commit: `a5450fc11`, adding three controlled-callback unit tests and two widget tests. After exposing the unguarded baseline seams in `584885fe8`, all five new tests ran and failed for the expected behaviors; all 20 earlier startup/viewport tests passed. No guard implementation preceded the tests commit.
 - `e664fdd36` requires a live, attached screen for controller reads and additionally requires completed startup with no startup error for user actions. The shared guards inspect current state at invocation, including callbacks captured earlier. All 13 startup tests passed at this increment.
@@ -217,6 +217,23 @@ Implementation branch: `step-07-esri-map-native-action-guards`, created from `de
 - `flutter analyze --no-pub test/ui/esrimap/esrimap_startup_test.dart test/ui/esrimap/esrimap_viewport_test.dart`: passed, no issues, exit code 0.
 - `flutter analyze --no-pub lib/ui/esrimap lib/core/services/esri_map_services`: exit code 1, 18 pre-existing diagnostics (6 warnings and 12 informational diagnostics), with no new diagnostics. Using `_isDisposed` removes its former unused-field warning. Formatting and final diff checks passed.
 - Staged behavior: the real screen's initial-loading gate remains closed, with Map-tab loading feedback and disabled actions, until Step 8 implements SDK readiness detection. The SDK-free probes explicitly provide readiness to verify that actions recover without recreating the map child. This intermediate branch does not yet provide a usable interactive map. Retry-pending, timeout behavior, full lifecycle cleanup, and readiness-triggered optional preloads remain later steps. Physical Android/iOS scenarios and startup timing remain pending; these tests do not establish native stabilization.
+
+## Initial Readiness Verification (Step 8)
+
+Implementation branch: `step-08-esri-map-initial-readiness`, created from `dev-esri-map` at `057ce1c14` after Step 7's merge and cleanup. Step 8 awaits human review and is not marked DONE.
+
+- Tests-first commit: `016086f7c`, adding five controlled-resource/readiness tests. The initial run failed to compile because the startup seam did not exist. With the unimplemented seam in `08c139b02`, all five new tests executed and failed; the 25 earlier startup/viewport tests passed. No readiness implementation preceded the tests commit.
+- `EsriMapInitialReadiness` lives in the existing `esrimap.dart` and runs in both the stateful screen and the SDK-free probe. It owns `_initialMapReady`, nullable `_startupError`, and required-resource load attempts. `EsriMapInitialLayerState` carries the SDK's status flags and associated error without requiring native SDK objects in tests. Every `_hasNetworkError` check is replaced with startup-error state.
+- `2caabfd7f` implements the exact readiness conditions: map, default basemap, and all required base layers loaded; each required layer has a non-null active view state without error status or an unwarned error; no geo-model error; completed drawing. Active plus warning, including an associated error, is accepted and logged once per required layer. Two new readiness tests passed at this increment; the three load-dependent tests remained red.
+- `957c31ecc` starts required loads independently after attachment, stores each attempt before invoking the SDK, shares pending attempts by resource identity, and clears settled attempts. Each failure is reported immediately while other resources may remain pending. Successful map/basemap loads trigger a current-state check and discover any newly exposed base layers. Optional layers and basemaps are excluded from the startup barrier. All 30 startup/viewport tests passed after this increment.
+- `2771b3f8d` wires actual ArcGIS load/state reads into the shared observer. Draw-status, geo-model-error, and layer-view subscriptions are registered before assignment and tracked in the existing attachment subscription list for rollback/disposal. Current SDK state is checked after successful attachment, relevant events, and load completions, including completion events that precede futures. Initial readiness clears feedback once and enables controls; later startup callbacks/futures cannot restore the spinner or change startup errors. Existing viewpoint and location listeners continue operating. Loading feedback is passed to the viewport only on an active, unready Map tab with no startup error, while pointer gating retains the full startup state.
+- Final review strengthened the completion test in `1e20d7291`: an SDK event during an assignment that subsequently throws must not commit readiness. The test failed before `366b72646` added the shared successful-attachment prerequisite. Readiness is deferred during assignment and rechecked immediately after success, preserving synchronous-event ordering and attachment rollback. SDK read failures are caught and reported; removed-screen notifications and late futures skip native reads/state updates.
+- The existing failure test was strengthened in `7122170b6` to reproduce repeated metadata/rendering events changing feedback twice on each notification. `d3f63568a` preserves rendering-error feedback until cleared or ready, while distinct failure diagnostics remain immediate. The strengthened test passed afterwards.
+- `flutter test --no-pub test/ui/esrimap test/core/services/esrimap_basemap_factory_test.dart`: passed, 42 tests, exit code 0.
+- `flutter test --no-pub`: passed, 140 tests, exit code 0.
+- `flutter analyze --no-pub test/ui/esrimap/esrimap_startup_test.dart test/ui/esrimap/esrimap_viewport_test.dart`: passed, no issues, exit code 0.
+- `flutter analyze --no-pub lib/ui/esrimap lib/core/services/esri_map_services`: exit code 1, the same 18 pre-existing diagnostics (6 warnings and 12 informational diagnostics); no new diagnostics. Formatting and final diff checks passed.
+- Staged behavior: visibility/lifecycle observation and the 20-second timeout remain Step 9. Reload still uses configuration initialization; failed native-resource retry and the rendering-recovery limitation remain Step 11. The basemap factory's existing autonomous retries are also removed in Step 11. Pending-load cancellation and location-source stopping remain Step 12; optional preloads still begin after attachment until Step 13 moves them to readiness. Physical Android/iOS scenarios, warning/partial-content acceptance, and startup timing remain pending. These SDK-free checks do not establish native stabilization.
 
 ## Completion Criteria
 
