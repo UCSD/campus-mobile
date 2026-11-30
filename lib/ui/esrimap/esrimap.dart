@@ -269,6 +269,8 @@ mixin EsriMapInitialReadiness<TResource> {
   String? _startupError;
   final _warnedInitialLayers = Set<TResource>.identity();
   final _reportedInitialFailures = <String>{};
+  final _initialMapLoadAttempts = Map<TResource, Future<void>>.identity();
+  bool _observingInitialMap = false;
 
   bool get isInitialMapLive;
   bool get isInitialMapAttached;
@@ -286,9 +288,52 @@ mixin EsriMapInitialReadiness<TResource> {
 
   bool get initialMapReady => _initialMapReady;
   String? get initialMapError => _startupError;
-  int get pendingInitialMapLoadCount => 0;
+  int get pendingInitialMapLoadCount => _initialMapLoadAttempts.length;
 
-  void observeInitialMap() => _checkInitialMapReady();
+  void observeInitialMap() {
+    if (!isInitialMapLive || !isInitialMapAttached || _initialMapReady || _observingInitialMap) return;
+    _observingInitialMap = true;
+    try {
+      _checkInitialMapReady();
+      if (_initialMapReady) return;
+      for (final resource in requiredInitialMapResources) {
+        if (!isInitialMapLive || _initialMapReady) return;
+        final status = initialResourceLoadStatus(resource);
+        if (status == LoadStatus.loaded || status == LoadStatus.failedToLoad) continue;
+        if (_initialMapLoadAttempts.containsKey(resource)) continue;
+        // Publish the attempt before calling an SDK load that may emit events.
+        final attempt = Completer<void>();
+        _initialMapLoadAttempts[resource] = attempt.future;
+        _runInitialMapLoad(resource, attempt);
+      }
+      _checkInitialMapReady();
+    } catch (error) {
+      reportInitialMapFailure(error);
+    } finally {
+      _observingInitialMap = false;
+    }
+  }
+
+  Future<void> _runInitialMapLoad(TResource resource, Completer<void> attempt) async {
+    var succeeded = false;
+    try {
+      await loadInitialMapResource(resource);
+      succeeded = true;
+    } catch (error) {
+      reportInitialMapFailure(error);
+    } finally {
+      _initialMapLoadAttempts.remove(resource);
+      attempt.complete();
+    }
+    if (!isInitialMapLive || _initialMapReady) return;
+    if (succeeded) {
+      // Loaded maps/basemaps may expose additional required base layers.
+      observeInitialMap();
+    } else {
+      _checkInitialMapReady();
+    }
+  }
+
   void notifyInitialMapStateChanged() => _checkInitialMapReady();
 
   void reportInitialMapFailure(Object error, {bool rendering = false}) {
