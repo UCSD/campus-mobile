@@ -419,6 +419,13 @@ class _RetryProbe extends _VisibilityProbe with EsriMapStartupRetry<_FakeStartup
   void Function(_FakeStartupResource)? duringRetryLoad;
   void Function()? changed;
   int retryChanges = 0;
+  _FakeStartupResource? failStatusReadFor;
+
+  @override
+  LoadStatus initialResourceLoadStatus(_FakeStartupResource resource) {
+    if (identical(resource, failStatusReadFor)) throw StateError('SDK status read failed');
+    return super.initialResourceLoadStatus(resource);
+  }
 
   @override
   Future<EsriMapConfig> fetchMapConfiguration() {
@@ -596,6 +603,25 @@ void main() {
       expect(probe.initialMapReady, isTrue);
       expect(probe.initialMapError, isNull);
       expect(probe.pendingInitialMapLoadCount, 0);
+
+      final unstarted = _RetryProbe();
+      _watchRetry(unstarted, navigation);
+      unstarted.setUsableState();
+      unstarted.mapResource.status = LoadStatus.failedToLoad;
+      unstarted.basemapResource.status = LoadStatus.failedToLoad;
+      await unstarted.attach();
+      unstarted.failStatusReadFor = unstarted.basemapResource;
+      await unstarted.retryStartup();
+      expect(unstarted.initialMapError, isNotNull);
+      expect(unstarted.pendingInitialMapLoadCount, 0, reason: 'A failed status read must release unstarted attempts.');
+      expect(unstarted.retryLoads, isEmpty);
+      unstarted.failStatusReadFor = null;
+      final recovered = unstarted.retryStartup();
+      expect(unstarted.isStartupRetryPending, isTrue);
+      expect(unstarted.retryLoads, [unstarted.mapResource, unstarted.basemapResource]);
+      unstarted.setUsableState();
+      unstarted.notifyInitialMapStateChanged();
+      await recovered;
     });
 
     testWidgets('Reload is released on visible timeout while pending SDK loads and the map child are retained', (
@@ -736,6 +762,27 @@ void main() {
     testWidgets('loaded rendering failures remain errors and disclose unavailable rendering recovery on Reload', (
       tester,
     ) async {
+      final metadata = _RetryProbe();
+      final metadataNavigation = _TrackedNavigation()..currentIndex = NavigatorConstants.MAP_TAB;
+      addTearDown(metadataNavigation.dispose);
+      _watchRetry(metadata, metadataNavigation);
+      metadata.setUsableState();
+      metadata.mapResource.status = LoadStatus.failedToLoad;
+      metadata.geoError = StateError('rendering unavailable while metadata failed');
+      await metadata.attach();
+      await metadata.retryStartup();
+      expect(metadata.retryLoads, [metadata.mapResource]);
+      expect(metadata.initialMapError, contains('could not display'));
+      expect(
+        metadata.initialMapError,
+        isNot(contains('Rendering recovery is unavailable')),
+        reason: 'Failed metadata still has a supported retry path.',
+      );
+      metadata.retryCompletions[metadata.mapResource]!.complete();
+      await tester.pump();
+      await metadata.retryStartup();
+      expect(metadata.initialMapError, contains('Rendering recovery is unavailable'));
+
       for (final kind in ['geo-model', 'layer-view']) {
         final probe = _RetryProbe();
         final navigation = _TrackedNavigation()..currentIndex = NavigatorConstants.MAP_TAB;
