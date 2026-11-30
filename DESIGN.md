@@ -1,6 +1,6 @@
 # Esri Map Stabilization
 
-Status: implementation in progress. Viewport integration, repeat-safe construction, attachment, native-action guards, and initial readiness are complete. Visibility/timeout handling is implemented and awaiting Step 9 human review. Configuration retry, retained-map retry, full lifecycle cleanup, and deferred optional loads remain pending.
+Status: implementation in progress. Viewport integration, repeat-safe construction, attachment, native-action guards, initial readiness, and visibility/timeout handling are complete. Configuration retry is implemented and awaiting Step 10 human review. Retained-map retry, full lifecycle cleanup, and deferred optional loads remain pending.
 
 Baseline: `dev-esri-map`, commit `721072906`.
 
@@ -263,7 +263,7 @@ The user confirmed that the map now renders on the iPhone and the centered start
 
 ## Visibility and Timeout Verification (Step 9)
 
-Implementation branch: `step-09-esri-map-visibility-timeout`, created from `dev-esri-map` at `fefec1555` after Step 8's merge and cleanup. Step 9 awaits human review and is not marked DONE.
+Implementation branch: `step-09-esri-map-visibility-timeout`, created from `dev-esri-map` at `fefec1555` after Step 8's merge and cleanup. The user merged Step 9 in `8feb36dad` (PR #2415) and explicitly instructed `continue`. Step 9 is marked DONE; cleanup was pushed in `8806c8513`.
 
 - Tests-first commit: `299a223f8`, adding five controlled-event widget tests to `test/ui/esrimap/esrimap_startup_test.dart`. The initial run failed to compile because the visibility seam did not exist. With the unimplemented seam in `2087f3cc1`, all five new tests executed and failed; all 36 earlier startup/viewport/layout tests passed. No visibility or timeout implementation preceded the tests commit.
 - `89f333b09` adds `EsriMapStartupVisibility` in the existing `esrimap.dart`. It registers a lifecycle observer once and immediately reads the current lifecycle state; null and every non-resumed state prevent a startup wait. Navigation observation replaces its listener only when the provider instance changes. One 20-second timer runs only while Map is selected, the app is resumed, and startup is unresolved without error. Progress and repeated notifications preserve its deadline; leaving Map or backgrounding cancels it, and returning starts a full fresh wait. One new test passed at this increment; four remained red.
@@ -275,6 +275,21 @@ Implementation branch: `step-09-esri-map-visibility-timeout`, created from `dev-
 - `flutter analyze --no-pub test/ui/esrimap/esrimap_startup_test.dart`: passed, no issues, exit code 0.
 - Scoped production/test analysis reports the same 18 existing diagnostics (6 warnings and 12 informational), with no new diagnostics. Formatting and final implementation diff checks passed.
 - Staged behavior: failed configuration asset-cache recovery remains Step 10; retained-resource retry, retry-pending release, autonomous factory retry removal, and loaded-resource rendering-recovery feedback remain Step 11. Complete pending-load and location-source cleanup remain Step 12. Alternate map-type selection and readiness-triggered optional preloads remain Step 13 by explicit user instruction. No native build or device validation was performed for Step 9. Physical Android/iOS timeout/background scenarios, confirmation of the 20-second duration, and startup timings remain pending; these SDK-free tests do not establish native stabilization.
+
+## Configuration Retry Verification (Step 10)
+
+Implementation branch: `step-10-esri-map-config-retry`, created from `dev-esri-map` at `8806c8513` after Step 9's merge and cleanup. Step 10 awaits human review and is not marked DONE.
+
+- Tests-first commit: `25ddc8f7a`, adding exactly five unit tests in `test/core/services/esrimap_config_service_test.dart`. The first run failed to compile because the isolated-service constructor did not exist. `693e208df` adds only an annotated testing constructor that preserves the production fetch path; all five tests then executed and failed against the unchanged fetching behavior. The 53 earlier Esri tests passed with that seam. No retry implementation preceded the tests commit.
+- `d079b091a` catches local asset-read, JSON-decode, and configuration-parse failures, evicts `ASSET_FALLBACK_PATH` from `rootBundle`, clears `_pending`, and rethrows the original failure. This releases both the service's failed future and Flutter's cached asset string/future before a caller can retry. Successful fetches remain shared; local loading and background remote cache refresh retain their existing behavior.
+- The five tests cover a missing asset followed by a successful read, malformed JSON followed by corrected JSON, invalid configuration data followed by another failure and eventual recovery, concurrent callers sharing both a failed attempt and one fresh retry, and recovered local data becoming usable before a controlled background refresh completes. They verify no HTTP request on local failure, one background request on recovery, retained successful caching, and remote cache updates without mutating the local result.
+- Asset reads use the test binary messenger and the real `rootBundle` cache. Background HTTP uses a zone-scoped `MockClient`; no live backend is contacted. Controlled futures verify concurrency and refresh ordering. During implementation, remote-request assertions were corrected to await the mock request-start signal because HTTP dispatch can occur after the local future settles; the recovery expectations were retained. Each test evicts the asset cache and removes its messenger handler during teardown; the held refresh response is released during cleanup.
+- `flutter test --no-pub test/core/services/esrimap_config_service_test.dart`: passed, all five tests, exit code 0.
+- `flutter test --no-pub test/ui/esrimap test/core/services/esrimap_basemap_factory_test.dart test/core/services/esrimap_config_service_test.dart`: passed, 58 tests, exit code 0.
+- `flutter test --no-pub`: passed, 156 tests, exit code 0.
+- `flutter analyze --no-pub lib/core/services/esri_map_services/esrimap_config_service.dart test/core/services/esrimap_config_service_test.dart`: passed, no issues, exit code 0.
+- `flutter analyze --no-pub lib/ui/esrimap lib/core/services/esri_map_services`: exit code 1, the same 18 existing diagnostics (6 warnings and 12 informational), with no new diagnostics. Formatting and final implementation diff checks passed.
+- Staged behavior: native-resource and attachment retry, retry-pending release, autonomous factory retry removal, and loaded-resource rendering-recovery feedback remain Step 11. Full SDK-load and location-source cleanup remain Step 12. Map-type selection and deferred/shared optional loads remain Step 13 by explicit user instruction; the centered startup spinner remains hidden. No device or native-build validation was performed for Step 10; phone scenarios and startup timings remain pending.
 
 ## Completion Criteria
 
