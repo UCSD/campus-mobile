@@ -769,6 +769,11 @@ void main() {
           expect(probe.initialMapReady, isFalse);
           expect(probe.canPerformMapActions, isFalse);
           expect(probe.pendingInitialMapLoadCount, greaterThan(0));
+          probe.geoError ??= StateError('combined rendering failure');
+          probe.notifyInitialMapStateChanged();
+          final changes = probe.startupChanges;
+          probe.notifyInitialMapStateChanged();
+          expect(probe.startupChanges, changes, reason: 'Repeated failure events must keep feedback stable.');
           probe.live = false;
           for (final resource in probe.loads) {
             if (!resource.pending.isCompleted) resource.pending.complete();
