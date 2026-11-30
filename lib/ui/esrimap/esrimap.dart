@@ -102,7 +102,12 @@ Widget buildEsriMapViewport({
 );
 
 /// Screen stack shared with SDK-free tests of the Scaffold's body constraints.
-Widget buildEsriMapStack({required List<Widget> children}) => Stack(children: children);
+Widget buildEsriMapStack({required List<Widget> children}) => Stack(
+  // The empty, non-positioned detail panel must not collapse the map to zero
+  // size when the enclosing Scaffold supplies loose body constraints.
+  fit: StackFit.expand,
+  children: children,
+);
 
 /// Shared wrapper for screen controls during startup feedback.
 Widget buildEsriMapControls({required bool enabled, required Widget child}) => Semantics(
