@@ -527,7 +527,12 @@ class EsriMap extends StatefulWidget {
 }
 
 class _EsriMapState extends State<EsriMap>
-    with AutomaticKeepAliveClientMixin, EsriMapInitialization<ArcGISMap, Basemap>, EsriMapInitialReadiness<Loadable> {
+    with
+        AutomaticKeepAliveClientMixin,
+        WidgetsBindingObserver,
+        EsriMapInitialization<ArcGISMap, Basemap>,
+        EsriMapInitialReadiness<Loadable>,
+        EsriMapStartupVisibility {
   // ---------------------------------------------------------------------------
   // Controllers & Overlay Graphics
   // ---------------------------------------------------------------------------
@@ -663,12 +668,31 @@ class _EsriMapState extends State<EsriMap>
   @override
   void initState() {
     super.initState();
+    initializeStartupVisibility();
     _fetchConfigThenInit();
     _loadRecentSearches();
     _focusNode.addListener(_onFocusChanged);
     _fromFocusNode.addListener(_onFromFocusChanged);
     _toFocusNode.addListener(_onToFocusChanged);
   }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    observeStartupNavigation(Provider.of<BottomNavigationBarProvider>(context));
+  }
+
+  @override
+  bool get isStartupWaitLive => isMapInitializationLive;
+
+  @override
+  bool get isStartupWaitReady => _initialMapReady;
+
+  @override
+  bool get hasStartupWaitError => _startupError != null;
+
+  @override
+  void onStartupWaitTimedOut() => reportInitialMapTimeout();
 
   @override
   bool get isMapInitializationLive => mounted && !_isDisposed;
@@ -718,7 +742,9 @@ class _EsriMapState extends State<EsriMap>
 
   @override
   void onInitialMapChanged() {
-    if (isMapInitializationLive) setState(() {});
+    if (!isMapInitializationLive) return;
+    setState(() {});
+    notifyStartupWaitStateChanged();
   }
 
   @override
@@ -738,7 +764,8 @@ class _EsriMapState extends State<EsriMap>
 
   @override
   void onMapInitializationStarted() {
-    if (!_initialMapReady) setState(() => _startupError = null);
+    clearInitialMapFeedback();
+    notifyStartupWaitStateChanged();
   }
 
   @override
@@ -895,6 +922,7 @@ class _EsriMapState extends State<EsriMap>
   @override
   void dispose() {
     _isDisposed = true;
+    disposeStartupVisibility();
     _searchDebounce?.cancel();
     _categorySheetController.dispose();
     _poiSheetController.dispose();
