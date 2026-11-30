@@ -409,7 +409,12 @@ class _EsriMapState extends State<EsriMap>
   }
 
   @override
-  bool get isMapInitializationLive => mounted;
+  bool get isMapInitializationLive => mounted && !_isDisposed;
+
+  @override
+  bool get hasMapStartupError => _hasNetworkError;
+
+  // The default loading gate remains closed until Step 8 detects SDK readiness.
 
   @override
   Future<EsriMapConfig> fetchMapConfiguration() => EsriMapConfigService.instance.fetch();
@@ -566,6 +571,7 @@ class _EsriMapState extends State<EsriMap>
 
   @override
   void dispose() {
+    _isDisposed = true;
     _searchDebounce?.cancel();
     _categorySheetController.dispose();
     _poiSheetController.dispose();
@@ -674,6 +680,7 @@ class _EsriMapState extends State<EsriMap>
 
   /// Switches active basemap without resetting viewpoint frame.
   void _switchBasemap(BasemapType newType) {
+    if (!canPerformMapActions) return;
     final isSameType = newType == _currentBasemapType;
     if (isSameType) return;
     final newBasemap = _basemaps[newType];
@@ -697,6 +704,7 @@ class _EsriMapState extends State<EsriMap>
 
   /// Switches between 2D map view and 3D portal scene views.
   void _setSceneMode(String key) {
+    if (!canPerformMapActions) return;
     final isSameMode = key == _sceneMode;
     if (isSameMode) return;
     setState(() {
@@ -843,6 +851,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _turnOffPointsOfInterest(String key) {
+    if (!canPerformMapActions) return;
     _closePoiSheet();
     final detailShowsPoi = _poiResults.contains(_selectedResult);
     _poiGraphicsOverlay.graphics.clear();
@@ -855,6 +864,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _toggleTransitRoute(String routeName, bool isVisible) {
+    if (!canPerformMapActions) return;
     setState(() {
       _transitRouteVisibility[routeName] = isVisible;
     });
@@ -1170,11 +1180,13 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _removeFromRecentSearches(int index) {
+    if (!canPerformMapActions) return;
     setState(() => _recentSearches.removeAt(index));
     EsriMapSearchService.saveRecentSearches(_recentSearches);
   }
 
   void _clearRecentSearches() {
+    if (!canPerformMapActions) return;
     setState(_recentSearches.clear);
     EsriMapSearchService.saveRecentSearches(_recentSearches);
   }
@@ -1185,6 +1197,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _queueSearch(String query) {
+    if (!canPerformMapActions) return;
     _searchDebounce?.cancel();
     final requestId = ++_searchRequestId;
     final trimmedQuery = query.trim();
@@ -1222,6 +1235,7 @@ class _EsriMapState extends State<EsriMap>
 
   /// Refreshes suggestions while typing; the map commit waits for submit.
   void _onMainQueryChanged(String text) {
+    if (!canPerformMapActions) return;
     _cancelPendingSearch();
     final q = text.trim();
     if (q.isNotEmpty) {
@@ -1239,6 +1253,7 @@ class _EsriMapState extends State<EsriMap>
 
   /// Commits the typed query: plots results and closes the keyboard.
   void _submitSearch(String text) {
+    if (!canPerformMapActions) return;
     final q = text.trim();
     if (q.isEmpty) return;
     _cancelSearchDebounce();
@@ -1504,7 +1519,7 @@ class _EsriMapState extends State<EsriMap>
           final closest = allResults.first;
           final p = ArcGISPoint(x: closest.longitude, y: closest.latitude, spatialReference: SpatialReference.wgs84);
           _showCalloutForGraphic(closest, _graphicsOverlay.graphics.first);
-          _mapViewController.setViewpointAnimated(Viewpoint.fromCenter(p, scale: 18000));
+          _setMapViewpointAnimated(Viewpoint.fromCenter(p, scale: 18000));
         }
       } else {
         allResults.sort((a, b) => a.name.compareTo(b.name));
@@ -1552,6 +1567,7 @@ class _EsriMapState extends State<EsriMap>
   // ---------------------------------------------------------------------------
 
   void _plotResultsOnMap(List<MapSearchResult> results) {
+    if (!canPerformMapActions) return;
     _dismissCallout();
     _graphicsOverlay.graphics.clear();
     _mappedResults = results;
@@ -1587,6 +1603,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _plotPoiResultsOnMap() {
+    if (!canPerformMapActions) return;
     _poiGraphicsOverlay.graphics.clear();
     for (int i = 0; i < _poiResults.length; i++) {
       final result = _poiResults[i];
@@ -1601,13 +1618,14 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _zoomToResults(List<MapSearchResult> results) {
+    if (!canPerformMapActions) return;
     final isResultsEmpty = results.isEmpty;
     if (isResultsEmpty) return;
 
     final isSingleResult = results.length == 1;
     if (isSingleResult) {
       final r = results.first;
-      _mapViewController.setViewpointAnimated(
+      _setMapViewpointAnimated(
         Viewpoint.fromCenter(
           ArcGISPoint(x: r.longitude, y: r.latitude, spatialReference: SpatialReference.wgs84),
           scale: 18000,
@@ -1623,7 +1641,7 @@ class _EsriMapState extends State<EsriMap>
     final medianLat = lats[lats.length ~/ 2];
     final medianLng = lngs[lngs.length ~/ 2];
 
-    _mapViewController.setViewpointAnimated(
+    _setMapViewpointAnimated(
       Viewpoint.fromCenter(
         ArcGISPoint(x: medianLng, y: medianLat, spatialReference: SpatialReference.wgs84),
         scale: 24000,
@@ -1633,18 +1651,21 @@ class _EsriMapState extends State<EsriMap>
 
   /// Dismisses the active map pin callout, if any.
   void _dismissCallout() {
+    if (!canPerformMapActions) return;
     _mapViewController.callout.dismiss();
     _graphicsOverlay.clearSelection();
     _poiGraphicsOverlay.clearSelection();
   }
 
   void _seeAllCategoryResults() {
+    if (!canPerformMapActions) return;
     final isAllCategoryResultsEmpty = _allCategoryResults.isEmpty;
     if (isAllCategoryResultsEmpty) return;
     _zoomToResults(_allCategoryResults);
   }
 
   void _selectResult(MapSearchResult result) {
+    if (!canPerformMapActions) return;
     _cancelPendingSearch();
     _dismissCallout();
     final isRouteModeActive = _showRouteFields && _activeRouteField != null;
@@ -1700,7 +1721,7 @@ class _EsriMapState extends State<EsriMap>
     );
     _graphicsOverlay.graphics.add(graphic);
     _showCalloutForGraphic(result, graphic);
-    _mapViewController.setViewpointAnimated(Viewpoint.fromCenter(point, scale: 5000));
+    _setMapViewpointAnimated(Viewpoint.fromCenter(point, scale: 5000));
 
     setState(() {
       _showResults = false;
@@ -1823,6 +1844,7 @@ class _EsriMapState extends State<EsriMap>
   /// Shows a place name above a plotted map pin without changing the search.
 
   void _showCalloutForGraphic(MapSearchResult result, Graphic graphic) {
+    if (!canPerformMapActions) return;
     final isBuilding = result.source == MapSearchSource.building;
     final detail = (isBuilding && result.address.isNotEmpty) ? result.address : result.subtitle;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -1859,6 +1881,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _handlePinTap(MapSearchResult result, Graphic graphic) {
+    if (!canPerformMapActions) return;
     if (_showRouteFields) {
       _selectResultFromPin(result);
       return;
@@ -1871,6 +1894,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _handlePoiPinTap(MapSearchResult result, Graphic graphic) {
+    if (!canPerformMapActions) return;
     if (_showRouteFields) {
       _handlePinTap(result, graphic);
       return;
@@ -1885,6 +1909,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _closePoiSheet() {
+    if (!canPerformMapActions) return;
     _dismissCallout();
     final canReopenSearchList = _allCategoryResults.isNotEmpty && !_showRouteFields && !_hasRoute && !_routeFailed;
     setState(() {
@@ -1900,6 +1925,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _selectResultFromPoiList(MapSearchResult result) {
+    if (!canPerformMapActions) return;
     final index = _poiResults.indexOf(result);
     final isOutOfBounds = index < 0 || index >= _poiGraphicsOverlay.graphics.length;
     if (isOutOfBounds) {
@@ -1910,6 +1936,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _selectResultFromList(MapSearchResult result) {
+    if (!canPerformMapActions) return;
     final index = _mappedResults.indexOf(result);
     var isOutOfBounds = index < 0 || index >= _graphicsOverlay.graphics.length;
     if (isOutOfBounds) {
@@ -1920,6 +1947,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _selectResultFromPin(MapSearchResult result, {bool updateSearchText = true}) {
+    if (!canPerformMapActions) return;
     if (_showRouteFields) {
       final isFromActive = _activeRouteField == 'from';
       if (isFromActive) {
@@ -1959,7 +1987,7 @@ class _EsriMapState extends State<EsriMap>
     }
 
     final point = ArcGISPoint(x: result.longitude, y: result.latitude, spatialReference: SpatialReference.wgs84);
-    _mapViewController.setViewpointAnimated(Viewpoint.fromCenter(point, scale: 5000));
+    _setMapViewpointAnimated(Viewpoint.fromCenter(point, scale: 5000));
 
     setState(() {
       _selectedResult = result;
@@ -1975,6 +2003,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _closeDetail() {
+    if (!canPerformMapActions) return;
     _dismissCallout();
     final canReopenList = !_showRouteFields && !_hasRoute && !_routeFailed;
     if (canReopenList && _poiResults.contains(_selectedResult)) {
@@ -2013,20 +2042,15 @@ class _EsriMapState extends State<EsriMap>
       setState(() => _isLocationActive = true);
 
       // Do not await the animation, as it can occasionally hang and stall the UI spinner
-      _mapViewController
-          .setViewpointAnimated(
-            Viewpoint.fromCenter(
-              ArcGISPoint(x: gps.$2, y: gps.$1, spatialReference: SpatialReference.wgs84),
-              scale: 10000,
-            ),
-          )
-          .then((_) {
-            if (mounted) {
-              setState(() {
-                _ignoreViewpointReset = false;
-              });
-            }
+      _setMapViewpointAnimated(
+        Viewpoint.fromCenter(ArcGISPoint(x: gps.$2, y: gps.$1, spatialReference: SpatialReference.wgs84), scale: 10000),
+      ).then((_) {
+        if (mounted) {
+          setState(() {
+            _ignoreViewpointReset = false;
           });
+        }
+      });
     } catch (e) {
       debugPrint('Location error: $e');
       if (!mounted) return;
@@ -2036,7 +2060,11 @@ class _EsriMapState extends State<EsriMap>
     }
   }
 
+  Future<bool> _setMapViewpointAnimated(Viewpoint viewpoint) =>
+      performMapAction(() => _mapViewController.setViewpointAnimated(viewpoint)) ?? Future.value(false);
+
   void _recenterOnView() {
+    if (!canPerformMapActions) return;
     _ignoreViewpointReset = true;
     setState(() {
       _isRecenterActive = true;
@@ -2067,7 +2095,7 @@ class _EsriMapState extends State<EsriMap>
     final hasMappedResults = _mappedResults.isNotEmpty;
 
     if (isSelectedResultNotNull) {
-      _mapViewController.setViewpointAnimated(
+      _setMapViewpointAnimated(
         Viewpoint.fromCenter(
           ArcGISPoint(
             x: _selectedResult!.longitude,
@@ -2078,7 +2106,7 @@ class _EsriMapState extends State<EsriMap>
         ),
       );
     } else if (hasLastResultNoMapped) {
-      _mapViewController.setViewpointAnimated(
+      _setMapViewpointAnimated(
         Viewpoint.fromCenter(
           ArcGISPoint(
             x: _lastSelectedResult!.longitude,
@@ -2091,7 +2119,7 @@ class _EsriMapState extends State<EsriMap>
     } else if (hasMappedResults) {
       _zoomToResults(_mappedResults);
     } else {
-      _mapViewController.setViewpointAnimated(
+      _setMapViewpointAnimated(
         Viewpoint.fromCenter(
           ArcGISPoint(x: -117.2340, y: 32.8801, spatialReference: SpatialReference.wgs84),
           scale: 24000,
@@ -2101,6 +2129,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _snapToNorth() {
+    if (!canPerformMapActions) return;
     final isNotDefaultScene = _sceneMode != 'default';
     if (isNotDefaultScene) {
       final isBuilding3D = _sceneMode == 'building3d';
@@ -2115,28 +2144,27 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _zoomIn() {
+    if (!canPerformMapActions) return;
     if (_sceneMode != 'default') return; // Not implemented for 3D yet
     final vp = _mapViewController.getCurrentViewpoint(ViewpointType.centerAndScale);
     final isValidPoint = vp != null && vp.targetGeometry is ArcGISPoint;
     if (isValidPoint) {
-      _mapViewController.setViewpointAnimated(
-        Viewpoint.fromCenter(vp!.targetGeometry as ArcGISPoint, scale: _currentScale / 2.0),
-      );
+      _setMapViewpointAnimated(Viewpoint.fromCenter(vp!.targetGeometry as ArcGISPoint, scale: _currentScale / 2.0));
     }
   }
 
   void _zoomOut() {
+    if (!canPerformMapActions) return;
     if (_sceneMode != 'default') return; // Not implemented for 3D yet
     final vp = _mapViewController.getCurrentViewpoint(ViewpointType.centerAndScale);
     final isValidPoint = vp != null && vp.targetGeometry is ArcGISPoint;
     if (isValidPoint) {
-      _mapViewController.setViewpointAnimated(
-        Viewpoint.fromCenter(vp!.targetGeometry as ArcGISPoint, scale: _currentScale * 2.0),
-      );
+      _setMapViewpointAnimated(Viewpoint.fromCenter(vp!.targetGeometry as ArcGISPoint, scale: _currentScale * 2.0));
     }
   }
 
   void _clearSearch() {
+    if (!canPerformMapActions) return;
     _cancelPendingSearch();
     _dismissCallout();
     _searchController.clear();
@@ -2170,6 +2198,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _clearRoute() {
+    if (!canPerformMapActions) return;
     _cancelPendingSearch();
     _dismissCallout();
     _routeGraphicsOverlay.graphics.clear();
@@ -2193,7 +2222,7 @@ class _EsriMapState extends State<EsriMap>
           ),
         ),
       );
-      _mapViewController.setViewpointAnimated(Viewpoint.fromCenter(point, scale: 5000));
+      _setMapViewpointAnimated(Viewpoint.fromCenter(point, scale: 5000));
     }
 
     setState(() {
@@ -2334,10 +2363,10 @@ class _EsriMapState extends State<EsriMap>
         yMax: extent.yMax + 0.005,
         spatialReference: SpatialReference.wgs84,
       );
-      _mapViewController.setViewpointAnimated(Viewpoint.fromTargetExtent(padded));
+      _setMapViewpointAnimated(Viewpoint.fromTargetExtent(padded));
     } else {
       final hasPaddedExtent = routeRes.paddedExtent != null;
-      if (hasPaddedExtent) _mapViewController.setViewpointAnimated(Viewpoint.fromTargetExtent(routeRes.paddedExtent!));
+      if (hasPaddedExtent) _setMapViewpointAnimated(Viewpoint.fromTargetExtent(routeRes.paddedExtent!));
     }
 
     _graphicsOverlay.graphics.clear();
@@ -2363,6 +2392,7 @@ class _EsriMapState extends State<EsriMap>
   // ---------------------------------------------------------------------------
 
   (double lat, double lng)? _getUserLatLng() {
+    if (!canUseMapController) return null;
     final pos = _mapViewController.locationDisplay.location?.position;
     final isPosNull = pos == null;
     if (isPosNull) return null;
@@ -2375,6 +2405,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   Envelope? _getViewportEnvelopeWGS84() {
+    if (!canUseMapController) return null;
     final vp = _mapViewController.getCurrentViewpoint(ViewpointType.boundingGeometry);
     final geom = vp?.targetGeometry;
     final isGeomNull = geom == null;
@@ -2428,6 +2459,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _onAiLocationSelected(AiSearchResult result) {
+    if (!canPerformMapActions) return;
     _searchController.text = result.name;
     final point = ArcGISPoint(x: result.longitude, y: result.latitude, spatialReference: SpatialReference.wgs84);
     _graphicsOverlay.graphics.clear();
@@ -2437,7 +2469,7 @@ class _EsriMapState extends State<EsriMap>
         symbol: SimpleMarkerSymbol(style: SimpleMarkerSymbolStyle.circle, color: Colors.red, size: 14),
       ),
     );
-    _mapViewController.setViewpointAnimated(Viewpoint.fromCenter(point, scale: 5000));
+    _setMapViewpointAnimated(Viewpoint.fromCenter(point, scale: 5000));
     final mapResult = MapSearchResult(
       name: result.name,
       subtitle: result.subtitle,
@@ -2456,6 +2488,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _onAiRouteRequested(List<AiSearchResult> stops) {
+    if (!canPerformMapActions) return;
     final isStopsEmpty = stops.isEmpty;
     if (isStopsEmpty) return;
 
@@ -2498,6 +2531,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _onFocusChanged() {
+    if (!canPerformMapActions) return;
     _hideSearchOverlayWhenUnfocused();
     if (_focusNode.hasFocus) {
       _dismissCallout();
@@ -2516,6 +2550,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _onFromFocusChanged() {
+    if (!canPerformMapActions) return;
     _hideSearchOverlayWhenUnfocused();
     final hasFromFocus = _fromFocusNode.hasFocus;
     if (hasFromFocus) {
@@ -2534,6 +2569,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _onToFocusChanged() {
+    if (!canPerformMapActions) return;
     _hideSearchOverlayWhenUnfocused();
     final hasToFocus = _toFocusNode.hasFocus;
     if (hasToFocus) {
@@ -2552,6 +2588,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _hideSearchOverlayWhenUnfocused() {
+    if (!canPerformMapActions) return;
     var hasFocus = _focusNode.hasFocus || _fromFocusNode.hasFocus || _toFocusNode.hasFocus;
     if (hasFocus) return;
     setState(() {
@@ -2562,6 +2599,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   void _onMapPointerDown(PointerDownEvent _) {
+    if (!canPerformMapActions) return;
     if (_showLayersPanel) {
       setState(() => _showLayersPanel = false);
       return;
@@ -2584,6 +2622,7 @@ class _EsriMapState extends State<EsriMap>
     void Function(MapSearchResult result, Graphic graphic) onTap,
     BoxConstraints constraints,
   ) {
+    if (!canPerformMapActions) return const [];
     final semanticsNodes = <Widget>[];
     final vp = _mapViewController.getCurrentViewpoint(ViewpointType.boundingGeometry);
     final mapSr = vp?.targetGeometry.spatialReference;
@@ -2613,6 +2652,7 @@ class _EsriMapState extends State<EsriMap>
               hint: 'Double tap to view details.',
               button: true,
               onTap: () {
+                if (!canPerformMapActions) return;
                 if (i < overlay.graphics.length) {
                   onTap(result, overlay.graphics[i]);
                 } else {
@@ -2729,8 +2769,10 @@ class _EsriMapState extends State<EsriMap>
     final isDarkBasemap = _currentBasemapType == BasemapType.dark;
     final isDark = isDarkBasemap || Theme.of(context).brightness == Brightness.dark;
     final keyboardVisible = MediaQuery.of(context).viewInsets.bottom > 0;
-    final shouldShowCatListPanel = _showCategoryList && _allCategoryResults.isNotEmpty;
+    final actionsEnabled = canPerformMapActions;
+    final shouldShowCatListPanel = actionsEnabled && _showCategoryList && _allCategoryResults.isNotEmpty;
     final shouldShowPoiListPanel =
+        actionsEnabled &&
         (_showPoiSheet || (!_isSearching && !_showSuggestions && _sceneMode == 'default')) &&
         _poiResults.isNotEmpty &&
         _selectedResult == null &&
@@ -2754,9 +2796,9 @@ class _EsriMapState extends State<EsriMap>
         !_showSuggestions &&
         !_showResults;
     final isBottomChromeVisible = isFabVisible && !shouldShowPoiListPanel;
-    final isLayersPanelVisible = _showLayersPanel && _config != null;
+    final isLayersPanelVisible = actionsEnabled && _showLayersPanel && _config != null;
     final isSearchEnabledAndDefault = FeatureFlags.MAP_SEARCH_ENABLED && isDefaultScene && !_hasNetworkError;
-    final hasMappableResults = (_mappedResults.isNotEmpty || _poiResults.isNotEmpty) && !_hasNetworkError;
+    final hasMappableResults = actionsEnabled && (_mappedResults.isNotEmpty || _poiResults.isNotEmpty);
     final isActiveTab = context.select<BottomNavigationBarProvider, bool>(
       (navigation) => navigation.currentIndex == NavigatorConstants.MAP_TAB,
     );
@@ -2780,6 +2822,8 @@ class _EsriMapState extends State<EsriMap>
                 errorMessage: _hasNetworkError ? 'Network error. Please try again.' : null,
                 onRetry: _fetchConfigThenInit,
                 isActiveTab: isActiveTab,
+                isMapAttached: _mapAttached,
+                isLoading: isMapStartupLoading,
               ),
 
               // Hidden Semantics nodes for Map Pins / Graphics
@@ -2805,18 +2849,21 @@ class _EsriMapState extends State<EsriMap>
                   right: 16,
                   child: Semantics(
                     sortKey: const OrdinalSortKey(5.0),
-                    child: EsriMapFabCluster(
-                      isDark: isDark,
-                      is3D: _sceneMode != 'default',
-                      mapRotation: _mapRotation,
-                      isLocationActive: _isLocationActive,
-                      isRecenterActive: _isRecenterActive,
-                      onShowLayersPanel: () => setState(() => _showLayersPanel = true),
-                      onRecenterOnView: _recenterOnView,
-                      onRecenterOnUser: _recenterOnUser,
-                      onSnapToNorth: _snapToNorth,
-                      onZoomIn: _zoomIn,
-                      onZoomOut: _zoomOut,
+                    child: buildEsriMapControls(
+                      enabled: actionsEnabled,
+                      child: EsriMapFabCluster(
+                        isDark: isDark,
+                        is3D: _sceneMode != 'default',
+                        mapRotation: _mapRotation,
+                        isLocationActive: _isLocationActive,
+                        isRecenterActive: _isRecenterActive,
+                        onShowLayersPanel: () => setState(() => _showLayersPanel = true),
+                        onRecenterOnView: _recenterOnView,
+                        onRecenterOnUser: _recenterOnUser,
+                        onSnapToNorth: _snapToNorth,
+                        onZoomIn: _zoomIn,
+                        onZoomOut: _zoomOut,
+                      ),
                     ),
                   ),
                 ),
@@ -2829,7 +2876,7 @@ class _EsriMapState extends State<EsriMap>
                     double? screenAngle;
                     bool isUserVisible = false;
 
-                    if (!_isLocationActive) {
+                    if (canUseMapController && !_isLocationActive) {
                       try {
                         final pos = _mapViewController.locationDisplay.location?.position;
                         final vp = _mapViewController.getCurrentViewpoint(ViewpointType.boundingGeometry);
@@ -2863,21 +2910,24 @@ class _EsriMapState extends State<EsriMap>
                       right: 16,
                       child: Semantics(
                         sortKey: const OrdinalSortKey(6.0),
-                        child: EsriMapLocationFab(
-                          isDark: isDark,
-                          isLocationActive: _isLocationActive,
-                          isUserVisible: isUserVisible,
-                          isLoading: _isLocatingUser,
-                          bearingToUser: screenAngle,
-                          mapRotation: _mapRotation,
-                          onRecenterOnUser: _recenterOnUser,
+                        child: buildEsriMapControls(
+                          enabled: actionsEnabled,
+                          child: EsriMapLocationFab(
+                            isDark: isDark,
+                            isLocationActive: _isLocationActive,
+                            isUserVisible: isUserVisible,
+                            isLoading: _isLocatingUser,
+                            bearingToUser: screenAngle,
+                            mapRotation: _mapRotation,
+                            onRecenterOnUser: _recenterOnUser,
+                          ),
                         ),
                       ),
                     );
                   },
                 ),
 
-              if (_loadingLocation != null)
+              if (actionsEnabled && _loadingLocation != null)
                 Builder(
                   key: const Key('esri_loading_location'),
                   builder: (context) {
@@ -2915,193 +2965,196 @@ class _EsriMapState extends State<EsriMap>
                   right: 12,
                   child: Semantics(
                     sortKey: const OrdinalSortKey(1.0),
-                    child: Column(
-                      children: [
-                        EsriMapSearchBar(
-                          config: _config,
-                          showRouteFields: _showRouteFields,
-                          searchController: _searchController,
-                          focusNode: _focusNode,
-                          fromController: _fromController,
-                          fromFocusNode: _fromFocusNode,
-                          toController: _toController,
-                          toFocusNode: _toFocusNode,
-                          showSuggestions: _showSuggestions,
-                          showResults: _showResults,
-                          isSearching: _isSearching,
-                          searchResults: _searchResults,
-                          matchingPoiClasses: _matchingPoiClasses,
-                          onPerformSearch: _submitSearch,
-                          onChangeSearchText: _onMainQueryChanged,
-                          onPerformClassSearch: _performClassSearch,
-                          onSelectResult: _selectResult,
-                          onClearSearch: _clearSearch,
-                          onClearRoute: _clearRoute,
-                          onSwapRouteFields: () {
-                            final tmpText = _fromController.text;
-                            final tmpLatLng = _fromLatLng;
-                            _fromController.text = _toController.text;
-                            _toController.text = tmpText;
-                            setState(() {
-                              final hasRouteDestination = _routeDestination != null;
-                              _fromLatLng = hasRouteDestination
-                                  ? (_routeDestination!.latitude, _routeDestination!.longitude)
-                                  : null;
-                              final hasTmpLatLng = tmpLatLng != null;
-                              _routeDestination = hasTmpLatLng
-                                  ? MapSearchResult(
-                                      name: tmpText,
-                                      subtitle: '',
-                                      latitude: tmpLatLng.$1,
-                                      longitude: tmpLatLng.$2,
-                                      source: MapSearchSource.building,
-                                    )
-                                  : null;
-                            });
-                            final canSolveRoute = _routeDestination != null && _fromLatLng != null;
-                            if (canSolveRoute) _solveRoute(_routeDestination!, originLatLng: _fromLatLng);
-                          },
-                          onTapSearchField: () {
-                            final hasSelectedResult = _selectedResult != null;
-                            if (hasSelectedResult) setState(() => _selectedResult = null);
-                            final isSearchTextEmpty = _searchController.text.isEmpty;
-                            if (isSearchTextEmpty) {
+                    child: buildEsriMapControls(
+                      enabled: actionsEnabled,
+                      child: Column(
+                        children: [
+                          EsriMapSearchBar(
+                            config: _config,
+                            showRouteFields: _showRouteFields,
+                            searchController: _searchController,
+                            focusNode: _focusNode,
+                            fromController: _fromController,
+                            fromFocusNode: _fromFocusNode,
+                            toController: _toController,
+                            toFocusNode: _toFocusNode,
+                            showSuggestions: _showSuggestions,
+                            showResults: _showResults,
+                            isSearching: _isSearching,
+                            searchResults: _searchResults,
+                            matchingPoiClasses: _matchingPoiClasses,
+                            onPerformSearch: _submitSearch,
+                            onChangeSearchText: _onMainQueryChanged,
+                            onPerformClassSearch: _performClassSearch,
+                            onSelectResult: _selectResult,
+                            onClearSearch: _clearSearch,
+                            onClearRoute: _clearRoute,
+                            onSwapRouteFields: () {
+                              final tmpText = _fromController.text;
+                              final tmpLatLng = _fromLatLng;
+                              _fromController.text = _toController.text;
+                              _toController.text = tmpText;
                               setState(() {
-                                _showSuggestions = true;
-                                _showResults = false;
-                              });
-                            }
-                          },
-                          onTapFromField: () {
-                            setState(() {
-                              _activeRouteField = 'from';
-                              _showSuggestions = true;
-                              _showResults = false;
-                            });
-                          },
-                          onTapToField: () {
-                            setState(() {
-                              _activeRouteField = 'to';
-                              _showSuggestions = true;
-                              _showResults = false;
-                            });
-                          },
-                          onChangedFromField: (text) {
-                            _fromLatLng = null;
-                            final isLongEnough = text.length >= 3;
-                            final isTextEmpty = text.isEmpty;
-                            if (isLongEnough) {
-                              _queueSearch(text);
-                            } else if (isTextEmpty) {
-                              _cancelPendingSearch();
-                              setState(() {
-                                _isSearching = false;
-                                _showResults = false;
-                                _showSuggestions = true;
-                              });
-                            } else {
-                              _cancelPendingSearch();
-                              setState(() {
-                                _isSearching = false;
-                                _showResults = false;
-                                _showSuggestions = false;
-                              });
-                            }
-                          },
-                          onChangedToField: (text) {
-                            final isLongEnough = text.length >= 3;
-                            final isTextEmpty = text.isEmpty;
-                            if (isLongEnough) {
-                              _queueSearch(text);
-                            } else if (isTextEmpty) {
-                              _cancelPendingSearch();
-                              setState(() {
-                                _isSearching = false;
-                                _showResults = false;
-                                _showSuggestions = true;
-                              });
-                            } else {
-                              _cancelPendingSearch();
-                              setState(() {
-                                _isSearching = false;
-                                _showResults = false;
-                                _showSuggestions = false;
-                              });
-                            }
-                          },
-                          onClearFromField: () {
-                            _cancelPendingSearch();
-                            _fromController.clear();
-                            _fromLatLng = null;
-                            setState(() {
-                              _isSearching = false;
-                              _showResults = false;
-                              _showSuggestions = true;
-                            });
-                          },
-                          onClearToField: () {
-                            _cancelPendingSearch();
-                            _toController.clear();
-                            setState(() {
-                              _isSearching = false;
-                              _showResults = false;
-                              _showSuggestions = true;
-                            });
-                          },
-                          onOpenAiSearch: () => showModalBottomSheet(
-                            context: context,
-                            isScrollControlled: true,
-                            backgroundColor: Colors.transparent,
-                            builder: (_) => EsriAiSearchSheet(
-                              userLat: _getUserLatLng()?.$1,
-                              userLon: _getUserLatLng()?.$2,
-                              onLocationSelected: _onAiLocationSelected,
-                              onRouteRequested: _onAiRouteRequested,
-                            ),
-                          ),
-                          iconForClass: _iconForClass,
-                          labelForClass: _labelForClass,
-                          iconForResult: _iconForResult,
-                        ),
-
-                        // Suggestions panel (Category icons + Recent Search History)
-                        if (_showSuggestions && !_showResults)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: EsriMapSuggestionsPanel(
-                              categories: _categories,
-                              recentSearches: _recentSearches,
-                              showRouteFields: _showRouteFields,
-                              activeRouteField: _activeRouteField,
-                              onSelectCurrentLocation: () async {
-                                (double, double)? gps = await _getDeviceLocationEfficiently();
-                                if (gps == null) {
-                                  if (mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text('Unable to get your current location.')),
-                                    );
-                                  }
-                                  return;
-                                }
-                                _fromController.text = 'My Location';
-                                _fromLatLng = gps;
-                                if (mounted) {
-                                  setState(() {
-                                    _showSuggestions = false;
-                                    _showResults = false;
-                                  });
-                                }
-                                _fromFocusNode.unfocus();
                                 final hasRouteDestination = _routeDestination != null;
-                                if (hasRouteDestination) _solveRoute(_routeDestination!, originLatLng: _fromLatLng);
-                              },
-                              onSelectCategory: _performCategorySearch,
-                              onSelectRecent: _selectResult,
-                              onRemoveRecent: _removeFromRecentSearches,
-                              onClearRecent: _clearRecentSearches,
+                                _fromLatLng = hasRouteDestination
+                                    ? (_routeDestination!.latitude, _routeDestination!.longitude)
+                                    : null;
+                                final hasTmpLatLng = tmpLatLng != null;
+                                _routeDestination = hasTmpLatLng
+                                    ? MapSearchResult(
+                                        name: tmpText,
+                                        subtitle: '',
+                                        latitude: tmpLatLng.$1,
+                                        longitude: tmpLatLng.$2,
+                                        source: MapSearchSource.building,
+                                      )
+                                    : null;
+                              });
+                              final canSolveRoute = _routeDestination != null && _fromLatLng != null;
+                              if (canSolveRoute) _solveRoute(_routeDestination!, originLatLng: _fromLatLng);
+                            },
+                            onTapSearchField: () {
+                              final hasSelectedResult = _selectedResult != null;
+                              if (hasSelectedResult) setState(() => _selectedResult = null);
+                              final isSearchTextEmpty = _searchController.text.isEmpty;
+                              if (isSearchTextEmpty) {
+                                setState(() {
+                                  _showSuggestions = true;
+                                  _showResults = false;
+                                });
+                              }
+                            },
+                            onTapFromField: () {
+                              setState(() {
+                                _activeRouteField = 'from';
+                                _showSuggestions = true;
+                                _showResults = false;
+                              });
+                            },
+                            onTapToField: () {
+                              setState(() {
+                                _activeRouteField = 'to';
+                                _showSuggestions = true;
+                                _showResults = false;
+                              });
+                            },
+                            onChangedFromField: (text) {
+                              _fromLatLng = null;
+                              final isLongEnough = text.length >= 3;
+                              final isTextEmpty = text.isEmpty;
+                              if (isLongEnough) {
+                                _queueSearch(text);
+                              } else if (isTextEmpty) {
+                                _cancelPendingSearch();
+                                setState(() {
+                                  _isSearching = false;
+                                  _showResults = false;
+                                  _showSuggestions = true;
+                                });
+                              } else {
+                                _cancelPendingSearch();
+                                setState(() {
+                                  _isSearching = false;
+                                  _showResults = false;
+                                  _showSuggestions = false;
+                                });
+                              }
+                            },
+                            onChangedToField: (text) {
+                              final isLongEnough = text.length >= 3;
+                              final isTextEmpty = text.isEmpty;
+                              if (isLongEnough) {
+                                _queueSearch(text);
+                              } else if (isTextEmpty) {
+                                _cancelPendingSearch();
+                                setState(() {
+                                  _isSearching = false;
+                                  _showResults = false;
+                                  _showSuggestions = true;
+                                });
+                              } else {
+                                _cancelPendingSearch();
+                                setState(() {
+                                  _isSearching = false;
+                                  _showResults = false;
+                                  _showSuggestions = false;
+                                });
+                              }
+                            },
+                            onClearFromField: () {
+                              _cancelPendingSearch();
+                              _fromController.clear();
+                              _fromLatLng = null;
+                              setState(() {
+                                _isSearching = false;
+                                _showResults = false;
+                                _showSuggestions = true;
+                              });
+                            },
+                            onClearToField: () {
+                              _cancelPendingSearch();
+                              _toController.clear();
+                              setState(() {
+                                _isSearching = false;
+                                _showResults = false;
+                                _showSuggestions = true;
+                              });
+                            },
+                            onOpenAiSearch: () => showModalBottomSheet(
+                              context: context,
+                              isScrollControlled: true,
+                              backgroundColor: Colors.transparent,
+                              builder: (_) => EsriAiSearchSheet(
+                                userLat: _getUserLatLng()?.$1,
+                                userLon: _getUserLatLng()?.$2,
+                                onLocationSelected: _onAiLocationSelected,
+                                onRouteRequested: _onAiRouteRequested,
+                              ),
                             ),
+                            iconForClass: _iconForClass,
+                            labelForClass: _labelForClass,
+                            iconForResult: _iconForResult,
                           ),
-                      ],
+
+                          // Suggestions panel (Category icons + Recent Search History)
+                          if (_showSuggestions && !_showResults)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: EsriMapSuggestionsPanel(
+                                categories: _categories,
+                                recentSearches: _recentSearches,
+                                showRouteFields: _showRouteFields,
+                                activeRouteField: _activeRouteField,
+                                onSelectCurrentLocation: () async {
+                                  (double, double)? gps = await _getDeviceLocationEfficiently();
+                                  if (gps == null) {
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(content: Text('Unable to get your current location.')),
+                                      );
+                                    }
+                                    return;
+                                  }
+                                  _fromController.text = 'My Location';
+                                  _fromLatLng = gps;
+                                  if (mounted) {
+                                    setState(() {
+                                      _showSuggestions = false;
+                                      _showResults = false;
+                                    });
+                                  }
+                                  _fromFocusNode.unfocus();
+                                  final hasRouteDestination = _routeDestination != null;
+                                  if (hasRouteDestination) _solveRoute(_routeDestination!, originLatLng: _fromLatLng);
+                                },
+                                onSelectCategory: _performCategorySearch,
+                                onSelectRecent: _selectResult,
+                                onRemoveRecent: _removeFromRecentSearches,
+                                onClearRecent: _clearRecentSearches,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -3165,7 +3218,10 @@ class _EsriMapState extends State<EsriMap>
                   key: const Key('esri_transit_legend'),
                   bottom: 16,
                   left: 8,
-                  child: Semantics(sortKey: const OrdinalSortKey(9.0), child: _buildTransitLegend()),
+                  child: Semantics(
+                    sortKey: const OrdinalSortKey(9.0),
+                    child: buildEsriMapControls(enabled: actionsEnabled, child: _buildTransitLegend()),
+                  ),
                 ),
 
               // Selected Result Detail Slide-over
@@ -3181,7 +3237,7 @@ class _EsriMapState extends State<EsriMap>
                   ).animate(animation);
                   return SlideTransition(position: offsetAnimation, child: child);
                 },
-                child: _selectedResult != null
+                child: actionsEnabled && _selectedResult != null
                     ? Semantics(
                         key: ValueKey(_selectedResult!.name),
                         sortKey: const OrdinalSortKey(1.6),
