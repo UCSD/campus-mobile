@@ -723,6 +723,7 @@ mixin EsriMapOptionalLoads<TBasemap, TLayer> {
   final _optionalLayerConstruction = <String, Future<List<TLayer>>>{};
   final _attachedOptionalLayers = Set<TLayer>.identity();
   bool _optionalPreloadsStarted = false;
+  int _basemapSelectionRequest = 0;
   bool get isOptionalMapLive;
   bool get isOptionalMapReady;
   bool get optionalBasemapsEnabled;
@@ -857,7 +858,21 @@ mixin EsriMapOptionalLoads<TBasemap, TLayer> {
     }
   }
 
-  Future<void> selectOptionalBasemap(BasemapType type) => Future.value();
+  Future<void> selectOptionalBasemap(BasemapType type) async {
+    // Even reselecting the displayed type invalidates an older pending request.
+    final request = ++_basemapSelectionRequest;
+    if (!isOptionalMapLive || !isOptionalMapReady || type == selectedOptionalBasemap) return;
+    if (type != BasemapType.defaultMap && !optionalBasemapsEnabled) return;
+    try {
+      final basemap = await _ensureOptionalBasemap(type);
+      if (!isOptionalMapLive || request != _basemapSelectionRequest) return;
+      assignOptionalBasemap(type, basemap);
+    } catch (error) {
+      if (isOptionalMapLive && request == _basemapSelectionRequest) {
+        onOptionalMapFailure(type.name, error, userInitiated: true);
+      }
+    }
+  }
 }
 
 /// Screen-owned visible startup wait with SDK-free lifecycle/navigation tests.
