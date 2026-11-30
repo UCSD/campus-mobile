@@ -164,6 +164,8 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   @visibleForTesting
   void retryMapAttachment() => _attachMapIfReady();
 
+  void disposeMapAttachment() {}
+
   @visibleForTesting
   bool get viewReady => _viewReady;
 
@@ -544,6 +546,33 @@ mixin EsriMapStartupRetry<TResource> on EsriMapInitialReadiness<TResource> {
     _startupRetryDisposed = true;
     _finishStartupRetry(notify: false);
   }
+}
+
+/// Screen-owned SDK loads and captured location sources.
+mixin EsriMapLifecycleCleanup<TResource, TSource> {
+  bool get isMapLifecycleLive;
+  LoadStatus ownedMapResourceStatus(TResource resource);
+  Future<void> startOwnedMapResourceLoad(TResource resource, {required bool retry});
+  void cancelOwnedMapResource(TResource resource);
+  Future<void> startMapLocationSource(TSource source);
+  Future<void> stopMapLocationSource(TSource source);
+  void logMapCleanupFailure(Object error);
+
+  int get ownedMapResourceCount => 0;
+  void trackOwnedMapResource(TResource resource) {}
+  void pruneOwnedMapResources() {}
+  Future<void> loadOwnedMapResource(TResource resource, {bool retry = false}) => Future.value();
+  Future<void> startOwnedLocationSource(TSource source) => Future.value();
+  void adoptOwnedLocationSource(TSource source) {}
+  void disposeMapLifecycle() {}
+
+  Future<List<TLayer>> buildOwnedPortalLayers<TLayer>({
+    required TResource portalItem,
+    required bool Function(TResource) isWebMap,
+    required TResource Function(TResource) createMap,
+    required List<TLayer> Function(TResource) detachLayers,
+    required TLayer Function(TResource) createLayer,
+  }) async => [];
 }
 
 /// Screen-owned visible startup wait with SDK-free lifecycle/navigation tests.
