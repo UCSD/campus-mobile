@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:arcgis_maps/arcgis_maps.dart';
+import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_ai_search_model.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_basemaps.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_config.dart';
@@ -226,7 +227,8 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
   void _initMap(EsriMapConfig config) {
     for (final type in BasemapType.values) {
       var shouldSkipBasemap =
-          !FeatureFlags.MAP_ALTERNATE_BASEMAPS_ENABLED && (type == BasemapType.light || type == BasemapType.dark);
+          !FeatureFlags.MAP_ALTERNATE_BASEMAPS_ENABLED &&
+          (type == BasemapType.light || type == BasemapType.dark || type == BasemapType.blueprint);
       if (shouldSkipBasemap) continue;
       _basemaps[type] = buildBasemap(type, config);
     }
