@@ -106,6 +106,7 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   bool _viewReady = false;
   bool _mapCreated = false;
   bool _mapAttached = false;
+  final List<StreamSubscription<dynamic>> _attachmentSubscriptions = [];
 
   bool get isMapInitializationLive;
   Future<EsriMapConfig> fetchMapConfiguration();
@@ -116,9 +117,18 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   void onMapConfigurationReceived(EsriMapConfig config);
   void onMapInitializationFailed(Object error);
   void onMapInitializationSucceeded();
+  void installMapAuthentication();
+  void registerMapListeners(void Function(StreamSubscription<dynamic>) track);
+  void configureMapView();
+  void assignMapToView(TMap map);
+  void onMapAttached();
+  void onMapAttachmentFailed(Object error);
 
   @visibleForTesting
   Future<void> initializeMap() => _fetchConfigThenInit();
+
+  @visibleForTesting
+  void notifyMapViewReady() => _onMapViewReady();
 
   @visibleForTesting
   bool get viewReady => _viewReady;
@@ -172,6 +182,18 @@ mixin EsriMapInitialization<TMap, TBasemap> {
     _map = map;
     _basemaps[BasemapType.defaultMap] = basemap;
     _mapCreated = true;
+  }
+
+  void _onMapViewReady() async {
+    _viewReady = true;
+    await _configurationFuture;
+    if (!isMapInitializationLive || !_mapCreated) return;
+    installMapAuthentication();
+    assignMapToView(_map);
+    _mapAttached = true;
+    configureMapView();
+    registerMapListeners(_attachmentSubscriptions.add);
+    onMapAttached();
   }
 }
 
@@ -258,7 +280,6 @@ class _EsriMapState extends State<EsriMap>
   double _mapRotation = 0.0;
   double _currentScale = 24000.0;
   bool _isDisposed = false;
-  StreamSubscription<void>? _viewpointChangedSubscription;
   bool _hasNetworkError = false;
 
   // Routing State
@@ -375,15 +396,21 @@ class _EsriMapState extends State<EsriMap>
     );
   }
 
-  /// Configures map view controller, auth handlers, graphics overlays, and viewpoint listeners when ready.
-  void _onMapViewReady() async {
-    _viewReady = true;
-    // Step 6 replaces this wait with attachment from either initialization order.
-    await _configurationFuture;
-    if (!mounted || !_mapCreated) return;
-    _setupAgeAuthChallengeHandler();
-    _mapViewController.arcGISMap = _map;
-    _mapAttached = true;
+  @override
+  void installMapAuthentication() => _setupAgeAuthChallengeHandler();
+
+  @override
+  void assignMapToView(ArcGISMap map) => _mapViewController.arcGISMap = map;
+
+  @override
+  void onMapAttachmentFailed(Object error) {
+    debugPrint('Map attachment failed: $error');
+    if (mounted) setState(() => _hasNetworkError = true);
+  }
+
+  /// Configures the existing controller, overlays, and location display.
+  @override
+  void configureMapView() {
     _mapViewController.selectionProperties = SelectionProperties(color: const Color(0xFF34C759));
     _mapViewController.interactionOptions.rotateEnabled = true;
 
@@ -398,44 +425,54 @@ class _EsriMapState extends State<EsriMap>
     _mapViewController.locationDisplay.dataSource = _locationDataSource;
     _mapViewController.locationDisplay.autoPanMode = LocationDisplayAutoPanMode.off;
     _mapViewController.locationDisplay.showLocation = true;
+  }
 
-    _startLocationDisplay();
-    _mapViewController.locationDisplay.onLocationChanged.listen((event) {
-      final pos = event.position;
-      final wgs = GeometryEngine.project(pos, outputSpatialReference: SpatialReference.wgs84) as ArcGISPoint?;
-      final isValidWgs = wgs != null && !wgs.x.isNaN && !wgs.y.isNaN;
-      if (isValidWgs) _saveLocationToHive(wgs.y, wgs.x);
-    });
-
-    _preloadAlternateBasemaps();
-    _preloadHeavyLayers();
+  @override
+  void registerMapListeners(void Function(StreamSubscription<dynamic>) track) {
+    track(
+      _mapViewController.locationDisplay.onLocationChanged.listen((event) {
+        final pos = event.position;
+        final wgs = GeometryEngine.project(pos, outputSpatialReference: SpatialReference.wgs84) as ArcGISPoint?;
+        final isValidWgs = wgs != null && !wgs.x.isNaN && !wgs.y.isNaN;
+        if (isValidWgs) _saveLocationToHive(wgs.y, wgs.x);
+      }),
+    );
 
     // Track map heading rotation and zoom level changes
     DateTime? lastUpdateTime;
 
-    _viewpointChangedSubscription = _mapViewController.onViewpointChanged.listen((_) {
-      final now = DateTime.now();
-      var isRecentUpdate = lastUpdateTime != null && now.difference(lastUpdateTime!).inMilliseconds < 32;
-      if (isRecentUpdate) return; // Throttle to ~30 FPS to prevent heavy jitter
-      lastUpdateTime = now;
+    track(
+      _mapViewController.onViewpointChanged.listen((_) {
+        final now = DateTime.now();
+        var isRecentUpdate = lastUpdateTime != null && now.difference(lastUpdateTime!).inMilliseconds < 32;
+        if (isRecentUpdate) return; // Throttle to ~30 FPS to prevent heavy jitter
+        lastUpdateTime = now;
 
-      final vp = _mapViewController.getCurrentViewpoint(ViewpointType.centerAndScale);
-      final isVpValid = vp != null && mounted;
-      if (isVpValid) {
-        final scale = vp.targetScale;
-        final centerPoint = vp.targetGeometry as ArcGISPoint?;
+        final vp = _mapViewController.getCurrentViewpoint(ViewpointType.centerAndScale);
+        final isVpValid = vp != null && mounted;
+        if (isVpValid) {
+          final scale = vp.targetScale;
+          final centerPoint = vp.targetGeometry as ArcGISPoint?;
 
-        setState(() {
-          _mapRotation = vp.rotation.isNaN ? 0.0 : vp.rotation;
-          _currentScale = scale;
-          final shouldResetVP = !_ignoreViewpointReset && (_isLocationActive || _isRecenterActive);
-          if (shouldResetVP) {
-            _isLocationActive = false;
-            _isRecenterActive = false;
-          }
-        });
-      }
-    });
+          setState(() {
+            _mapRotation = vp.rotation.isNaN ? 0.0 : vp.rotation;
+            _currentScale = scale;
+            final shouldResetVP = !_ignoreViewpointReset && (_isLocationActive || _isRecenterActive);
+            if (shouldResetVP) {
+              _isLocationActive = false;
+              _isRecenterActive = false;
+            }
+          });
+        }
+      }),
+    );
+  }
+
+  @override
+  void onMapAttached() {
+    _startLocationDisplay();
+    _preloadAlternateBasemaps();
+    _preloadHeavyLayers();
   }
 
   /// Silently preloads computationally expensive operational layers (e.g. portalItem Web Maps)
@@ -485,7 +522,9 @@ class _EsriMapState extends State<EsriMap>
     for (final timer in _layerTimers.values) {
       timer.cancel();
     }
-    _viewpointChangedSubscription?.cancel();
+    for (final subscription in _attachmentSubscriptions) {
+      subscription.cancel();
+    }
     super.dispose();
   }
 
