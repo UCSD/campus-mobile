@@ -76,6 +76,95 @@ class _InitializationProbe with EsriMapInitialization<_FakeMap, _FakeBasemap> {
 
   @override
   void onMapInitializationSucceeded() => successes++;
+
+  @override
+  void installMapAuthentication() {}
+
+  @override
+  void registerMapListeners(void Function(StreamSubscription<dynamic>) track) {}
+
+  @override
+  void configureMapView() {}
+
+  @override
+  void assignMapToView(_FakeMap map) {}
+
+  @override
+  void onMapAttached() {}
+
+  @override
+  void onMapAttachmentFailed(Object error) => errors.add(error);
+}
+
+class _AttachmentProbe extends _InitializationProbe {
+  _AttachmentProbe(super.fetch);
+
+  bool live = true;
+  String? failAt;
+  int assignments = 0;
+  int locationStarts = 0;
+  int cancellations = 0;
+  int receivedEvents = 0;
+  final log = <String>[];
+  final attachedAtAssignment = <bool>[];
+  final attachedAtInitializationSuccess = <bool>[];
+  final assignedMaps = <_FakeMap>[];
+  void Function()? duringSetup;
+  void Function()? duringAssignment;
+  late final events = StreamController<void>.broadcast(sync: true, onCancel: () => cancellations++);
+  late final locations = StreamController<void>.broadcast(sync: true, onCancel: () => cancellations++);
+
+  @override
+  bool get isMapInitializationLive => live;
+
+  @override
+  void onMapInitializationSucceeded() {
+    super.onMapInitializationSucceeded();
+    attachedAtInitializationSuccess.add(mapAttached);
+  }
+
+  @override
+  void installMapAuthentication() {
+    log.add('authentication');
+    if (failAt == 'authentication') throw StateError('authentication setup failed');
+  }
+
+  @override
+  void registerMapListeners(void Function(StreamSubscription<dynamic>) track) {
+    log.add('listeners');
+    track(events.stream.listen((_) => receivedEvents++));
+    if (failAt == 'listeners') throw StateError('second listener setup failed');
+    track(locations.stream.listen((_) {}));
+  }
+
+  @override
+  void configureMapView() {
+    log.add('view configuration');
+    duringSetup?.call();
+    if (failAt == 'view configuration') throw StateError('view configuration failed');
+  }
+
+  @override
+  void assignMapToView(_FakeMap map) {
+    assignments++;
+    log.add('assignment');
+    attachedAtAssignment.add(mapAttached);
+    events.add(null); // Model an SDK event emitted synchronously by assignment.
+    duringAssignment?.call();
+    if (failAt == 'assignment') throw StateError('native assignment failed');
+    assignedMaps.add(map);
+  }
+
+  @override
+  void onMapAttached() {
+    log.add('location start');
+    locationStarts++;
+  }
+
+  Future<void> closeStreams() async {
+    await events.close();
+    await locations.close();
+  }
 }
 
 void main() {
@@ -184,6 +273,143 @@ void main() {
       expect(probe.cachedBasemaps[BasemapType.defaultMap], same(probe.constructedMap!.basemap));
       expect(probe.mapCreated, isTrue);
       expect(probe.successes, 1);
+    });
+  });
+
+  group('Esri map attachment', () {
+    test('map-first attachment is synchronous with listeners and attached flag before assignment', () async {
+      final probe = _AttachmentProbe(() => Future.value(_config));
+      addTearDown(probe.closeStreams);
+      await probe.initializeMap();
+      expect(probe.mapAttached, isFalse);
+      expect(probe.log, isEmpty);
+
+      probe.notifyMapViewReady();
+
+      expect(probe.mapAttached, isTrue);
+      expect(probe.log, ['authentication', 'listeners', 'view configuration', 'assignment', 'location start']);
+      expect(probe.attachedAtAssignment, [true]);
+      expect(probe.receivedEvents, 1, reason: 'Listeners must see events emitted by assigning the map.');
+      expect(probe.assignments, 1);
+      expect(probe.locationStarts, 1);
+      expect(probe.assignedMaps.single, same(probe.constructedMap));
+    });
+
+    test('view-first construction attaches before the configuration attempt settles', () async {
+      final config = Completer<EsriMapConfig>();
+      final probe = _AttachmentProbe(() => config.future);
+      addTearDown(probe.closeStreams);
+      final pending = probe.initializeMap();
+
+      probe.notifyMapViewReady();
+      expect(probe.viewReady, isTrue);
+      expect(probe.assignments, 0);
+      config.complete(_config);
+      await pending;
+
+      expect(probe.attachedAtInitializationSuccess, [true]);
+      expect(probe.mapAttached, isTrue);
+      expect(probe.assignments, 1);
+      expect(probe.receivedEvents, 1);
+      expect(probe.locationStarts, 1);
+    });
+
+    test('repeated and reentrant view/configuration callbacks keep one attachment and listener set', () async {
+      final probe = _AttachmentProbe(() => Future.value(_config));
+      addTearDown(probe.closeStreams);
+      await probe.initializeMap();
+      final original = probe.constructedMap!;
+      original.camera = 'retained camera';
+      var setupReentered = false;
+      probe.duringSetup = () {
+        if (setupReentered) return;
+        setupReentered = true;
+        probe.notifyMapViewReady();
+      };
+      var assignmentReentered = false;
+      probe.duringAssignment = () {
+        if (assignmentReentered) return;
+        assignmentReentered = true;
+        probe.notifyMapViewReady();
+      };
+
+      probe.notifyMapViewReady();
+      probe.notifyMapViewReady();
+      await probe.initializeMap();
+      probe.notifyMapViewReady();
+      await Future<void>.value();
+
+      expect(probe.assignments, 1);
+      expect(probe.locationStarts, 1);
+      expect(probe.receivedEvents, 1);
+      expect(probe.cancellations, 0);
+      expect(probe.log.where((entry) => entry == 'listeners'), hasLength(1));
+      expect(probe.constructedMap, same(original));
+      expect(original.camera, 'retained camera');
+      expect(probe.errors, isEmpty);
+    });
+
+    test('setup failure cancels partial listeners, clears attachment, and permits retained-map retry', () async {
+      for (final failure in ['authentication', 'listeners', 'view configuration']) {
+        final probe = _AttachmentProbe(() => Future.value(_config));
+        addTearDown(probe.closeStreams);
+        await probe.initializeMap();
+        final original = probe.constructedMap;
+        probe.failAt = failure;
+
+        probe.notifyMapViewReady();
+
+        expect(probe.errors, hasLength(1), reason: failure);
+        expect(probe.mapAttached, isFalse);
+        expect(probe.assignments, 0);
+        expect(probe.locationStarts, 0);
+        expect(probe.events.hasListener, isFalse);
+        expect(probe.locations.hasListener, isFalse);
+        expect(probe.cancellations, failure == 'authentication' ? 0 : (failure == 'listeners' ? 1 : 2));
+
+        probe.failAt = null;
+        probe.notifyMapViewReady();
+        expect(probe.mapAttached, isTrue);
+        expect(probe.assignments, 1);
+        expect(probe.receivedEvents, 1);
+        expect(probe.constructedMap, same(original));
+        expect(probe.candidates, hasLength(1));
+      }
+    });
+
+    test('assignment failure rolls back listeners and retries once; an inactive screen never attaches', () async {
+      final probe = _AttachmentProbe(() => Future.value(_config));
+      addTearDown(probe.closeStreams);
+      await probe.initializeMap();
+      final original = probe.constructedMap!;
+      original.camera = 'retained camera after failure';
+      probe.failAt = 'assignment';
+
+      probe.notifyMapViewReady();
+      expect(probe.errors, hasLength(1));
+      expect(probe.mapAttached, isFalse);
+      expect(probe.cancellations, 2);
+      expect(probe.locationStarts, 0);
+      expect(probe.attachedAtAssignment, [true]);
+
+      probe.failAt = null;
+      probe.notifyMapViewReady();
+      probe.notifyMapViewReady();
+      expect(probe.assignments, 2);
+      expect(probe.assignedMaps, [original]);
+      expect(probe.locationStarts, 1);
+      expect(probe.receivedEvents, 2, reason: 'Retry must not retain listeners from the failed assignment.');
+      expect(probe.constructedMap, same(original));
+      expect(original.camera, 'retained camera after failure');
+
+      final removed = _AttachmentProbe(() => Future.value(_config));
+      addTearDown(removed.closeStreams);
+      await removed.initializeMap();
+      removed.live = false;
+      removed.notifyMapViewReady();
+      expect(removed.viewReady, isFalse);
+      expect(removed.mapAttached, isFalse);
+      expect(removed.log, isEmpty);
     });
   });
 }
