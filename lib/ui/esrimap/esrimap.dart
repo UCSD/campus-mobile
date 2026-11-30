@@ -717,6 +717,30 @@ mixin EsriMapLifecycleCleanup<TResource, TSource> {
   }
 }
 
+/// Shared optional construction and selection, with SDK-free adapters.
+mixin EsriMapOptionalLoads<TBasemap, TLayer> {
+  bool get isOptionalMapLive;
+  bool get isOptionalMapReady;
+  bool get optionalBasemapsEnabled;
+  bool get optionalOperationalLayersEnabled;
+  bool isOptionalLayerEnabled(String key);
+  Iterable<String> get optionalHeavyLayerKeys;
+  Map<BasemapType, TBasemap> get optionalBasemapCache;
+  Map<String, List<TLayer?>> get optionalLayerCache;
+  BasemapType get selectedOptionalBasemap;
+  Future<TBasemap> constructOptionalBasemap(BasemapType type);
+  Future<List<TLayer?>> constructOptionalLayers(String key);
+  Future<void> loadOptionalBasemap(TBasemap basemap);
+  Future<void> loadOptionalLayer(TLayer layer);
+  void attachOptionalLayer(TLayer layer);
+  void assignOptionalBasemap(BasemapType type, TBasemap basemap);
+  void onOptionalMapFailure(String key, Object error, {required bool userInitiated});
+
+  void startOptionalPreloads() {}
+  Future<void> selectOptionalBasemap(BasemapType type) => Future.value();
+  Future<List<TLayer>> ensureOptionalLayers(String key) => Future.value([]);
+}
+
 /// Screen-owned visible startup wait with SDK-free lifecycle/navigation tests.
 mixin EsriMapStartupVisibility on WidgetsBindingObserver {
   BottomNavigationBarProvider? _startupNavigation;
