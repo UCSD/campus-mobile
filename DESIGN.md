@@ -1,0 +1,145 @@
+# Esri Map Stabilization
+
+Status: implementation plan. No map code has been changed for this plan.
+
+Baseline: `dev-esri-map`, commit `721072906`.
+
+## Goal and Scope
+
+Keep the map viewport stable during startup. Initialize while Home is open. Show loading feedback until the initial basemap is usable. Preserve the native view during tab switches and retries.
+
+Keep the existing `StatefulWidget`, controller, tab `IndexedStack`, local configuration loading, camera position, and zoom limits. Leave Google Maps, deep links, and disabled 3D scenes outside this change.
+
+Implement the sections below in order.
+
+## 1. Reserve the Viewport and Mount After Layout
+
+Files: `lib/ui/esrimap/esrimap.dart`; new `lib/ui/esrimap/esri_map_widgets/esrimap_viewport.dart`.
+
+1. Extract the native-view container into a small `EsriMapViewport` widget. Accept a map builder, loading flag, error message, retry callback, retry-pending flag, and active-tab flag. This also allows tests to supply a fake map.
+2. Give the viewport a `Stack(fit: StackFit.expand)`. Put the map slot in `Positioned.fill`.
+3. Initially put `SizedBox.expand()` in that slot. In `initState`, schedule one `addPostFrameCallback`; check `mounted`, then enable the map builder.
+4. Keep that builder enabled for the rest of the viewport's lifetime. Tab changes, loading, and errors must never replace the map slot.
+5. In `EsriMap.build`, replace the map's `Column` and `Expanded` wrapper with `Positioned.fill` directly beneath the enclosing `Stack`, with `Semantics` inside it. Set the inner scene `IndexedStack` to `StackFit.expand`.
+6. Preserve the existing map semantics, tap listener, search controls, and panels. Use the enclosing layout constraints; do not calculate map dimensions from the full screen size.
+
+## 2. Initialize and Attach Once
+
+File: `lib/ui/esrimap/esrimap.dart`.
+
+1. Keep `_fetchConfigThenInit()` in `initState` so configuration loading begins on Home.
+2. Replace `_mapReadyCompleter` with explicit `_viewReady`, `_mapCreated`, and `_mapAttached` flags, initially `false`.
+3. Guard configuration initialization with one stored in-flight future. Reuse it while pending; clear it in `finally` so a failed attempt can be retried.
+4. In `_initMap`, return if `_mapCreated` is true. Create only the default basemap; defer alternate basemap construction to section 6. Construct and configure the map in a local variable. Assign the existing `late final _map` only after construction succeeds; then set `_mapCreated`.
+5. Make `_onMapViewReady` synchronous. Check `mounted`, set `_viewReady`, and call a new `_attachMapIfReady()` method.
+6. Also call `_attachMapIfReady()` after map construction. Return unless mounted, both prerequisites are ready, and `_mapAttached` is false. This handles either initialization order.
+7. In that method, install authentication and event listeners, then configure overlays and location display. Set `_mapAttached` immediately before assigning `_mapViewController.arcGISMap`, which starts SDK loading automatically. Start location tracking after assignment succeeds. If setup or assignment throws, cancel new subscriptions, clear `_mapAttached`, and report a startup error so attachment can be retried.
+8. Guard user actions and controller-dependent build helpers until `_mapAttached`. Initialization may access the constructed `_map` and ready controller to perform attachment. Block map gestures, search actions that move the camera, and layer controls until initial readiness or while startup error feedback is shown.
+
+## 3. Track Initial Loading and Failure
+
+File: `lib/ui/esrimap/esrimap.dart`.
+
+1. Add `_initialMapReady = false`. Replace `_hasNetworkError` with nullable `_startupError`; update its existing UI checks to use `_startupError != null`. Keep startup readiness separate from view creation.
+2. Subscribe to `onDrawStatusChanged`, `onGeoModelErrorChanged`, and `onLayerViewStateChanged` during attachment. Store each subscription for cleanup.
+3. Load `_map`, the default basemap, and its base layers. These base layers are the required startup resources. Reuse load futures while pending; clear stored attempts when they settle. Report each failure immediately, without waiting for other pending loads. Optional basemaps and layers must not block startup.
+4. After each load or relevant SDK event, check readiness: the map, basemap, and required base layers have `LoadStatus.loaded`; each required layer's non-null view state contains `LayerViewStatus.active`, does not contain `error`, and has no error unless associated with `warning`; the geo-model error is null; and `drawStatus == DrawStatus.completed`. Accept `active` plus `warning` as degraded but usable, including its associated `LayerViewState.error`; record warning diagnostics instead of treating them as startup failures. Treat required layer-view `error` status or an error without `warning` as startup failures, not only metadata-load failures. Confirm that partial content is acceptable during phone testing.
+5. Check current SDK state as well as events. A completion event may arrive before the load future returns.
+6. When those checks pass, set `_initialMapReady = true` once and clear startup feedback. After that, startup callbacks and load completions must not change startup readiness or errors. Keep viewpoint and location listeners active. Do not show the startup spinner again during panning, zooming, or normal tab switches.
+7. Pass loading to the viewport only when the Map tab is active, initial readiness is false, and no startup error exists. Render a centered indicator with `semanticsLabel: 'Loading map'` over the retained map.
+8. Disable map actions while startup feedback is visible. Render an error and `Reload` button above the retained map on failure.
+9. Add one 20-second startup wait timer while Map is selected and the app is resumed. Observe tab and app-lifecycle changes; initialize from `WidgetsBinding.instance.lifecycleState` and synchronize the timer immediately after observer registration. Treat null as not resumed until a lifecycle notification arrives. Cancel the timer when ready, failed, hidden, backgrounded, or disposed. Start a fresh wait when visibility returns; do not restart a running timer on SDK progress events. On expiry, show `Map is taking longer than expected. Try again.` Let later successful SDK events clear this timeout error. Confirm the duration during phone testing.
+
+## 4. Retry Without Recreating the Native View
+
+Files: `lib/ui/esrimap/esrimap.dart`; `lib/core/services/esri_map_services/esrimap_config_service.dart`; `lib/core/services/esri_map_services/esrimap_basemap_factory.dart`.
+
+1. Replace the current error branch that removes `ArcGISMapView` with the viewport's error overlay.
+2. Add one retry method. Ignore repeated taps while a retry is pending; disable `Reload` during that attempt.
+3. If configuration failed before map creation, rerun configuration initialization. In the config service, clear `_pending` when its fetch fails. Also call `rootBundle.evict(ASSET_FALLBACK_PATH)` on asset load or parse failure; `loadString()` caches failed futures, so clearing `_pending` alone cannot recover.
+4. If the map already exists, retain `_map`, `_mapViewController`, and overlays. If attachment failed, rerun `_attachMapIfReady()` first. Otherwise retain subscriptions and call `retryLoad()` on the failed map, basemap, or required base layers. Remove `_setupPersistentRetry()` and its calls from the basemap factory; Reload owns startup retries, and optional resources retry on user activation.
+5. If loading is still pending, reuse the pending attempt. For a drawing timeout with loaded resources, resume readiness observation and restart the visible wait timer; do not reconstruct the map.
+6. Clear the startup error when the retry begins. Reuse the readiness checks from section 3. Do not reset the camera or assign `late final _map` again.
+7. Keep the retry wait separate from the underlying SDK load future. Release retry-pending on readiness, failure, or the visible wait timeout, even if a load remains pending. Keep that load future for reuse so Reload becomes available without starting duplicate loads.
+8. `retryLoad()` does not reload already-loaded objects. For rendering errors in loaded resources, Reload can only resume observation and the visible wait; explain in error feedback that rendering recovery is unavailable in this implementation. Report a persisting rendering error rather than disguising it as a metadata retry or timeout. Any explicit rendering-recovery operation must be supported by the SDK and validated on Android and iOS while retaining the native view, map, and camera before enabling it; otherwise record this recovery limitation.
+
+## 5. Clean Up Callbacks and Location Tracking
+
+File: `lib/ui/esrimap/esrimap.dart`.
+
+1. Store the existing `locationDisplay.onLocationChanged` subscription instead of discarding it.
+2. Return when `!mounted || _isDisposed` before native-controller access or `setState` in SDK callbacks. Check again after every startup, location, retry, or preload `await`.
+3. In `dispose`, set the existing `_isDisposed` flag first. Remove the navigation listener and app-lifecycle observer. Cancel location, viewpoint, draw-status, geo-model-error, and layer-view subscriptions. Cancel the startup timer and existing timers; complete any retry wait without updating disposed state. Track screen-owned SDK loadables before starting explicit or attachment-triggered loads, including the map, basemaps, layers, portal items, and temporary construction maps. Call `cancelLoad()` on pending owned resources during disposal and remove settled loads from tracking. Handle cancellation completions without updating disposed state; prevent construction from starting another load after disposal. Do not cancel shared configuration work or loads during ordinary tab switches.
+4. Capture each location source and its original `start()` future before applying a timeout. Stop replaced and active sources during cleanup. On late start completion, stop the captured source if the screen is disposed or that source was replaced. Cleanup may stop captured sources after disposal without touching the controller or widget state. Handle stop failures without updating disposed state.
+5. Keep the existing text, focus, and sheet-controller cleanup. Let the ArcGIS view dispose its bound native controller; do not dispose it a second time.
+
+## 6. Defer Optional Preloads
+
+File: `lib/ui/esrimap/esrimap.dart`.
+
+1. Remove `_preloadAlternateBasemaps()` and `_preloadHeavyLayers()` from `_onMapViewReady`.
+2. Add `_optionalPreloadsStarted = false`. Construct and preload eligible alternate basemaps once after `_initialMapReady` becomes true. Share cached construction with `_switchBasemap()` if the user selects one first. Start heavy-layer preloads at the same point.
+3. Preserve existing basemap and layer caches. Respect `MAP_ALTERNATE_BASEMAPS_ENABLED`, `MAP_OPERATIONAL_LAYERS_ENABLED`, and individual layer flags.
+4. Reuse an in-flight layer load if the user enables that layer during preloading. Never add the same layer twice.
+5. Keep optional construction and preload errors local to the affected basemap or layer; continue other preloads. Clear failed in-flight cache entries so later user activation can retry; keep successfully created instances and retry failed metadata loads with `retryLoad()`. Load an alternate basemap successfully before assigning `_map.basemap`; retain the current basemap if it fails. Optional failures must not restore the startup spinner or hide a usable map.
+6. Give every basemap selection a monotonically increasing request token, including reselecting the displayed basemap before returning early. After awaits, require a live screen and the latest token before assigning the basemap, updating the selected type, or showing selection errors. Shared load futures must not let an older selection overwrite a newer one.
+7. Make `_buildLayerInstances()` propagate portal and temporary-map load failures instead of falling through to nullable construction. Reject empty or null-containing operational-layer results; cache only valid construction and clear failed in-flight entries so activation can retry. This does not reject intentionally empty style-based basemap configuration.
+
+## 7. Verify Each Increment
+
+Files: new `test/ui/esrimap/esrimap_viewport_test.dart` and `test/ui/esrimap/esrimap_startup_test.dart`; relevant existing Esri tests.
+
+1. Test the extracted viewport with a fake stateful map at `320 x 568` and `430 x 932`. Verify no native-child creation on the first frame and one creation after the next frame.
+2. Verify the fake map receives tight viewport constraints. Include the integrated `Stack`/`Positioned.fill`/`Semantics` wrapper and assert no parent-data exception. Switch Home, Map, Home, then Map and confirm the same child state remains mounted.
+3. Verify loading is hidden on Home, visible on an unready Map tab, and removed when ready. Verify the error overlay and retry keep the same map child.
+4. Verify Reload is disabled while retry is pending. Dispose before the post-frame mount and confirm no map child is created. Use fake callbacks; do not require the native SDK for viewport tests.
+5. After each implementation section, run `flutter analyze lib/ui/esrimap lib/core/services/esri_map_services` and the relevant tests. Before handoff, run `flutter test`.
+6. On Android and iOS phones, test cold launch on Home, immediate Map opening, direct Map launch, repeated tab switches, keyboard opening, and background/resume. Confirm no startup size jump or camera reset.
+7. Test slow and unavailable networks, basemap failure, the 20-second timeout, repeated Reload taps, and removal during loading. Use a test proxy or controlled endpoint to delay/fail metadata separately from tile/style requests after metadata succeeds, and restore connectivity to check recovery. Use debug-only gates to delay configuration or view readiness independently and force both attachment orders; inject one attachment failure. Record the exact setup with each phone result. Confirm error feedback, one retry at a time, native-view retention, pending-load cancellation, and listener cleanup. Exercise `active` plus `warning` with partial content and loaded-resource rendering failure; record the warning policy and rendering-recovery outcome or limitation.
+8. Record time to first usable map before and after the change. Also check first activation of an optional layer. Treat viewport stability and startup speed as separate results.
+9. Verify Reload becomes available after timeout with a still-pending load, background time does not trigger a startup timeout, and optional failures after readiness do not hide the map. Verify attachment retry does not duplicate listeners and late location starts are stopped after disposal. Confirm the basemap factory no longer schedules autonomous retries.
+10. Add controlled-event startup tests with minimal injectable load, attachment, and SDK-state callbacks, controlled futures, and fake time; do not require the native SDK. Cover both attachment orders and listener-before-assignment ordering, completion events before load futures, warning versus error readiness, immediate failure, retry deduplication with still-pending loads, current lifecycle initialization and tab/background timeout behavior, out-of-order basemap selections including reselecting the displayed basemap, construction failure followed by successful retry, and disposal during portal/temporary-map loads. Verify one successful attachment, subscription cleanup, pending-load cancellation, no new loads or state updates after disposal, and late location cleanup. Verify loaded-resource rendering errors are not reported as recovered by `retryLoad()`.
+
+## Implementation Plan
+
+Follow these steps in order. Keep the existing stateful screen; add only the viewport widget and the tests described below.
+
+1. **Establish the baseline.** Confirm `dev-esri-map` at `721072906`. Run `flutter pub get --enforce-lockfile`, then `flutter test test/ui/esrimap test/core/services/esrimap_basemap_factory_test.dart`. Record existing failures and phone startup timing before changes.
+2. **Create the viewport (section 1).** Add `lib/ui/esrimap/esri_map_widgets/esrimap_viewport.dart`. Define `EsriMapViewport` with `WidgetBuilder mapBuilder`, `bool isLoading`, `String? errorMessage`, `VoidCallback onRetry`, `bool isRetryPending`, and `bool isActiveTab`. Reserve tight bounds with an expanding stack. Mount the map after one post-frame callback and retain it thereafter. Put loading and error overlays above it.
+3. **Test the viewport immediately.** Add `test/ui/esrimap/esrimap_viewport_test.dart`. Use a stateful fake map to count creations, record constraints, and compare state identity. Test both specified screen sizes, first-frame deferral, tab switches, loading, errors, repeated retry taps, and disposal before deferred mounting. Use explicit frame pumps rather than `pumpAndSettle` while the spinner runs.
+4. **Wire the viewport into `EsriMap.build` (section 1).** Import the new widget. Replace the map's `Column`/`Expanded` wrapper with `Positioned.fill` directly beneath `Stack`, with the existing `Semantics` inside it; set the scene `IndexedStack` to `StackFit.expand`. Keep the existing semantics and pointer listener around `ArcGISMapView`. Remove the branch that replaces the native view with an error screen. Preserve the surrounding controls and panels.
+5. **Make construction repeat-safe (section 2).** Replace `_mapReadyCompleter` with `_viewReady`, `_mapCreated`, and `_mapAttached`. Store one configuration future and clear it in `finally`. Keep `_fetchConfigThenInit()` in `initState`. Create only the default basemap, then build and configure a local map before assigning `_map`; guard subsequent construction with `_mapCreated`.
+6. **Attach once in either initialization order (section 2).** Make `_onMapViewReady()` synchronous. Call `_attachMapIfReady()` from it and from `_initMap()`. Require a live screen, a ready view, a constructed map, and no previous attachment. Register authentication and listeners; configure overlays and location display. Set `_mapAttached` before assigning `arcGISMap`, which starts loading. Start location afterwards. On synchronous failure, cancel new subscriptions, clear the flag, and report the error.
+7. **Guard native actions (sections 2 and 3).** Add attachment checks to map taps, pointer handling, camera movement, basemap changes, layer toggles, and controller-dependent build helpers. Disable controls and block map pointer input during initial loading or startup error feedback. Prevent callbacks from bypassing those guards.
+8. **Implement initial readiness (section 3).** Add `_initialMapReady` and nullable `_startupError`; replace every `_hasNetworkError` check. Store draw-status, geo-model-error, and layer-view subscriptions. Load the map, default basemap, and required base layers; reuse pending futures and clear settled attempts. After loads and SDK events, call `_checkInitialMapReady()` using section 3's exact conditions. Report required-resource failures immediately. Once ready, clear feedback and ignore further startup-state updates.
+9. **Connect visibility and the timeout (section 3).** Observe `BottomNavigationBarProvider` in `didChangeDependencies`; replace its listener only if the provider instance changes. Compare `currentIndex` with `NavigatorConstants.MAP_TAB`. Register a `WidgetsBindingObserver` for app lifecycle and immediately read `WidgetsBinding.instance.lifecycleState`, using section 3's null-state policy. Add `_syncStartupTimer()` and call it immediately and on tab, lifecycle, readiness, error, and retry changes. Run one 20-second timer while Map is selected, the app is resumed, and startup is unresolved. Preserve a running timer across progress events. Track timeout errors separately for later recovery.
+10. **Allow configuration retry (section 4).** Clear `_pending` when `_doFetch()` fails and evict the failed asset cache entry before propagating the error. Preserve local loading and background remote refresh. Add `test/core/services/esrimap_config_service_test.dart`: fail the first asset read, verify a second read succeeds, and verify concurrent fetches share one attempt. Stub background HTTP requests and evict the test asset cache during teardown.
+11. **Implement retained-map retry (section 4).** Remove `_setupPersistentRetry()` and its calls from the basemap factory. Add `_retryStartup()` and a retry wait separate from SDK load futures. Clear the error and disable Reload until readiness, failure, or visible timeout ends that wait. Reuse configuration initialization before map creation; retry attachment if needed. Call `retryLoad()` only on failed required resources and reuse pending loads. For drawing timeouts, resume observation and restart the visible timer. Follow section 4's rendering-error limitation and validation requirement. Preserve the map and camera.
+12. **Complete lifecycle cleanup (section 5).** Store the location subscription. Set `_isDisposed` first in `dispose`; remove navigation and lifecycle observers, cancel subscriptions and timers, finish retry waits, and cancel tracked pending screen-owned SDK loads, including portal items and temporary construction maps. Check `mounted` and `_isDisposed` before native access and after relevant awaits. Retain original location start futures; stop replaced and active sources, including after late completion. Cleanup must not touch disposed state or controllers. Let the native view dispose its bound controller.
+13. **Defer and share optional loads (section 6).** Move both preload calls out of `_onMapViewReady()`. Construct and preload eligible alternate basemaps and heavy layers once after initial readiness. Apply feature flags. Share cached basemaps with `_switchBasemap()` and layer construction/loading futures with `_toggleLayer()`; add each layer once. Switch basemaps only after loading succeeds and the selection token is still current. Propagate construction failures and reject invalid operational-layer results before caching. Clear failed in-flight entries, retry failed metadata on activation, and keep optional failures local.
+14. **Verify each completed section (section 7).** Run `flutter analyze lib/ui/esrimap lib/core/services/esri_map_services` and the relevant tests after each section. Rerun viewport tests after integrating loading, retry, and visibility. Add and run section 7's controlled-event startup tests alongside the affected sections. Run the configuration retry test after section 4. Resolve new failures before proceeding; run `flutter test` after all changes.
+15. **Verify native behavior on phones (section 7).** On Android and iOS, run every scenario in section 7, including still-pending loads after timeout, attachment retry, optional failures after readiness, and late location starts. Check both configuration-before-view and view-before-configuration startup orders. Confirm one native view, no size jump, no camera reset, and no screen callbacks or autonomous layer retries after disposal.
+16. **Record the outcome.** Add verification results below this plan: device/OS, scenario, pass/fail, startup timing before/after, and first optional-layer activation time. Record unresolved failures explicitly. Check every completion criterion before marking implementation complete.
+
+## Baseline Verification (Step 1)
+
+Recorded on 2026-11-29. Automated baseline checks passed; phone startup timing remains pending.
+
+- Integration branch: `dev-esri-map` (used as `main` for the execution protocol, per user instruction).
+- Verification branch: `step-01-esri-map-baseline`, created from `dev-esri-map` at `2bad13f108d3ec9bc88f8e66489056d522537d80`.
+- Confirmed baseline commit: `7210729064a2f996a15a3ea8190df6f35110037f`. The three subsequent commits change only `DESIGN.md`; application code and tests match that baseline.
+- Environment: Windows 10.0.26300.9974, Flutter 3.44.6 stable (framework `ee80f08bbf`), Dart 3.12.2, ArcGIS Maps 300.0.0+4935 from the lockfile.
+- `flutter pub get --enforce-lockfile`: passed (exit code 0); `pubspec.lock` unchanged.
+- `flutter test test/ui/esrimap test/core/services/esrimap_basemap_factory_test.dart`: passed (exit code 0), 12 tests passed, no existing failures observed in this suite.
+- `flutter devices`: Windows, Chrome, and Edge detected; no Android or iOS phone connected. Pre-change phone startup timing has not been measured. Device/OS, network, launch scenario, and time to first usable map must still be recorded, or explicitly deferred by the user, before Step 1 is marked DONE.
+- Step 1 introduces no new application behavior. The user approved applying the five-failing-tests requirement from Step 2. No application code or tests were changed for this verification.
+- Human review and explicit `continue` are still required before cleanup or the next implementation step. Step 1 is not marked DONE.
+
+## Completion Criteria
+
+- One native map view and controller per mounted Esri screen.
+- Initial mount uses the available viewport dimensions.
+- Loading feedback reflects initial basemap readiness and ends on success or failure.
+- Tab switches and Reload preserve the map and camera.
+- Callbacks and location tracking stop when the screen is disposed.
+- Relevant automated checks pass; phone results are recorded before claiming native stabilization.
