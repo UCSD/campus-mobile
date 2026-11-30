@@ -297,7 +297,12 @@ mixin EsriMapInitialReadiness<TResource> {
 
   bool get initialMapReady => _initialMapReady;
   String? get initialMapError => _startupError;
+  bool get initialMapTimedOut => false;
   int get pendingInitialMapLoadCount => _initialMapLoadAttempts.length;
+
+  void reportInitialMapTimeout() {}
+
+  void clearInitialMapFeedback() {}
 
   void observeInitialMap() {
     if (!isInitialMapLive || !isInitialMapAttached || _initialMapReady || _observingInitialMap) return;
@@ -414,6 +419,25 @@ mixin EsriMapInitialReadiness<TResource> {
       onInitialMapChanged();
     }
   }
+}
+
+/// Screen-owned visible startup wait with SDK-free lifecycle/navigation tests.
+mixin EsriMapStartupVisibility on WidgetsBindingObserver {
+  WidgetsBinding get startupVisibilityBinding => WidgetsBinding.instance;
+  bool get isStartupWaitLive;
+  bool get isStartupWaitReady;
+  bool get hasStartupWaitError;
+  void onStartupWaitTimedOut();
+
+  bool get startupWaitPending => false;
+
+  void initializeStartupVisibility() {}
+
+  void observeStartupNavigation(BottomNavigationBarProvider navigation) {}
+
+  void notifyStartupWaitStateChanged() {}
+
+  void disposeStartupVisibility() {}
 }
 
 /// Primary StatefulWidget for the interactive Esri Campus Map screen.
