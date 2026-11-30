@@ -1,6 +1,6 @@
 # Esri Map Stabilization
 
-Status: final verification in progress. Steps 1–13 are merged and marked DONE. Step 14 automated verification is complete. Native/emulator outcome recording remains pending. The user authorized autonomous PR creation and merge into `dev-esri-map`, and explicitly deferred physical Android/iOS validation and startup timings.
+Status: final verification in progress. Steps 1–14 are merged and marked DONE. Step 15 emulator checks and the physical-validation deferral are recorded below. Final outcome recording remains pending. The user authorized autonomous PR creation and merge into `dev-esri-map`, and explicitly deferred physical Android/iOS validation and startup timings. Native stabilization is not claimed.
 
 Baseline: `dev-esri-map`, commit `721072906`.
 
@@ -331,7 +331,7 @@ Branch: `step-13-esri-map-optional-loads`, from integration commit `37101a9ee`. 
 
 ## Final Automated Verification (Step 14)
 
-Verification branch: `step-14-esri-map-final-tests`, from integration commit `4477c0b7b`. This step verifies existing behavior and introduces no production code or manufactured failing tests.
+Verification branch: `step-14-esri-map-final-tests`, from integration commit `4477c0b7b`. PR #2420 merged in `668cf45f6` after its `precommit` check passed; DONE-marker cleanup was pushed in `bdf27ff2e`. This step verifies existing behavior and introduces no production code or manufactured failing tests.
 
 - `flutter test test/ui/esrimap test/core/services/esrimap_basemap_factory_test.dart test/core/services/esrimap_config_service_test.dart`: 73 passed, exit 0.
 - `flutter test`: 171 passed, exit 0.
@@ -342,6 +342,39 @@ Verification branch: `step-14-esri-map-final-tests`, from integration commit `44
 - Cleanup/optional coverage includes owned pending-load cancellation, settled-load removal, portal/temporary-map disposal, late location starts after replacement/timeout/removal, observer/subscription cleanup, no late native reads or new work, flagged deferred preloads, shared construction/loading, invalid-layer rejection, failed construction and metadata retry, single insertion, and out-of-order selection including displayed-type reselection.
 - Final diff checks passed. Source inspection confirms the basemap factory has no autonomous retry listeners/timers and the screen does not dispose the native controller. The only production files changed from the baseline are the planned screen, viewport, configuration service, and basemap factory.
 - These checks exercise SDK-free adapters and fake native children. Physical rendering, partial-content acceptance, timeout suitability, camera retention on actual devices, and network/rendering recovery still require the explicitly deferred phone scenarios.
+
+## Native Validation and Deferral (Step 15)
+
+Verification branch: `step-15-esri-map-native-validation`, from integration commit `bdf27ff2e`. No production changes were needed for these checks. The user explicitly authorized deferring physical Android/iOS testing and startup timings; completing this step means recording that revised validation scope, not passing phone scenarios.
+
+Setup on November 30, 2026:
+
+- Connected mobile target: `emulator-5554`, `sdk_gphone64_x86_64`, Android 17/API 37, x86_64. Display: 1280 x 2856 physical pixels, density 480. No physical Android or iOS device was connected; no iOS build was available on this Windows host.
+- Network: emulator-reported validated Wi-Fi (`AndroidWifi`) and cellular routes through the host. No traffic shaping, test proxy, or controlled metadata/tile/style failure endpoint was used.
+- `flutter build apk --debug --target-platform android-x64 --no-pub`: passed, exit 0. `adb install -r` passed. APK SHA-256: `B54CD73E8955EFC193C41B3B4466858F99745BD405D09658514AECA02B70A661`. This establishes an x64 debug build only; ARM64 and iOS builds were not validated.
+- Launch: force-stop the existing installed `edu.ucsd` app without clearing its saved data, then start `edu.ucsd/.MainActivity`. The app opened Home, then Map was selected through the bottom navigation. This was a process-cold launch with existing app data, not a clean installation or measured startup benchmark.
+- Evidence: ADB UI hierarchies, screenshots, APK hash, and bounded process logcat captures stored locally under the system temporary directory with the `campus-mobile-step15-` prefix. Screenshots of Home may contain account information and are not committed.
+
+| Emulator scenario | Observed result |
+| --- | --- |
+| Home launch, then Map | PASS for eventual rendering: the campus basemap filled the retained viewport; map controls became available. First-frame transition stability and first-usable-map seconds were not measured. |
+| Startup feedback | PASS: the first Map hierarchy exposed nonvisual `Loading map` semantics, the captured map had no centered startup spinner, and the later ready hierarchy removed the loading label. |
+| Map types | PASS for selection and eventual rendering of Default, Dark, Light, Satellite, and Blueprint. Selected tile semantics matched the displayed type. Blueprint briefly showed its empty grid before tiles arrived; metadata readiness is not a tile-delivery timing guarantee. |
+| Panning and three Home/Map cycles | PASS: before/after screenshots were byte-identical, SHA-256 `53B77B2F1019EB843C5046C36C60075233C6268402F377E472523A41E5948587`, preserving the panned Dark map and its scale in this run. |
+| Background/resume | PASS for retained visible state: Android Home became foreground, then bringing the existing task forward restored the panned Dark map and selection in the same app process. This did not test backgrounding during unresolved startup. |
+| Search/keyboard | Search focus PASS. Visible soft-keyboard resize NOT VERIFIED: Android reported the IME shown, but captures did not show a keyboard or reduced map bounds. Temporarily enabling `show_ime_with_hard_keyboard` did not establish a visible resize; its original value `0` was restored. |
+| First optional Construction activation | NOT VERIFIED: its tile showed local loading during the observation; successful metadata/feature rendering was not established. Basemap selection remained usable and the startup spinner did not return. No activation timing was measured. |
+| Runtime diagnostics | No map-startup, attachment, optional-resource failure, unhandled Flutter exception, or fatal marker was found in the sampled map-validation logs. Home logs did contain Firebase Installations service-unavailable and unrelated HTTP 500 responses. This is bounded log evidence, not a claim that every app service or native scenario passed. |
+
+Explicitly deferred on both physical Android and iOS phones:
+
+- Cold launch on Home, immediate Map opening, direct Map launch, repeated tab switches, real keyboard resize, background/resume, startup size transitions, and exact camera/native-view retention.
+- Slow/unavailable networks, failed basemap metadata versus delayed/failed tiles/styles, connectivity restoration, the 20-second wait, repeated Reload, timeout with still-pending loads, and background time during unresolved startup.
+- Independently delayed configuration/view readiness to exercise both attachment orders, injected attachment failure and retry, removal during pending portal/temporary-map loads, native listener cleanup, and late location starts after replacement/disposal.
+- Active-plus-warning partial content acceptance, suitability of the timeout duration, loaded-resource rendering failures/recovery limits, optional failures after readiness, and first optional-layer activation.
+- Before/after seconds to the first usable map and first optional-layer activation time. No baseline or post-change timing values are inferred from build times, ADB activity launch output, screenshots, or emulator observations.
+
+Automated tests cover the controlled logic for these deferred cases as recorded in Step 14. Physical results are still required before claiming native stabilization.
 
 ## Completion Criteria
 
