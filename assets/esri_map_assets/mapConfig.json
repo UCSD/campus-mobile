@@ -119,6 +119,13 @@
       ],
       "refreshInterval": 0,
       "popup":           false
+    },
+    "pointsOfInterest": {
+      "label":           "POIs",
+      "thumbnailAsset":  "https://dvsbke0idzv4u.cloudfront.net/thumbnails/default-thumbnail.png",
+      "source":          "poiList",
+      "refreshInterval": 0,
+      "popup":           false
     }
   },
 
@@ -154,7 +161,7 @@
       "color": "#00C6D7"
     },
     {
-      "label": "Library",
+      "label": "Study",
       "poiClass": "Library",
       "icon": "menu_book",
       "color": "#D462AD"
