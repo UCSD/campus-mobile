@@ -235,6 +235,20 @@ Implementation branch: `step-08-esri-map-initial-readiness`, created from `dev-e
 - `flutter analyze --no-pub lib/ui/esrimap lib/core/services/esri_map_services`: exit code 1, the same 18 pre-existing diagnostics (6 warnings and 12 informational diagnostics); no new diagnostics. Formatting and final diff checks passed.
 - Staged behavior: visibility/lifecycle observation and the 20-second timeout remain Step 9. Reload still uses configuration initialization; failed native-resource retry and the rendering-recovery limitation remain Step 11. The basemap factory's existing autonomous retries are also removed in Step 11. Pending-load cancellation and location-source stopping remain Step 12; optional preloads still begin after attachment until Step 13 moves them to readiness. Physical Android/iOS scenarios, warning/partial-content acceptance, and startup timing remain pending. These SDK-free checks do not establish native stabilization.
 
+### Phone Review: Blank Map Body (Step 8)
+
+The user tested `step-08-esri-map-initial-readiness` on an iPhone and reported a blank Map body, with the header and bottom navigation visible but no map, controls, or loading feedback. No Flutter/Xcode errors were reported. The user had also observed this on earlier Esri branches. The iPhone model, iOS version, network conditions, launch scenario, and startup timings were not supplied; successful phone validation remains pending. This correction addresses Step 8 human feedback without starting Step 9 or marking Step 8 DONE.
+
+- The screen's `Scaffold` supplies loose body constraints. After positioning the map viewport and controls, the empty, non-positioned detail switcher can size the outer `Stack` to `0 x 0`. This produces the missing body without a Flutter exception. Earlier viewport tests used tight outer constraints or omitted that empty detail child, so they did not reproduce this screen layout.
+- Tests-first commit `f64ff1c54` adds five SDK-free screen-layout regression tests in `test/ui/esrimap/esrimap_screen_layout_test.dart`. The initial run could not compile until the stack seam existed. `ff8866f48` extracts the unchanged production stack into `buildEsriMapStack`; all five tests then executed and failed with zero-sized viewports before the correction.
+- `e256b5ae9` expanded the stack and made four tests pass. The fifth caught the expanded, disabled empty detail panel absorbing Reload taps. `1d59a8a83` instead reserves full body bounds with `SizedBox.expand` around the stack while retaining loose sizing for non-positioned overlays. The production screen uses this shared layout helper; the retained viewport, controller, map, and startup logic are preserved.
+- The five tests use the navigation stack's default loose sizing, a nested map `Scaffold`, and the empty detail switcher. They cover both specified phone sizes and deferred mounting, Home-to-Map loading/state retention, visible error feedback and usable Reload, positioned controls, and keyboard/detail transitions without map recreation.
+- `flutter test --no-pub test/ui/esrimap test/core/services/esrimap_basemap_factory_test.dart`: passed, 47 tests, exit code 0.
+- `flutter test --no-pub`: passed, 145 tests, exit code 0.
+- `flutter analyze --no-pub test/ui/esrimap/esrimap_screen_layout_test.dart`: passed, no issues, exit code 0.
+- Scoped production analysis reports the same 18 existing diagnostics (6 warnings, 12 informational), with no new diagnostics. Formatting and final diff checks passed.
+- These tests establish the Flutter layout correction, not successful native rendering on the iPhone. The corrected Step 8 branch requires another phone review before proceeding.
+
 ## Completion Criteria
 
 - One native map view and controller per mounted Esri screen.
