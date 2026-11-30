@@ -70,7 +70,7 @@ Widget buildEsriMapViewport({
     sortKey: const OrdinalSortKey(3.0),
     child: EsriMapViewport(
       mapBuilder: (context) => AbsorbPointer(
-        absorbing: !isMapAttached || isLoading || errorMessage != null,
+        absorbing: !isMapAttached || isLoading || errorMessage != null || isRetryPending,
         child: IndexedStack(
           index: sceneIndex,
           sizing: StackFit.expand,
@@ -96,7 +96,7 @@ Widget buildEsriMapViewport({
       isLoading: isLoading && isActiveTab && errorMessage == null,
       errorMessage: errorMessage,
       onRetry: onRetry,
-      isRetryPending: false,
+      isRetryPending: isRetryPending,
       isActiveTab: isActiveTab,
     ),
   ),
@@ -632,6 +632,7 @@ class _EsriMapState extends State<EsriMap>
         WidgetsBindingObserver,
         EsriMapInitialization<ArcGISMap, Basemap>,
         EsriMapInitialReadiness<Loadable>,
+        EsriMapStartupRetry<Loadable>,
         EsriMapStartupVisibility {
   // ---------------------------------------------------------------------------
   // Controllers & Overlay Graphics
@@ -801,7 +802,23 @@ class _EsriMapState extends State<EsriMap>
   bool get hasMapStartupError => _startupError != null;
 
   @override
-  bool get isMapStartupLoading => !_initialMapReady;
+  bool get isMapStartupLoading => !_initialMapReady || isStartupRetryPending;
+
+  @override
+  bool get isStartupRetryMapCreated => _mapCreated;
+
+  @override
+  Future<void> initializeStartupRetryMap() => _fetchConfigThenInit();
+
+  @override
+  void attachStartupRetryMap() => _attachMapIfReady();
+
+  @override
+  void onStartupRetryChanged() {
+    if (!isMapInitializationLive) return;
+    setState(() {});
+    notifyStartupWaitStateChanged();
+  }
 
   @override
   bool get isInitialMapLive => isMapInitializationLive;
@@ -847,6 +864,7 @@ class _EsriMapState extends State<EsriMap>
   void onInitialMapChanged() {
     if (!isMapInitializationLive) return;
     setState(() {});
+    notifyStartupRetryStateChanged();
     notifyStartupWaitStateChanged();
   }
 
@@ -981,7 +999,7 @@ class _EsriMapState extends State<EsriMap>
 
   @override
   void onMapAttached() {
-    observeInitialMap();
+    observeInitialMap(retryFailed: isStartupRetryPending);
     _startLocationDisplay();
     _preloadAlternateBasemaps();
     _preloadHeavyLayers();
@@ -1025,6 +1043,7 @@ class _EsriMapState extends State<EsriMap>
   @override
   void dispose() {
     _isDisposed = true;
+    disposeStartupRetry();
     disposeStartupVisibility();
     _searchDebounce?.cancel();
     _categorySheetController.dispose();
@@ -3316,7 +3335,8 @@ class _EsriMapState extends State<EsriMap>
                 sceneDrone: _sceneDroneWidget,
                 onPointerDown: _onMapPointerDown,
                 errorMessage: _startupError,
-                onRetry: _fetchConfigThenInit,
+                onRetry: _retryStartup,
+                isRetryPending: isStartupRetryPending,
                 isActiveTab: isActiveTab,
                 isMapAttached: _mapAttached,
                 isLoading: isMapStartupLoading,

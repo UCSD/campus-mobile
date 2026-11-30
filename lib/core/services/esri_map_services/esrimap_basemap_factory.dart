@@ -4,20 +4,9 @@
 ///              [EsriMapConfig] layer specifications.
 /// ============================================================================
 
-import 'dart:async';
-
 import 'package:arcgis_maps/arcgis_maps.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_basemaps.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_config.dart';
-
-void _setupPersistentRetry(Layer layer) {
-  layer.onLoadStatusChanged.listen((status) async {
-    if (status == LoadStatus.failedToLoad) {
-      await Future.delayed(const Duration(seconds: 2));
-      layer.retryLoad();
-    }
-  });
-}
 
 /// Constructs an ArcGIS [Basemap] for the requested [type] using configuration settings in [config].
 ///
@@ -52,7 +41,6 @@ Basemap buildBasemap(BasemapType type, EsriMapConfig config) {
   final globalLayer = ArcGISVectorTiledLayer.withItem(
     PortalItem.withPortalAndItemId(portal: Portal.arcGISOnline(), itemId: globalBaseItemId),
   );
-  _setupPersistentRetry(globalLayer);
   basemap.baseLayers.add(globalLayer);
 
   // 3. Custom UC San Diego Campus Vector Tile Layer (campus buildings, walkways, landscaping)
@@ -72,7 +60,6 @@ Basemap buildBasemap(BasemapType type, EsriMapConfig config) {
         final campusLayer = ArcGISVectorTiledLayer.withItem(
           PortalItem.withPortalAndItemId(portal: portal, itemId: layer.itemId!),
         );
-        _setupPersistentRetry(campusLayer);
         basemap.baseLayers.add(campusLayer);
       }
     }
@@ -87,7 +74,6 @@ Basemap buildBasemap(BasemapType type, EsriMapConfig config) {
     final fallbackLayer = ArcGISVectorTiledLayer.withItem(
       PortalItem.withPortalAndItemId(portal: Portal(Uri.parse(portalUrl)), itemId: fallbackItemId),
     );
-    _setupPersistentRetry(fallbackLayer);
     basemap.baseLayers.add(fallbackLayer);
   }
 
