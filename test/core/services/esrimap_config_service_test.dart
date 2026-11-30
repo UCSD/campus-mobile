@@ -30,6 +30,7 @@ void main() {
   late MockClient client;
   late Future<ByteData?> Function() readAsset;
   late Future<http.Response> Function() remoteResponse;
+  late Completer<void> remoteStarted;
   late int assetReads;
   late int remoteRequests;
 
@@ -38,6 +39,7 @@ void main() {
     service = EsriMapConfigService.forTesting();
     assetReads = 0;
     remoteRequests = 0;
+    remoteStarted = Completer<void>();
     readAsset = () async => _assetBytes(_configJson('Local'));
     remoteResponse = () async => http.Response('', 503);
     binding.defaultBinaryMessenger.setMockMessageHandler('flutter/assets', (message) {
@@ -49,6 +51,7 @@ void main() {
       expect(request.method, 'GET');
       expect(request.url.toString(), '${EsriMapConfigService.BASE_URL}/config');
       remoteRequests++;
+      if (!remoteStarted.isCompleted) remoteStarted.complete();
       return remoteResponse();
     });
   });
@@ -73,6 +76,7 @@ void main() {
         expect(recovered.basemaps['defaultMap']!.label, 'Recovered');
         expect(service.cached, same(recovered));
         expect(assetReads, 2);
+        await remoteStarted.future;
         expect(remoteRequests, 1);
       }, () => client),
     );
@@ -89,6 +93,7 @@ void main() {
         final recovered = await service.fetch();
         expect(recovered.basemaps['defaultMap']!.label, 'Corrected JSON');
         expect(assetReads, 2);
+        await remoteStarted.future;
         expect(remoteRequests, 1);
       }, () => client),
     );
@@ -110,6 +115,7 @@ void main() {
         final recovered = await service.fetch();
         expect(recovered.basemaps['defaultMap']!.label, 'Valid configuration');
         expect(assetReads, 3);
+        await remoteStarted.future;
         expect(remoteRequests, 1);
       }, () => client),
     );
@@ -152,6 +158,7 @@ void main() {
         expect(results[0].basemaps['defaultMap']!.label, 'Shared retry');
         expect(service.fetch(), same(retry));
         expect(assetReads, 2);
+        await remoteStarted.future;
         expect(remoteRequests, 1);
       }, () => client),
     );
@@ -173,6 +180,7 @@ void main() {
         expect(local.basemaps['defaultMap']!.label, 'Local before refresh');
         expect(service.cached, same(local));
         expect(refresh.isCompleted, isFalse);
+        await remoteStarted.future;
         expect(remoteRequests, 1);
 
         refresh.complete(http.Response(_configJson('Remote refresh'), 200));

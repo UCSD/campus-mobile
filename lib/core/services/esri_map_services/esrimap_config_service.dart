@@ -46,8 +46,15 @@ class EsriMapConfigService {
   /// Fetches map configuration over network, falling back to local asset bundle if offline or failed.
   Future<EsriMapConfig> _doFetch() async {
     // 1. Instantly load local configuration JSON from app asset bundle so map opens immediately
-    final fallbackJson = await rootBundle.loadString(ASSET_FALLBACK_PATH);
-    _config = EsriMapConfig.fromJson(jsonDecode(fallbackJson) as Map<String, dynamic>);
+    try {
+      final fallbackJson = await rootBundle.loadString(ASSET_FALLBACK_PATH);
+      _config = EsriMapConfig.fromJson(jsonDecode(fallbackJson) as Map<String, dynamic>);
+    } catch (_) {
+      // loadString caches failed reads and invalid JSON as well as successful assets.
+      rootBundle.evict(ASSET_FALLBACK_PATH);
+      _pending = null;
+      rethrow;
+    }
 
     // 2. Fire background network fetch to seamlessly update the cache for later
     _fetchRemoteAndUpdateCache();
