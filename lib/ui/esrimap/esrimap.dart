@@ -101,6 +101,9 @@ Widget buildEsriMapViewport({
   ),
 );
 
+/// Screen stack shared with SDK-free tests of the Scaffold's body constraints.
+Widget buildEsriMapStack({required List<Widget> children}) => Stack(children: children);
+
 /// Shared wrapper for screen controls during startup feedback.
 Widget buildEsriMapControls({required bool enabled, required Widget child}) => Semantics(
   enabled: enabled,
@@ -3063,7 +3066,7 @@ class _EsriMapState extends State<EsriMap>
     final mapScaffold = Scaffold(
       body: LayoutBuilder(
         builder: (context, constraints) {
-          return Stack(
+          return buildEsriMapStack(
             children: [
               // Map View Stack (2D Map View vs 3D Scene View)
               buildEsriMapViewport(
