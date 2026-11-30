@@ -49,6 +49,61 @@ import 'dart:ui' as ui;
 export 'package:campus_mobile_experimental/core/models/esri_map_models/map_search_result.dart'
     show MapSearchResult, MapSearchSource;
 
+/// Builds the screen's map/scene slot with an injectable map child for layout tests.
+Widget buildEsriMapViewport({
+  required WidgetBuilder mapBuilder,
+  required int sceneIndex,
+  Widget? scene3D,
+  Widget? sceneDrone,
+  required void Function(PointerDownEvent) onPointerDown,
+  required String? errorMessage,
+  required VoidCallback onRetry,
+  required bool isActiveTab,
+}) => Semantics(
+  sortKey: const OrdinalSortKey(3.0),
+  child: Column(
+    children: [
+      Expanded(
+        child: errorMessage != null
+            ? Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const ExcludeSemantics(child: Icon(Icons.wifi_off, size: 48, color: Colors.grey)),
+                    const SizedBox(height: 16),
+                    Text(errorMessage, style: const TextStyle(fontSize: 16)),
+                    const SizedBox(height: 16),
+                    ElevatedButton(onPressed: onRetry, child: const Text('Reload')),
+                  ],
+                ),
+              )
+            : IndexedStack(
+                index: sceneIndex,
+                children: [
+                  Semantics(
+                    label: 'Interactive 2D Campus Map',
+                    hint: 'Double tap and hold, then drag to pan. Pinch to zoom.',
+                    child: Builder(
+                      builder: (context) => Listener(onPointerDown: onPointerDown, child: mapBuilder(context)),
+                    ),
+                  ),
+                  Semantics(
+                    label: 'Interactive 3D Campus Scene',
+                    hint: 'Double tap and hold, then drag to pan. Pinch to zoom.',
+                    child: scene3D ?? const SizedBox.shrink(),
+                  ),
+                  Semantics(
+                    label: 'Interactive 3D Drone Scene',
+                    hint: 'Double tap and hold, then drag to pan. Pinch to zoom.',
+                    child: sceneDrone ?? const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+      ),
+    ],
+  ),
+);
+
 /// Primary StatefulWidget for the interactive Esri Campus Map screen.
 class EsriMap extends StatefulWidget {
   /// Constructs an [EsriMap] instance.
@@ -2538,54 +2593,19 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
           return Stack(
             children: [
               // Map View Stack (2D Map View vs 3D Scene View)
-              Semantics(
-                sortKey: const OrdinalSortKey(3.0),
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: _hasNetworkError
-                          ? Center(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const ExcludeSemantics(child: Icon(Icons.wifi_off, size: 48, color: Colors.grey)),
-                                  const SizedBox(height: 16),
-                                  const Text('Network error. Please try again.', style: TextStyle(fontSize: 16)),
-                                  const SizedBox(height: 16),
-                                  ElevatedButton(onPressed: _fetchConfigThenInit, child: const Text('Reload')),
-                                ],
-                              ),
-                            )
-                          : IndexedStack(
-                              index: indexedStackIndex,
-                              children: [
-                                Semantics(
-                                  label: 'Interactive 2D Campus Map',
-                                  hint: 'Double tap and hold, then drag to pan. Pinch to zoom.',
-                                  child: Listener(
-                                    onPointerDown: _onMapPointerDown,
-                                    child: ArcGISMapView(
-                                      controllerProvider: () => _mapViewController,
-                                      onMapViewReady: _onMapViewReady,
-                                      onTap: _onMapTap,
-                                    ),
-                                  ),
-                                ),
-                                Semantics(
-                                  label: 'Interactive 3D Campus Scene',
-                                  hint: 'Double tap and hold, then drag to pan. Pinch to zoom.',
-                                  child: _scene3DWidget ?? const SizedBox.shrink(),
-                                ),
-                                Semantics(
-                                  label: 'Interactive 3D Drone Scene',
-                                  hint: 'Double tap and hold, then drag to pan. Pinch to zoom.',
-                                  child: _sceneDroneWidget ?? const SizedBox.shrink(),
-                                ),
-                              ],
-                            ),
-                    ),
-                  ],
+              buildEsriMapViewport(
+                mapBuilder: (_) => ArcGISMapView(
+                  controllerProvider: () => _mapViewController,
+                  onMapViewReady: _onMapViewReady,
+                  onTap: _onMapTap,
                 ),
+                sceneIndex: indexedStackIndex,
+                scene3D: _scene3DWidget,
+                sceneDrone: _sceneDroneWidget,
+                onPointerDown: _onMapPointerDown,
+                errorMessage: _hasNetworkError ? 'Network error. Please try again.' : null,
+                onRetry: _fetchConfigThenInit,
+                isActiveTab: true,
               ),
 
               // Hidden Semantics nodes for Map Pins / Graphics
