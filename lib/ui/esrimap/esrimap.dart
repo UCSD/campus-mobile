@@ -265,6 +265,11 @@ class EsriMapInitialLayerState {
 
 /// Screen-owned startup observation with injectable SDK reads and loads.
 mixin EsriMapInitialReadiness<TResource> {
+  bool _initialMapReady = false;
+  String? _startupError;
+  final _warnedInitialLayers = Set<TResource>.identity();
+  final _reportedInitialFailures = <String>{};
+
   bool get isInitialMapLive;
   bool get isInitialMapAttached;
   List<TResource> get requiredInitialMapResources;
@@ -279,12 +284,68 @@ mixin EsriMapInitialReadiness<TResource> {
   void onInitialMapFailure(Object error);
   void onInitialMapWarning(TResource layer, Object? error);
 
-  bool get initialMapReady => false;
-  String? get initialMapError => null;
+  bool get initialMapReady => _initialMapReady;
+  String? get initialMapError => _startupError;
   int get pendingInitialMapLoadCount => 0;
 
-  void observeInitialMap() {}
-  void notifyInitialMapStateChanged() {}
+  void observeInitialMap() => _checkInitialMapReady();
+  void notifyInitialMapStateChanged() => _checkInitialMapReady();
+
+  void reportInitialMapFailure(Object error, {bool rendering = false}) {
+    if (!isInitialMapLive || _initialMapReady) return;
+    if (_reportedInitialFailures.add(error.toString())) onInitialMapFailure(error);
+    final message = rendering ? 'Map could not display. Please try again.' : 'Map could not load. Please try again.';
+    if (_startupError == message) return;
+    _startupError = message;
+    onInitialMapChanged();
+  }
+
+  void _checkInitialMapReady() {
+    if (!isInitialMapLive || !isInitialMapAttached || _initialMapReady) return;
+
+    var resourcesLoaded = true;
+    var hasFailure = false;
+    for (final resource in requiredInitialMapResources) {
+      final status = initialResourceLoadStatus(resource);
+      resourcesLoaded = resourcesLoaded && status == LoadStatus.loaded;
+      if (status == LoadStatus.failedToLoad) {
+        hasFailure = true;
+        reportInitialMapFailure(
+          initialResourceLoadError(resource) ?? StateError('Required map resource failed to load'),
+        );
+      }
+    }
+
+    final geoError = initialMapGeoModelError;
+    if (geoError != null) {
+      hasFailure = true;
+      reportInitialMapFailure(geoError, rendering: true);
+    }
+
+    var layersActive = true;
+    for (final layer in requiredInitialMapLayers) {
+      final state = initialLayerViewState(layer);
+      if (state == null) {
+        layersActive = false;
+        continue;
+      }
+      final warning = state.status.contains(LayerViewStatus.warning);
+      final error = state.status.contains(LayerViewStatus.error) || (state.error != null && !warning);
+      if (error) {
+        hasFailure = true;
+        reportInitialMapFailure(state.error ?? StateError('Required base layer failed to display'), rendering: true);
+      } else if (warning && _warnedInitialLayers.add(layer)) {
+        onInitialMapWarning(layer, state.error);
+      }
+      layersActive = layersActive && state.status.contains(LayerViewStatus.active) && !error;
+    }
+
+    if (!hasFailure && resourcesLoaded && layersActive && initialMapDrawStatus == DrawStatus.completed) {
+      _initialMapReady = true;
+      _startupError = null;
+      onInitialMapChanged();
+    }
+  }
 }
 
 /// Primary StatefulWidget for the interactive Esri Campus Map screen.
