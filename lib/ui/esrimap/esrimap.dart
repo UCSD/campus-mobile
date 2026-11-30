@@ -106,6 +106,7 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   bool _viewReady = false;
   bool _mapCreated = false;
   bool _mapAttached = false;
+  bool _attachmentInProgress = false;
   final List<StreamSubscription<dynamic>> _attachmentSubscriptions = [];
 
   bool get isMapInitializationLive;
@@ -174,25 +175,36 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   }
 
   void _initMap(EsriMapConfig config) {
-    if (_mapCreated) return;
-
-    final basemap = createInitialBasemap(BasemapType.defaultMap, config);
-    final map = createInitialMap(basemap);
-    configureInitialMap(map);
-    _map = map;
-    _basemaps[BasemapType.defaultMap] = basemap;
-    _mapCreated = true;
+    if (!_mapCreated) {
+      final basemap = createInitialBasemap(BasemapType.defaultMap, config);
+      final map = createInitialMap(basemap);
+      configureInitialMap(map);
+      _map = map;
+      _basemaps[BasemapType.defaultMap] = basemap;
+      _mapCreated = true;
+    }
+    _attachMapIfReady();
   }
 
-  void _onMapViewReady() async {
+  void _onMapViewReady() {
+    if (!isMapInitializationLive) return;
     _viewReady = true;
-    await _configurationFuture;
-    if (!isMapInitializationLive || !_mapCreated) return;
-    installMapAuthentication();
-    assignMapToView(_map);
-    _mapAttached = true;
-    configureMapView();
-    registerMapListeners(_attachmentSubscriptions.add);
+    _attachMapIfReady();
+  }
+
+  void _attachMapIfReady() {
+    if (!isMapInitializationLive || !_viewReady || !_mapCreated || _mapAttached || _attachmentInProgress) return;
+    _attachmentInProgress = true;
+    try {
+      installMapAuthentication();
+      registerMapListeners(_attachmentSubscriptions.add);
+      configureMapView();
+      // Assignment starts SDK loading and may emit synchronous SDK events.
+      _mapAttached = true;
+      assignMapToView(_map);
+    } finally {
+      _attachmentInProgress = false;
+    }
     onMapAttached();
   }
 }
