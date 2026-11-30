@@ -276,6 +276,7 @@ class EsriMapInitialLayerState {
 mixin EsriMapInitialReadiness<TResource> {
   bool _initialMapReady = false;
   String? _startupError;
+  bool _startupTimedOut = false;
   final _warnedInitialLayers = Set<TResource>.identity();
   final _reportedInitialFailures = <String>{};
   final _initialMapLoadAttempts = Map<TResource, Future<void>>.identity();
@@ -297,12 +298,22 @@ mixin EsriMapInitialReadiness<TResource> {
 
   bool get initialMapReady => _initialMapReady;
   String? get initialMapError => _startupError;
-  bool get initialMapTimedOut => false;
+  bool get initialMapTimedOut => _startupTimedOut;
   int get pendingInitialMapLoadCount => _initialMapLoadAttempts.length;
 
-  void reportInitialMapTimeout() {}
+  void reportInitialMapTimeout() {
+    if (!isInitialMapLive || _initialMapReady || _startupError != null) return;
+    _startupTimedOut = true;
+    _startupError = 'Map is taking longer than expected. Try again.';
+    onInitialMapChanged();
+  }
 
-  void clearInitialMapFeedback() {}
+  void clearInitialMapFeedback() {
+    if (!isInitialMapLive || _initialMapReady || _startupError == null) return;
+    _startupTimedOut = false;
+    _startupError = null;
+    onInitialMapChanged();
+  }
 
   void observeInitialMap() {
     if (!isInitialMapLive || !isInitialMapAttached || _initialMapReady || _observingInitialMap) return;
@@ -365,6 +376,7 @@ mixin EsriMapInitialReadiness<TResource> {
         ? renderingMessage
         : 'Map could not load. Please try again.';
     if (_startupError == message) return;
+    _startupTimedOut = false;
     _startupError = message;
     onInitialMapChanged();
   }
@@ -415,6 +427,7 @@ mixin EsriMapInitialReadiness<TResource> {
     if (!isInitialMapLive || _initialMapReady) return;
     if (!hasFailure && resourcesLoaded && layersActive && initialMapDrawStatus == DrawStatus.completed) {
       _initialMapReady = true;
+      _startupTimedOut = false;
       _startupError = null;
       onInitialMapChanged();
     }
