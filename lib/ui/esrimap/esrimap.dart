@@ -164,15 +164,13 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   }
 
   void _initMap(EsriMapConfig config) {
-    for (final type in BasemapType.values) {
-      final shouldSkipBasemap =
-          !FeatureFlags.MAP_ALTERNATE_BASEMAPS_ENABLED &&
-          (type == BasemapType.light || type == BasemapType.dark || type == BasemapType.blueprint);
-      if (shouldSkipBasemap) continue;
-      _basemaps[type] = createInitialBasemap(type, config);
-    }
-    _map = createInitialMap(_basemaps[BasemapType.defaultMap]!);
-    configureInitialMap(_map);
+    if (_mapCreated) return;
+
+    final basemap = createInitialBasemap(BasemapType.defaultMap, config);
+    final map = createInitialMap(basemap);
+    configureInitialMap(map);
+    _map = map;
+    _basemaps[BasemapType.defaultMap] = basemap;
     _mapCreated = true;
   }
 }
