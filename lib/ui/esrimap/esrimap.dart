@@ -717,6 +717,164 @@ mixin EsriMapLifecycleCleanup<TResource, TSource> {
   }
 }
 
+/// Shared optional construction and selection, with SDK-free adapters.
+mixin EsriMapOptionalLoads<TBasemap, TLayer> {
+  final _optionalBasemapConstruction = <BasemapType, Future<TBasemap>>{};
+  final _optionalLayerConstruction = <String, Future<List<TLayer>>>{};
+  final _attachedOptionalLayers = Set<TLayer>.identity();
+  bool _optionalPreloadsStarted = false;
+  int _basemapSelectionRequest = 0;
+  bool get isOptionalMapLive;
+  bool get isOptionalMapReady;
+  bool get optionalBasemapsEnabled;
+  bool get optionalOperationalLayersEnabled;
+  bool isOptionalLayerEnabled(String key);
+  Iterable<String> get optionalHeavyLayerKeys;
+  Map<BasemapType, TBasemap> get optionalBasemapCache;
+  Map<String, List<TLayer?>> get optionalLayerCache;
+  BasemapType get selectedOptionalBasemap;
+  Future<TBasemap> constructOptionalBasemap(BasemapType type);
+  Future<List<TLayer?>> constructOptionalLayers(String key);
+  LoadStatus optionalBasemapLoadStatus(TBasemap basemap);
+  LoadStatus optionalLayerLoadStatus(TLayer layer);
+  Future<void> loadOptionalBasemap(TBasemap basemap);
+  Future<void> loadOptionalLayer(TLayer layer);
+  void attachOptionalLayer(TLayer layer);
+  void assignOptionalBasemap(BasemapType type, TBasemap basemap);
+  void onOptionalMapFailure(String key, Object error, {required bool userInitiated});
+
+  void _requireOptionalWork() {
+    if (!isOptionalMapLive || !isOptionalMapReady) throw StateError('Map is not available');
+  }
+
+  Future<TBasemap> _getOptionalBasemap(BasemapType type) {
+    _requireOptionalWork();
+    if (type != BasemapType.defaultMap && !optionalBasemapsEnabled) {
+      throw StateError('Alternate basemaps are disabled');
+    }
+    final cached = optionalBasemapCache[type];
+    if (cached != null) return Future.value(cached);
+    final pending = _optionalBasemapConstruction[type];
+    if (pending != null) return pending;
+    final attempt = Completer<TBasemap>();
+    _optionalBasemapConstruction[type] = attempt.future;
+    _runOptionalBasemapConstruction(type, attempt);
+    return attempt.future;
+  }
+
+  Future<void> _runOptionalBasemapConstruction(BasemapType type, Completer<TBasemap> attempt) async {
+    try {
+      final basemap = await constructOptionalBasemap(type);
+      _requireOptionalWork();
+      optionalBasemapCache[type] = basemap;
+      attempt.complete(basemap);
+    } catch (error, stack) {
+      attempt.completeError(error, stack);
+    } finally {
+      _optionalBasemapConstruction.remove(type);
+    }
+  }
+
+  Future<TBasemap> _ensureOptionalBasemap(BasemapType type) async {
+    final basemap = await _getOptionalBasemap(type);
+    _requireOptionalWork();
+    if (optionalBasemapLoadStatus(basemap) != LoadStatus.loaded) await loadOptionalBasemap(basemap);
+    _requireOptionalWork();
+    return basemap;
+  }
+
+  Future<List<TLayer>> _getOptionalLayers(String key) {
+    _requireOptionalWork();
+    if (!optionalOperationalLayersEnabled || !isOptionalLayerEnabled(key)) {
+      throw StateError('Layer $key is disabled');
+    }
+    final cached = optionalLayerCache[key];
+    if (cached != null) return Future.value(cached.cast<TLayer>());
+    final pending = _optionalLayerConstruction[key];
+    if (pending != null) return pending;
+    final attempt = Completer<List<TLayer>>();
+    _optionalLayerConstruction[key] = attempt.future;
+    _runOptionalLayerConstruction(key, attempt);
+    return attempt.future;
+  }
+
+  Future<void> _runOptionalLayerConstruction(String key, Completer<List<TLayer>> attempt) async {
+    try {
+      final layers = await constructOptionalLayers(key);
+      _requireOptionalWork();
+      if (layers.isEmpty || layers.any((layer) => layer == null)) {
+        throw StateError('Layer $key has no valid operational layers');
+      }
+      final valid = layers.cast<TLayer>();
+      optionalLayerCache[key] = valid;
+      attempt.complete(valid);
+    } catch (error, stack) {
+      attempt.completeError(error, stack);
+    } finally {
+      _optionalLayerConstruction.remove(key);
+    }
+  }
+
+  Future<List<TLayer>> ensureOptionalLayers(String key) async {
+    final layers = await _getOptionalLayers(key);
+    _requireOptionalWork();
+    for (final layer in layers) {
+      if (!_attachedOptionalLayers.contains(layer)) {
+        attachOptionalLayer(layer);
+        _attachedOptionalLayers.add(layer);
+      }
+    }
+    await Future.wait(
+      layers.map((layer) {
+        _requireOptionalWork();
+        return optionalLayerLoadStatus(layer) == LoadStatus.loaded ? Future<void>.value() : loadOptionalLayer(layer);
+      }),
+    );
+    _requireOptionalWork();
+    return layers;
+  }
+
+  void startOptionalPreloads() {
+    if (!isOptionalMapLive || !isOptionalMapReady || _optionalPreloadsStarted) return;
+    _optionalPreloadsStarted = true;
+    if (optionalBasemapsEnabled) {
+      for (final type in BasemapType.values.where((type) => type != BasemapType.defaultMap)) {
+        _preloadOptional(type.name, () => _ensureOptionalBasemap(type));
+      }
+    }
+    if (optionalOperationalLayersEnabled) {
+      for (final key in optionalHeavyLayerKeys.toList()) {
+        if (isOptionalLayerEnabled(key)) _preloadOptional(key, () => ensureOptionalLayers(key));
+      }
+    }
+  }
+
+  Future<void> _preloadOptional(String key, Future<Object?> Function() preload) async {
+    try {
+      _requireOptionalWork();
+      await preload();
+    } catch (error) {
+      if (isOptionalMapLive) onOptionalMapFailure(key, error, userInitiated: false);
+    }
+  }
+
+  Future<void> selectOptionalBasemap(BasemapType type) async {
+    // Even reselecting the displayed type invalidates an older pending request.
+    final request = ++_basemapSelectionRequest;
+    if (!isOptionalMapLive || !isOptionalMapReady || type == selectedOptionalBasemap) return;
+    if (type != BasemapType.defaultMap && !optionalBasemapsEnabled) return;
+    try {
+      final basemap = await _ensureOptionalBasemap(type);
+      if (!isOptionalMapLive || request != _basemapSelectionRequest) return;
+      assignOptionalBasemap(type, basemap);
+    } catch (error) {
+      if (isOptionalMapLive && request == _basemapSelectionRequest) {
+        onOptionalMapFailure(type.name, error, userInitiated: true);
+      }
+    }
+  }
+}
+
 /// Screen-owned visible startup wait with SDK-free lifecycle/navigation tests.
 mixin EsriMapStartupVisibility on WidgetsBindingObserver {
   BottomNavigationBarProvider? _startupNavigation;
@@ -817,6 +975,7 @@ class _EsriMapState extends State<EsriMap>
         EsriMapInitialReadiness<Loadable>,
         EsriMapStartupRetry<Loadable>,
         EsriMapLifecycleCleanup<Loadable, SystemLocationDataSource>,
+        EsriMapOptionalLoads<Basemap, Layer>,
         EsriMapStartupVisibility {
   // ---------------------------------------------------------------------------
   // Controllers & Overlay Graphics
@@ -1089,6 +1248,90 @@ class _EsriMapState extends State<EsriMap>
     setState(() {});
     notifyStartupRetryStateChanged();
     notifyStartupWaitStateChanged();
+    startOptionalPreloads();
+  }
+
+  @override
+  bool get isOptionalMapLive => isMapInitializationLive;
+  @override
+  bool get isOptionalMapReady => _initialMapReady;
+  @override
+  bool get optionalBasemapsEnabled => FeatureFlags.MAP_ALTERNATE_BASEMAPS_ENABLED;
+  @override
+  bool get optionalOperationalLayersEnabled => FeatureFlags.MAP_OPERATIONAL_LAYERS_ENABLED;
+  @override
+  bool isOptionalLayerEnabled(String key) => switch (key) {
+    'tritonTransit' => FeatureFlags.TRANSIT_OPERATIONAL_LAYER_ENABLED,
+    'campusDistricts' => FeatureFlags.DISTRICTS_OPERATIONAL_LAYER_ENABLED,
+    'construction' => FeatureFlags.CONSTRUCTION_OPERATIONAL_LAYER_ENABLED,
+    'pointsOfInterest' => FeatureFlags.POINTS_OF_INTEREST_OPERATIONAL_LAYER_ENABLED,
+    _ => true,
+  };
+  @override
+  Iterable<String> get optionalHeavyLayerKeys =>
+      _config?.layers.entries.where((entry) => entry.value.source == 'portalItem').map((entry) => entry.key) ?? [];
+  @override
+  Map<BasemapType, Basemap> get optionalBasemapCache => _basemaps;
+  @override
+  Map<String, List<Layer?>> get optionalLayerCache => _layerInstances;
+  @override
+  BasemapType get selectedOptionalBasemap => _currentBasemapType;
+  @override
+  Future<Basemap> constructOptionalBasemap(BasemapType type) => Future.sync(() => createInitialBasemap(type, _config!));
+  @override
+  Future<List<Layer?>> constructOptionalLayers(String key) => _buildLayerInstances(key, _config!.layers[key]!);
+  @override
+  LoadStatus optionalBasemapLoadStatus(Basemap basemap) {
+    if (basemap.loadStatus != LoadStatus.loaded) return basemap.loadStatus;
+    for (final layer in [...basemap.baseLayers, ...basemap.referenceLayers]) {
+      if (layer.loadStatus != LoadStatus.loaded) return layer.loadStatus;
+    }
+    return LoadStatus.loaded;
+  }
+
+  @override
+  LoadStatus optionalLayerLoadStatus(Layer layer) => layer.loadStatus;
+  @override
+  Future<void> loadOptionalBasemap(Basemap basemap) async {
+    await _loadOptionalResource(basemap);
+    if (!isMapInitializationLive) return;
+    _trackBasemap(basemap);
+    await Future.wait([...basemap.baseLayers, ...basemap.referenceLayers].map(_loadOptionalResource));
+    if (!isMapInitializationLive) return;
+  }
+
+  @override
+  Future<void> loadOptionalLayer(Layer layer) => _loadOptionalResource(layer);
+
+  Future<void> _loadOptionalResource(Loadable resource) {
+    if (!isMapInitializationLive) return Future.error(StateError('Map screen has been removed'));
+    if (resource.loadStatus == LoadStatus.loaded) return Future.value();
+    return loadOwnedMapResource(resource, retry: resource.loadStatus == LoadStatus.failedToLoad);
+  }
+
+  @override
+  void attachOptionalLayer(Layer layer) {
+    _trackLayer(layer);
+    if (_map.operationalLayers.contains(layer)) return;
+    layer.isVisible = false;
+    _map.operationalLayers.add(layer);
+  }
+
+  @override
+  void assignOptionalBasemap(BasemapType type, Basemap basemap) {
+    _trackBasemap(basemap);
+    _map.basemap = basemap;
+    setState(() => _currentBasemapType = type);
+  }
+
+  @override
+  void onOptionalMapFailure(String key, Object error, {required bool userInitiated}) {
+    debugPrint('Optional map resource $key failed: $error');
+    if (!isMapInitializationLive || !userInitiated) return;
+    final type = basemapTypeFromKey(key);
+    final label =
+        _config?.layers[key]?.label ?? _config?.basemaps[basemapKey(type ?? BasemapType.defaultMap)]?.label ?? key;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to load $label. Try again.')));
   }
 
   @override
@@ -1243,37 +1486,6 @@ class _EsriMapState extends State<EsriMap>
   void onMapAttached() {
     observeInitialMap(retryFailed: isStartupRetryPending);
     _startLocationDisplay();
-    _preloadAlternateBasemaps();
-    _preloadHeavyLayers();
-  }
-
-  /// Silently preloads computationally expensive operational layers (e.g. portalItem Web Maps)
-  /// in the background to ensure instantaneous layer toggling later.
-  void _preloadHeavyLayers() async {
-    if (!canUseMapController || _config == null) return;
-    for (final entry in _config!.layers.entries) {
-      if (!canUseMapController) return;
-      var needsPreload = entry.value.source == 'portalItem' && !_layerInstances.containsKey(entry.key);
-      if (needsPreload) {
-        final instances = await _buildLayerInstances(entry.key, entry.value);
-        if (!canUseMapController) return;
-        _layerInstances[entry.key] = instances;
-        for (final layer in instances) {
-          if (layer != null) {
-            layer.isVisible = false;
-            _trackLayer(layer);
-            _map.operationalLayers.add(layer);
-          }
-        }
-        try {
-          await Future.wait(instances.whereType<Layer>().map(loadOwnedMapResource));
-          if (!canUseMapController) return;
-          _applyLayerSpecialCases(entry.key, instances);
-        } catch (e) {
-          debugPrint('Preload layer error: $e');
-        }
-      }
-    }
   }
 
   /// Sets authentication manager challenge handler for Enterprise token retrieval.
@@ -1394,40 +1606,10 @@ class _EsriMapState extends State<EsriMap>
     return null;
   }
 
-  /// Preloads non-active basemaps into memory.
-  void _preloadAlternateBasemaps() {
-    if (!canUseMapController) return;
-    for (final entry in _basemaps.entries) {
-      final isCurrent = entry.key == _currentBasemapType;
-      if (isCurrent) continue;
-      loadOwnedMapResource(entry.value).catchError((Object e) {
-        debugPrint('Failed to preload basemap ${entry.key}: $e');
-      });
-    }
-  }
-
   /// Switches active basemap without resetting viewpoint frame.
   void _switchBasemap(BasemapType newType) {
     if (!canPerformMapActions) return;
-    final isSameType = newType == _currentBasemapType;
-    if (isSameType) return;
-    final newBasemap = _basemaps[newType];
-    final isBasemapNull = newBasemap == null;
-    if (isBasemapNull) return;
-
-    setState(() {
-      _map.basemap = newBasemap;
-      _map.maxScale = 38.4;
-      _map.minScale = 70000000.0;
-      _map.maxExtent = Envelope.fromXY(
-        xMin: -180.0,
-        yMin: -55.0,
-        xMax: 180.0,
-        yMax: 55.0,
-        spatialReference: SpatialReference.wgs84,
-      );
-      _currentBasemapType = newType;
-    });
+    unawaited(selectOptionalBasemap(newType));
   }
 
   /// Switches between 2D map view and 3D portal scene views.
@@ -1492,6 +1674,7 @@ class _EsriMapState extends State<EsriMap>
   /// Toggles visibility of operational layers configured in map settings.
   void _toggleLayer(String key) async {
     if (!canPerformMapActions) return;
+    if (!optionalOperationalLayersEnabled || !isOptionalLayerEnabled(key) || _layerLoading[key] == true) return;
     final entry = _config?.layers[key];
     final isEntryNull = entry == null;
     if (isEntryNull) return;
@@ -1518,44 +1701,21 @@ class _EsriMapState extends State<EsriMap>
 
     setState(() => _layerLoading[key] = true);
 
-    // Retrieve cached layers, or build them if they don't exist yet
-    List<Layer?> instances = _layerInstances[key] ?? [];
-
-    if (instances.isEmpty) {
-      instances = await _buildLayerInstances(key, entry);
+    try {
+      final instances = await ensureOptionalLayers(key);
       if (!canPerformMapActions) return;
-      _layerInstances[key] = instances;
-
       for (final layer in instances) {
-        if (layer != null) {
-          _trackLayer(layer);
-          _map.operationalLayers.add(layer);
-        }
+        layer.isVisible = true;
       }
-
-      try {
-        await Future.wait(instances.whereType<Layer>().map(loadOwnedMapResource));
-        if (!canPerformMapActions) return;
-        _applyLayerSpecialCases(key, instances);
-      } catch (e) {
-        debugPrint('Layer $key load error: $e');
-      }
-    } else {
-      // Re-enable visibility for cached layers
-      for (final layer in instances) {
-        if (layer != null) layer.isVisible = true;
-      }
+      _applyLayerSpecialCases(key, instances);
+      _startLayerRefreshTimer(key, entry);
+      if (key == 'tritonTransit') _fetchTransitLegendInfos(instances);
+      setState(() => _layerVisible[key] = true);
+    } catch (error) {
+      if (isMapInitializationLive) onOptionalMapFailure(key, error, userInitiated: true);
+    } finally {
+      if (isMapInitializationLive) setState(() => _layerLoading[key] = false);
     }
-
-    if (!canPerformMapActions) return;
-    _startLayerRefreshTimer(key, entry);
-
-    if (key == 'tritonTransit') _fetchTransitLegendInfos(instances);
-
-    setState(() {
-      _layerVisible[key] = true;
-      _layerLoading[key] = false;
-    });
   }
 
   Future<void> _togglePointsOfInterest(String key) async {
@@ -1807,22 +1967,18 @@ class _EsriMapState extends State<EsriMap>
       final portalUrl = _config?.portals[entry.portalKey!];
       if (portalUrl != null) {
         final portalItem = PortalItem.withPortalAndItemId(portal: Portal(Uri.parse(portalUrl)), itemId: entry.itemId!);
-        try {
-          return await buildOwnedPortalLayers<Layer>(
-            portalItem: portalItem,
-            isWebMap: (item) => (item as PortalItem).type == PortalItemType.webMap,
-            createMap: (item) => ArcGISMap.withItem(item as PortalItem),
-            detachLayers: (resource) {
-              final map = resource as ArcGISMap;
-              final layers = map.operationalLayers.toList();
-              map.operationalLayers.clear();
-              return layers;
-            },
-            createLayer: (item) => FeatureLayer.withItem(item: item as PortalItem, layerId: 0),
-          );
-        } catch (e) {
-          debugPrint('Portal item load error: $e');
-        }
+        return await buildOwnedPortalLayers<Layer>(
+          portalItem: portalItem,
+          isWebMap: (item) => (item as PortalItem).type == PortalItemType.webMap,
+          createMap: (item) => ArcGISMap.withItem(item as PortalItem),
+          detachLayers: (resource) {
+            final map = resource as ArcGISMap;
+            final layers = map.operationalLayers.toList();
+            map.operationalLayers.clear();
+            return layers;
+          },
+          createLayer: (item) => FeatureLayer.withItem(item: item as PortalItem, layerId: 0),
+        );
       }
     }
 

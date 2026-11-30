@@ -1,6 +1,6 @@
 # Esri Map Stabilization
 
-Status: implementation in progress. Steps 1–11 are merged and marked DONE. Step 12 lifecycle cleanup is implemented and verified; deferred optional loads remain pending. The user authorized autonomous PR creation and merge into `dev-esri-map`, and explicitly deferred physical Android/iOS validation and startup timings.
+Status: implementation in progress. Steps 1–12 are merged and marked DONE. Step 13 deferred/shared optional loading and map-type selection are implemented and verified. Final verification remains pending. The user authorized autonomous PR creation and merge into `dev-esri-map`, and explicitly deferred physical Android/iOS validation and startup timings.
 
 Baseline: `dev-esri-map`, commit `721072906`.
 
@@ -309,13 +309,25 @@ Implementation branch: `step-11-esri-map-retained-retry`, created from `dev-esri
 
 ## Lifecycle Cleanup Verification (Step 12)
 
-Branch: `step-12-esri-map-lifecycle-cleanup`, from integration commit `7a6198073`.
+Branch: `step-12-esri-map-lifecycle-cleanup`, from integration commit `7a6198073`. PR #2418 merged in `d2055441c` after its `precommit` check passed; DONE-marker cleanup was pushed in `37101a9ee`.
 
 - Tests-first commit `d095ac31f` adds five controlled lifecycle tests. After unimplemented seams in `459ea34ed`, all five executed and failed while the 46 prior startup/viewport/layout tests passed.
 - `ee8c19b78` implements shared owned load attempts, cancellation, portal/temporary-map construction, and attachment subscription cleanup. Four new tests passed; the location test remained red. `e0aeed528` retains original location start futures, stops replaced/active sources, and stops captured sources again after late completion. All 33 startup tests then passed.
 - `4e23978b9` connects the screen to those helpers. Resources are owned before explicit or attachment-triggered loads; settled resources are pruned. Disposal marks the screen removed first, releases retry waits, removes observers/listeners/timers, cancels pending loads, and stops captured sources without controller access or state updates. The native view retains controller-disposal ownership. All remaining screen SDK load calls use the owned adapter. Portal-item and basemap-factory dependencies are tracked too.
 - Relevant Esri tests: 68 passed. Full suite: 166 passed. Startup test analysis: clean. Scoped production analysis: the same 18 existing diagnostics (6 warnings, 12 info), no new diagnostics. Formatting and final diff checks passed.
 - Optional construction validation and deferred/shared preloads remain Step 13. Physical-phone scenarios and startup timings are explicitly deferred by user authorization; automated results do not establish native stabilization.
+
+## Deferred Optional Loading Verification (Step 13)
+
+Branch: `step-13-esri-map-optional-loads`, from integration commit `37101a9ee`.
+
+- Tests-first commit `c9be2eda8` adds five controlled optional-loading tests. The first run could not compile before the seams existed. After unimplemented seams in `0b8874695`, all five executed and failed.
+- `323f54138` shares construction attempts, validates operational layers before caching, attaches each instance once, and starts independent optional preloads once after readiness with master and individual flags. Three tests passed; the two selection tests remained red.
+- `7fe3721b9` loads before assignment and uses a monotonically increasing selection token, including reselecting the displayed type. Older results and errors cannot override a newer request. All 38 startup tests passed.
+- `08bc48bb7` wires readiness, map types, and layer activation to the shared helpers. Attachment no longer launches optional preloads. Successful constructed instances survive metadata failures; failed construction attempts are cleared. Activation retries failed metadata, including alternate basemap base/reference layers. Portal and temporary-map failures propagate instead of falling through to nullable construction. Optional errors stay local and leave the usable map and startup feedback intact. The existing map, controller, zoom bounds, and viewpoint are preserved.
+- The same five tests cover readiness deferral, both master flags and individual layer flags, independent preload failure, shared construction/load attempts, basemap construction failure followed by recovery, metadata retry without reconstruction, latest selection including displayed-type reselection, stale-error suppression, valid layer caching, rejection of empty/null-containing lists, duplicate insertion, and removal during construction/selection. SDK-free adapters use the actual shared production helpers and owned-load coordinator.
+- Relevant Esri tests: 73 passed. Full suite: 171 passed. Scoped production plus startup-test analysis: the same 18 existing diagnostics (6 warnings, 12 info), no new diagnostics. Formatting and final diff checks passed.
+- Physical Android/iOS validation and startup/first-layer activation timings are deferred by explicit user authorization. The centered startup spinner remains hidden; the nonvisual loading semantics remain intact.
 
 ## Completion Criteria
 
