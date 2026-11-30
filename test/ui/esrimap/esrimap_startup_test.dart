@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:arcgis_maps/arcgis_maps.dart' show DrawStatus, LayerViewStatus, LoadStatus;
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_basemaps.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_config.dart';
-import 'package:campus_mobile_experimental/ui/esrimap/esrimap.dart' show EsriMapInitialization;
+import 'package:campus_mobile_experimental/ui/esrimap/esrimap.dart'
+    show EsriMapInitialization, EsriMapInitialReadiness, EsriMapInitialLayerState;
 import 'package:flutter_test/flutter_test.dart';
 
 const _config = EsriMapConfig(
@@ -178,6 +180,122 @@ class _ActionProbe extends _AttachmentProbe {
 
   @override
   bool get hasMapStartupError => startupError;
+}
+
+class _FakeStartupResource {
+  _FakeStartupResource(this.name);
+
+  final String name;
+  LoadStatus status = LoadStatus.notLoaded;
+  Object? error;
+  Object? synchronousFailure;
+  final pending = Completer<void>();
+
+  void succeed() {
+    status = LoadStatus.loaded;
+    pending.complete();
+  }
+
+  void fail(Object failure) {
+    status = LoadStatus.failedToLoad;
+    error = failure;
+    pending.completeError(failure);
+  }
+}
+
+class _ReadinessProbe extends _AttachmentProbe with EsriMapInitialReadiness<_FakeStartupResource> {
+  _ReadinessProbe() : super(() => Future.value(_config));
+
+  final mapResource = _FakeStartupResource('map');
+  final basemapResource = _FakeStartupResource('default basemap');
+  final baseLayers = [_FakeStartupResource('global base'), _FakeStartupResource('campus base')];
+  final optionalResource = _FakeStartupResource('optional layer');
+  final layerStates = <_FakeStartupResource, EsriMapInitialLayerState?>{};
+  final loads = <_FakeStartupResource>[];
+  final failures = <Object>[];
+  final warnings = <_FakeStartupResource>[];
+  int startupChanges = 0;
+  int nativeReads = 0;
+  DrawStatus drawing = DrawStatus.inProgress;
+  Object? geoError;
+
+  @override
+  bool get isInitialMapLive => live;
+
+  @override
+  bool get isInitialMapAttached => mapAttached;
+
+  @override
+  List<_FakeStartupResource> get requiredInitialMapResources => [mapResource, basemapResource, ...baseLayers];
+
+  @override
+  List<_FakeStartupResource> get requiredInitialMapLayers => baseLayers;
+
+  @override
+  LoadStatus initialResourceLoadStatus(_FakeStartupResource resource) {
+    nativeReads++;
+    return resource.status;
+  }
+
+  @override
+  Object? initialResourceLoadError(_FakeStartupResource resource) => resource.error;
+
+  @override
+  Future<void> loadInitialMapResource(_FakeStartupResource resource) {
+    loads.add(resource);
+    if (resource.synchronousFailure != null) throw resource.synchronousFailure!;
+    resource.status = LoadStatus.loading;
+    return resource.pending.future;
+  }
+
+  @override
+  DrawStatus get initialMapDrawStatus => drawing;
+
+  @override
+  Object? get initialMapGeoModelError => geoError;
+
+  @override
+  EsriMapInitialLayerState? initialLayerViewState(_FakeStartupResource layer) => layerStates[layer];
+
+  @override
+  void onInitialMapChanged() => startupChanges++;
+
+  @override
+  void onInitialMapFailure(Object error) => failures.add(error);
+
+  @override
+  void onInitialMapWarning(_FakeStartupResource layer, Object? error) => warnings.add(layer);
+
+  @override
+  bool get isMapStartupLoading => !initialMapReady;
+
+  @override
+  bool get hasMapStartupError => initialMapError != null;
+
+  @override
+  void onMapAttached() {
+    super.onMapAttached();
+    observeInitialMap();
+  }
+
+  Future<void> attach() async {
+    await initializeMap();
+    notifyMapViewReady();
+  }
+
+  void setUsableState() {
+    for (final resource in requiredInitialMapResources) {
+      resource.status = LoadStatus.loaded;
+    }
+    for (final layer in baseLayers) {
+      layerStates[layer] = const EsriMapInitialLayerState(status: {LayerViewStatus.active});
+    }
+    drawing = DrawStatus.completed;
+  }
+}
+
+Future<void> _flushStartupCompletions() async {
+  await Future<void>.delayed(Duration.zero);
 }
 
 void main() {
@@ -519,5 +637,187 @@ void main() {
       await Future.value('ready camera result').then((value) => probe.performMapAction(() => nativeEffects.add(value)));
       expect(nativeEffects, ['ready camera result']);
     });
+  });
+
+  group('Esri initial readiness', () {
+    test(
+      'required loads start after attachment, reuse pending attempts, and discover newly loaded base layers',
+      () async {
+        final probe = _ReadinessProbe();
+        addTearDown(probe.closeStreams);
+        probe.observeInitialMap();
+        expect(probe.loads, isEmpty);
+        await probe.attach();
+        expect(probe.loads, probe.requiredInitialMapResources);
+        expect(probe.loads, isNot(contains(probe.optionalResource)));
+        expect(probe.pendingInitialMapLoadCount, 4);
+        probe.observeInitialMap();
+        probe.notifyInitialMapStateChanged();
+        expect(probe.loads, hasLength(4));
+
+        final discovered = _FakeStartupResource('discovered base layer');
+        probe.baseLayers.add(discovered);
+        probe.mapResource.succeed();
+        probe.basemapResource.succeed();
+        await _flushStartupCompletions();
+        expect(probe.loads.where((resource) => identical(resource, discovered)), hasLength(1));
+        expect(probe.pendingInitialMapLoadCount, 3);
+        for (final layer in probe.baseLayers) {
+          layer.succeed();
+        }
+        probe.setUsableState();
+        await _flushStartupCompletions();
+        expect(probe.initialMapReady, isTrue);
+        expect(probe.pendingInitialMapLoadCount, 0);
+      },
+    );
+
+    test(
+      'readiness requires every loaded resource, completed drawing, and a non-null active state for each base layer',
+      () async {
+        final probe = _ReadinessProbe();
+        addTearDown(probe.closeStreams);
+        probe.setUsableState();
+        probe.drawing = DrawStatus.inProgress;
+        await probe.attach();
+        expect(probe.initialMapReady, isFalse);
+        for (final resource in probe.requiredInitialMapResources) {
+          resource.status = LoadStatus.loading;
+          probe.drawing = DrawStatus.completed;
+          probe.notifyInitialMapStateChanged();
+          expect(probe.initialMapReady, isFalse, reason: resource.name);
+          resource.status = LoadStatus.loaded;
+        }
+        for (final layer in probe.baseLayers) {
+          for (final state in <EsriMapInitialLayerState?>[
+            null,
+            const EsriMapInitialLayerState(status: {LayerViewStatus.loading}),
+            const EsriMapInitialLayerState(status: {LayerViewStatus.warning}),
+            const EsriMapInitialLayerState(status: {LayerViewStatus.outOfScale}),
+          ]) {
+            probe.layerStates[layer] = state;
+            probe.notifyInitialMapStateChanged();
+            expect(probe.initialMapReady, isFalse);
+          }
+          probe.layerStates[layer] = const EsriMapInitialLayerState(status: {LayerViewStatus.active});
+        }
+        probe.notifyInitialMapStateChanged();
+        expect(probe.initialMapReady, isTrue);
+        expect(probe.canPerformMapActions, isTrue);
+        expect(probe.initialMapError, isNull);
+      },
+    );
+
+    test('active plus warning is usable with an associated error and optional failures do not block startup', () async {
+      final probe = _ReadinessProbe();
+      addTearDown(probe.closeStreams);
+      probe.setUsableState();
+      final warningLayer = probe.baseLayers.first;
+      probe.layerStates[warningLayer] = EsriMapInitialLayerState(
+        status: const {LayerViewStatus.active, LayerViewStatus.warning},
+        error: StateError('partial tiles'),
+      );
+      probe.optionalResource.status = LoadStatus.failedToLoad;
+      probe.optionalResource.error = StateError('optional resource unavailable');
+      await probe.attach();
+      expect(probe.initialMapReady, isTrue);
+      expect(probe.initialMapError, isNull);
+      expect(probe.failures, isEmpty);
+      expect(probe.warnings, [warningLayer]);
+      expect(probe.loads, isEmpty);
+    });
+
+    test(
+      'metadata and rendering failures are reported immediately while unrelated required loads remain pending',
+      () async {
+        for (final kind in ['map', 'basemap', 'layer', 'synchronous', 'layer error', 'unwarned error', 'geo-model']) {
+          final probe = _ReadinessProbe();
+          addTearDown(probe.closeStreams);
+          final failure = StateError(kind);
+          if (kind == 'synchronous') probe.mapResource.synchronousFailure = failure;
+          await probe.attach();
+          switch (kind) {
+            case 'map':
+              probe.mapResource.fail(failure);
+            case 'basemap':
+              probe.basemapResource.fail(failure);
+            case 'layer':
+              probe.baseLayers.last.fail(failure);
+            case 'layer error':
+              probe.layerStates[probe.baseLayers.first] = EsriMapInitialLayerState(
+                status: const {LayerViewStatus.active, LayerViewStatus.warning, LayerViewStatus.error},
+                error: failure,
+              );
+            case 'unwarned error':
+              probe.layerStates[probe.baseLayers.first] = EsriMapInitialLayerState(
+                status: const {LayerViewStatus.active},
+                error: failure,
+              );
+            case 'geo-model':
+              probe.geoError = failure;
+          }
+          probe.notifyInitialMapStateChanged();
+          await _flushStartupCompletions();
+          expect(probe.initialMapError, isNotNull, reason: kind);
+          expect(probe.failures, contains(same(failure)));
+          expect(probe.initialMapReady, isFalse);
+          expect(probe.canPerformMapActions, isFalse);
+          expect(probe.pendingInitialMapLoadCount, greaterThan(0));
+          probe.live = false;
+          for (final resource in probe.loads) {
+            if (!resource.pending.isCompleted) resource.pending.complete();
+          }
+          await _flushStartupCompletions();
+          expect(probe.pendingInitialMapLoadCount, 0);
+        }
+      },
+    );
+
+    test(
+      'current SDK completion can precede load futures and readiness ignores late failures and removed-screen events',
+      () async {
+        final probe = _ReadinessProbe();
+        addTearDown(probe.closeStreams);
+        await probe.attach();
+        probe.setUsableState();
+        probe.notifyInitialMapStateChanged();
+        expect(probe.initialMapReady, isTrue);
+        expect(probe.pendingInitialMapLoadCount, 4);
+        final changes = probe.startupChanges;
+        final reads = probe.nativeReads;
+        probe.drawing = DrawStatus.inProgress;
+        probe.geoError = StateError('late rendering failure');
+        for (final resource in probe.loads) {
+          resource.fail(StateError('late load failure'));
+        }
+        probe.notifyInitialMapStateChanged();
+        probe.observeInitialMap();
+        await _flushStartupCompletions();
+        expect(probe.initialMapReady, isTrue);
+        expect(probe.initialMapError, isNull);
+        expect(probe.failures, isEmpty);
+        expect(probe.startupChanges, changes);
+        expect(probe.nativeReads, reads);
+        expect(probe.pendingInitialMapLoadCount, 0);
+
+        final removed = _ReadinessProbe();
+        addTearDown(removed.closeStreams);
+        await removed.attach();
+        removed.live = false;
+        final removedChanges = removed.startupChanges;
+        final removedReads = removed.nativeReads;
+        removed.baseLayers.add(_FakeStartupResource('must never load after removal'));
+        removed.notifyInitialMapStateChanged();
+        removed.observeInitialMap();
+        for (final resource in removed.loads) {
+          resource.succeed();
+        }
+        await _flushStartupCompletions();
+        expect(removed.initialMapReady, isFalse);
+        expect(removed.loads, hasLength(4));
+        expect(removed.startupChanges, removedChanges);
+        expect(removed.nativeReads, removedReads);
+      },
+    );
   });
 }
