@@ -132,11 +132,11 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   bool get isMapStartupLoading => true;
   bool get hasMapStartupError => false;
 
-  bool get canUseMapController => true;
-  bool get canPerformMapActions => true;
+  bool get canUseMapController => isMapInitializationLive && _mapAttached;
+  bool get canPerformMapActions => canUseMapController && !isMapStartupLoading && !hasMapStartupError;
 
-  T? readMapController<T>(T Function() read) => read();
-  T? performMapAction<T>(T Function() action) => action();
+  T? readMapController<T>(T Function() read) => canUseMapController ? read() : null;
+  T? performMapAction<T>(T Function() action) => canPerformMapActions ? action() : null;
 
   @visibleForTesting
   Future<void> initializeMap() => _fetchConfigThenInit();
