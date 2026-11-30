@@ -1,6 +1,6 @@
 # Esri Map Stabilization
 
-Status: final verification in progress. Steps 1–14 are merged and marked DONE. Step 15 emulator checks and the physical-validation deferral are recorded below. Final outcome recording remains pending. The user authorized autonomous PR creation and merge into `dev-esri-map`, and explicitly deferred physical Android/iOS validation and startup timings. Native stabilization is not claimed.
+Status: implementation and available automated/emulator checks are complete; the Step 16 outcome is recorded below. Steps 1–15 are merged, with Step 15 explicitly recording deferred physical validation. The user authorized autonomous PR creation and merge into `dev-esri-map`, and explicitly deferred physical Android/iOS validation and startup timings. Native stabilization and startup-speed improvement are not claimed.
 
 Baseline: `dev-esri-map`, commit `721072906`.
 
@@ -345,7 +345,7 @@ Verification branch: `step-14-esri-map-final-tests`, from integration commit `44
 
 ## Native Validation and Deferral (Step 15)
 
-Verification branch: `step-15-esri-map-native-validation`, from integration commit `bdf27ff2e`. No production changes were needed for these checks. The user explicitly authorized deferring physical Android/iOS testing and startup timings; completing this step means recording that revised validation scope, not passing phone scenarios.
+Verification branch: `step-15-esri-map-native-validation`, from integration commit `bdf27ff2e`. PR #2421 merged in `84abb63b8` after its `precommit` check passed; DONE-marker cleanup was pushed in `a81bf615f`, retaining the explicit physical-validation deferral in the marker. No production changes were needed for these checks. The user explicitly authorized deferring physical Android/iOS testing and startup timings; completing this step means recording that revised validation scope, not passing phone scenarios.
 
 Setup on November 30, 2026:
 
@@ -375,6 +375,39 @@ Explicitly deferred on both physical Android and iOS phones:
 - Before/after seconds to the first usable map and first optional-layer activation time. No baseline or post-change timing values are inferred from build times, ADB activity launch output, screenshots, or emulator observations.
 
 Automated tests cover the controlled logic for these deferred cases as recorded in Step 14. Physical results are still required before claiming native stabilization.
+
+## Final Outcome (Step 16)
+
+Outcome branch: `step-16-esri-map-outcome`, from integration commit `a81bf615f`. The final production implementation is unchanged from Step 13 commit `08bc48bb7`; Steps 14–16 record verification and authorized deferrals. All implementation sections have been completed in order. Each behavior increment used tests-first commits and observed failing tests; verification-only steps reused working tests. Subsequent PRs were merged into `dev-esri-map` only after their commit checks passed, using the user's authorization to continue autonomously.
+
+The retained viewport, repeat-safe default construction, attachment in either prerequisite order, native-action guards, startup readiness and feedback, visible lifecycle-aware timeout, retained-map retry, owned-load/location cleanup, and deferred/shared optional loading are implemented. The centered startup spinner remains hidden while loading semantics remain available. Map types load metadata before assignment and only the newest selection can update the map. Optional failures remain local to the affected resource.
+
+Automated outcome: all 73 relevant tests and all 171 full-suite tests pass. The viewport and affected tests analyze cleanly. Scoped production analysis has the same 18 existing diagnostics (6 warnings, 12 info) and no new diagnostics; its exit code remains 1. The x64 Android debug build and emulator installation pass. Step 15 records native rendering and selection observations, including panned-state retention across three tab cycles, independently from the automated results.
+
+Timing outcome:
+
+| Target / device and OS | Network and launch scenario | Before: seconds to first usable map | After: seconds to first usable map | First optional-layer activation time |
+| --- | --- | --- | --- | --- |
+| Physical Android phone: no model/OS recorded; none connected | Controlled network setup and cold Home/immediate Map/direct Map scenarios deferred | DEFERRED | DEFERRED | DEFERRED |
+| Physical iOS phone: no model/OS recorded; none connected | Controlled network setup and cold Home/immediate Map/direct Map scenarios deferred | DEFERRED | DEFERRED | DEFERRED |
+| Android emulator `sdk_gphone64_x86_64`, Android 17/API 37 | Host-backed validated network; process-cold launch with existing app data to Home, then Map | Not measured at baseline | DEFERRED; rendering observed without a benchmark | DEFERRED; Construction activation remained unverified |
+
+There is no before/after timing comparison. Automated state/layout checks and emulator screenshots establish their documented behavior only; they do not establish startup-speed improvement.
+
+Completion-criteria audit:
+
+| Criterion | Evidence and remaining limit |
+| --- | --- |
+| One native map view/controller per mounted screen | Repeat-safe construction and retained viewport/attachment tests pass; screen code retains the map/controller and leaves controller disposal to the view. Exact native instance counts on physical Android/iOS remain deferred. |
+| Initial mount uses available viewport dimensions | Tight-constraint, both-size, deferred-frame, and integrated parent-data tests pass. Emulator map fills the body below app chrome. Physical startup transition verification remains deferred. |
+| Initial loading feedback ends on success/failure | Controlled readiness/failure tests and nonvisual loading-semantic tests pass; emulator loading label clears without a visible centered spinner. Physical warning/partial-content acceptance and timeout suitability remain deferred. |
+| Tab switches and Reload preserve map/camera | Controlled retry and retained-child/camera tests pass. Emulator panned screenshots are identical across three Home/Map cycles; background/resume retains the visible scene. Phone retry/failure retention remains deferred. |
+| Callbacks and location tracking stop on disposal | Controlled listener/observer/timer cleanup, pending cancellation, no-new-work/native-read, and late captured-location tests pass. Physical location hardware and native disposal behavior remain deferred. |
+| Relevant automated checks pass; phone results precede native stabilization claims | Relevant/full tests pass and no new analysis diagnostics were introduced. Emulator results and physical deferrals are recorded. Native stabilization is not claimed because phone scenarios remain unverified. |
+
+Unresolved limits are explicit: physical-phone scenarios in Step 15, all requested timing measurements, visible keyboard resize on the emulator, and successful first Construction activation. A final Step 16 emulator hierarchy still showed `Construction, loading`; successful feature rendering was not observed. These are not marked PASS. The earlier phone blank-map report requires a final physical retest before it can be considered independently verified. Firebase Installations availability and unrelated Home HTTP 500 responses were present in emulator logs and are outside this implementation's scope.
+
+Loaded-resource rendering recovery remains intentionally unavailable: Reload resumes observation and retries failed metadata; it does not claim to repair a loaded resource's rendering error. Physical rendering-failure and partial-content experiments remain deferred. The revised authorized implementation/reporting work is complete; the original physical stabilization criteria remain open validation work.
 
 ## Completion Criteria
 
