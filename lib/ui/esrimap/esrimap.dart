@@ -9,12 +9,14 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:arcgis_maps/arcgis_maps.dart';
+import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_ai_search_model.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_basemaps.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_config.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_search_category.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/map_search_result.dart';
+import 'package:campus_mobile_experimental/core/providers/bottom_nav.dart';
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_auth_handler.dart';
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_basemap_factory.dart';
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_config_service.dart';
@@ -30,6 +32,7 @@ import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_s
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_scene.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_search_bar.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_suggestions_panel.dart';
+import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_viewport.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_callout_content.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/search_prefetch_cache.dart';
 import 'package:flutter/material.dart';
@@ -59,48 +62,38 @@ Widget buildEsriMapViewport({
   required String? errorMessage,
   required VoidCallback onRetry,
   required bool isActiveTab,
-}) => Semantics(
-  sortKey: const OrdinalSortKey(3.0),
-  child: Column(
-    children: [
-      Expanded(
-        child: errorMessage != null
-            ? Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const ExcludeSemantics(child: Icon(Icons.wifi_off, size: 48, color: Colors.grey)),
-                    const SizedBox(height: 16),
-                    Text(errorMessage, style: const TextStyle(fontSize: 16)),
-                    const SizedBox(height: 16),
-                    ElevatedButton(onPressed: onRetry, child: const Text('Reload')),
-                  ],
-                ),
-              )
-            : IndexedStack(
-                index: sceneIndex,
-                children: [
-                  Semantics(
-                    label: 'Interactive 2D Campus Map',
-                    hint: 'Double tap and hold, then drag to pan. Pinch to zoom.',
-                    child: Builder(
-                      builder: (context) => Listener(onPointerDown: onPointerDown, child: mapBuilder(context)),
-                    ),
-                  ),
-                  Semantics(
-                    label: 'Interactive 3D Campus Scene',
-                    hint: 'Double tap and hold, then drag to pan. Pinch to zoom.',
-                    child: scene3D ?? const SizedBox.shrink(),
-                  ),
-                  Semantics(
-                    label: 'Interactive 3D Drone Scene',
-                    hint: 'Double tap and hold, then drag to pan. Pinch to zoom.',
-                    child: sceneDrone ?? const SizedBox.shrink(),
-                  ),
-                ],
-              ),
+}) => Positioned.fill(
+  child: Semantics(
+    sortKey: const OrdinalSortKey(3.0),
+    child: EsriMapViewport(
+      mapBuilder: (context) => IndexedStack(
+        index: sceneIndex,
+        sizing: StackFit.expand,
+        children: [
+          Semantics(
+            label: 'Interactive 2D Campus Map',
+            hint: 'Double tap and hold, then drag to pan. Pinch to zoom.',
+            child: Listener(onPointerDown: onPointerDown, child: mapBuilder(context)),
+          ),
+          Semantics(
+            label: 'Interactive 3D Campus Scene',
+            hint: 'Double tap and hold, then drag to pan. Pinch to zoom.',
+            child: scene3D ?? const SizedBox.shrink(),
+          ),
+          Semantics(
+            label: 'Interactive 3D Drone Scene',
+            hint: 'Double tap and hold, then drag to pan. Pinch to zoom.',
+            child: sceneDrone ?? const SizedBox.shrink(),
+          ),
+        ],
       ),
-    ],
+      // Startup readiness and retry state are connected in subsequent steps.
+      isLoading: false,
+      errorMessage: errorMessage,
+      onRetry: onRetry,
+      isRetryPending: false,
+      isActiveTab: isActiveTab,
+    ),
   ),
 );
 
@@ -2586,6 +2579,9 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
     final isLayersPanelVisible = _showLayersPanel && _config != null;
     final isSearchEnabledAndDefault = FeatureFlags.MAP_SEARCH_ENABLED && isDefaultScene && !_hasNetworkError;
     final hasMappableResults = (_mappedResults.isNotEmpty || _poiResults.isNotEmpty) && !_hasNetworkError;
+    final isActiveTab = context.select<BottomNavigationBarProvider, bool>(
+      (navigation) => navigation.currentIndex == NavigatorConstants.MAP_TAB,
+    );
 
     final mapScaffold = Scaffold(
       body: LayoutBuilder(
@@ -2605,7 +2601,7 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
                 onPointerDown: _onMapPointerDown,
                 errorMessage: _hasNetworkError ? 'Network error. Please try again.' : null,
                 onRetry: _fetchConfigThenInit,
-                isActiveTab: true,
+                isActiveTab: isActiveTab,
               ),
 
               // Hidden Semantics nodes for Map Pins / Graphics
