@@ -137,6 +137,7 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   void assignMapToView(TMap map);
   void onMapAttached();
   void onMapAttachmentFailed(Object error);
+  // Step 8 connects SDK readiness; keep actions gated until then.
   bool get isMapStartupLoading => true;
   bool get hasMapStartupError => false;
 
@@ -414,8 +415,6 @@ class _EsriMapState extends State<EsriMap>
   @override
   bool get hasMapStartupError => _hasNetworkError;
 
-  // The default loading gate remains closed until Step 8 detects SDK readiness.
-
   @override
   Future<EsriMapConfig> fetchMapConfiguration() => EsriMapConfigService.instance.fetch();
 
@@ -493,6 +492,7 @@ class _EsriMapState extends State<EsriMap>
   void registerMapListeners(void Function(StreamSubscription<dynamic>) track) {
     track(
       _mapViewController.locationDisplay.onLocationChanged.listen((event) {
+        if (!canUseMapController) return;
         final pos = event.position;
         final wgs = GeometryEngine.project(pos, outputSpatialReference: SpatialReference.wgs84) as ArcGISPoint?;
         final isValidWgs = wgs != null && !wgs.x.isNaN && !wgs.y.isNaN;
@@ -505,6 +505,7 @@ class _EsriMapState extends State<EsriMap>
 
     track(
       _mapViewController.onViewpointChanged.listen((_) {
+        if (!canUseMapController) return;
         final now = DateTime.now();
         var isRecentUpdate = lastUpdateTime != null && now.difference(lastUpdateTime!).inMilliseconds < 32;
         if (isRecentUpdate) return; // Throttle to ~30 FPS to prevent heavy jitter
@@ -540,11 +541,12 @@ class _EsriMapState extends State<EsriMap>
   /// Silently preloads computationally expensive operational layers (e.g. portalItem Web Maps)
   /// in the background to ensure instantaneous layer toggling later.
   void _preloadHeavyLayers() async {
-    if (_config == null) return;
+    if (!canUseMapController || _config == null) return;
     for (final entry in _config!.layers.entries) {
       var needsPreload = entry.value.source == 'portalItem' && !_layerInstances.containsKey(entry.key);
       if (needsPreload) {
         final instances = await _buildLayerInstances(entry.key, entry.value);
+        if (!canUseMapController) return;
         _layerInstances[entry.key] = instances;
         for (final layer in instances) {
           if (layer != null) {
@@ -554,6 +556,7 @@ class _EsriMapState extends State<EsriMap>
         }
         try {
           await Future.wait(instances.whereType<Layer>().map((l) => l.load()));
+          if (!canUseMapController) return;
           _applyLayerSpecialCases(entry.key, instances);
         } catch (e) {
           debugPrint('Preload layer error: $e');
@@ -599,20 +602,24 @@ class _EsriMapState extends State<EsriMap>
 
   /// Starts the device location data source.
   Future<void> _startLocationDisplay() async {
+    if (!canUseMapController) return;
     if (!FeatureFlags.MAP_LOCATION_TRACKING_ENABLED) return;
     if (_isStartingLocationDataSource) return;
     _isStartingLocationDataSource = true;
 
     try {
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!canUseMapController) return;
       if (!serviceEnabled) {
         debugPrint('Location services are disabled.');
         return;
       }
 
       LocationPermission permission = await Geolocator.checkPermission();
+      if (!canUseMapController) return;
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
+        if (!canUseMapController) return;
         if (permission == LocationPermission.denied) {
           debugPrint('Location permissions are denied');
           return;
@@ -627,6 +634,7 @@ class _EsriMapState extends State<EsriMap>
       await _locationDataSource.start().timeout(const Duration(seconds: 5));
     } catch (e) {
       debugPrint('Location DataSource Start Error: $e');
+      if (!canUseMapController) return;
       final isTimeoutOrFail = e is TimeoutException || e.toString().toLowerCase().contains('fail');
       if (isTimeoutOrFail) {
         _locationDataSource = SystemLocationDataSource();
@@ -669,6 +677,7 @@ class _EsriMapState extends State<EsriMap>
 
   /// Preloads non-active basemaps into memory.
   void _preloadAlternateBasemaps() {
+    if (!canUseMapController) return;
     for (final entry in _basemaps.entries) {
       final isCurrent = entry.key == _currentBasemapType;
       if (isCurrent) continue;
@@ -730,28 +739,32 @@ class _EsriMapState extends State<EsriMap>
           key: _scene3DKey,
           portalUri: portalUrl,
           itemId: scene.itemId!,
-          onHeadingChanged: (h) => setState(() {
-            _mapRotation = h;
-            final shouldResetVP3D = !_ignoreViewpointReset && (_isLocationActive || _isRecenterActive);
-            if (shouldResetVP3D) {
-              _isLocationActive = false;
-              _isRecenterActive = false;
-            }
-          }),
+          onHeadingChanged: (h) => performMapAction(
+            () => setState(() {
+              _mapRotation = h;
+              final shouldResetVP3D = !_ignoreViewpointReset && (_isLocationActive || _isRecenterActive);
+              if (shouldResetVP3D) {
+                _isLocationActive = false;
+                _isRecenterActive = false;
+              }
+            }),
+          ),
         );
       } else if (isDroneViewMode) {
         _sceneDroneWidget = EsriSceneWidget(
           key: _sceneDroneKey,
           portalUri: portalUrl,
           itemId: scene.itemId!,
-          onHeadingChanged: (h) => setState(() {
-            _mapRotation = h;
-            final shouldResetVPDrone = !_ignoreViewpointReset && (_isLocationActive || _isRecenterActive);
-            if (shouldResetVPDrone) {
-              _isLocationActive = false;
-              _isRecenterActive = false;
-            }
-          }),
+          onHeadingChanged: (h) => performMapAction(
+            () => setState(() {
+              _mapRotation = h;
+              final shouldResetVPDrone = !_ignoreViewpointReset && (_isLocationActive || _isRecenterActive);
+              if (shouldResetVPDrone) {
+                _isLocationActive = false;
+                _isRecenterActive = false;
+              }
+            }),
+          ),
         );
       }
     });
@@ -759,6 +772,7 @@ class _EsriMapState extends State<EsriMap>
 
   /// Toggles visibility of operational layers configured in map settings.
   void _toggleLayer(String key) async {
+    if (!canPerformMapActions) return;
     final entry = _config?.layers[key];
     final isEntryNull = entry == null;
     if (isEntryNull) return;
@@ -790,6 +804,7 @@ class _EsriMapState extends State<EsriMap>
 
     if (instances.isEmpty) {
       instances = await _buildLayerInstances(key, entry);
+      if (!canPerformMapActions) return;
       _layerInstances[key] = instances;
 
       for (final layer in instances) {
@@ -798,6 +813,7 @@ class _EsriMapState extends State<EsriMap>
 
       try {
         await Future.wait(instances.whereType<Layer>().map((l) => l.load()));
+        if (!canPerformMapActions) return;
         _applyLayerSpecialCases(key, instances);
       } catch (e) {
         debugPrint('Layer $key load error: $e');
@@ -809,6 +825,7 @@ class _EsriMapState extends State<EsriMap>
       }
     }
 
+    if (!canPerformMapActions) return;
     _startLayerRefreshTimer(key, entry);
 
     if (key == 'tritonTransit') _fetchTransitLegendInfos(instances);
@@ -820,6 +837,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   Future<void> _togglePointsOfInterest(String key) async {
+    if (!canPerformMapActions) return;
     if (_layerLoading[key] == true) return;
     if (_layerVisible[key] == true) {
       _turnOffPointsOfInterest(key);
@@ -830,7 +848,7 @@ class _EsriMapState extends State<EsriMap>
 
     try {
       final results = await EsriMapSearchService.loadPointsOfInterest();
-      if (!mounted) return;
+      if (!canPerformMapActions) return;
 
       setState(() {
         _poiResults = results;
@@ -842,7 +860,7 @@ class _EsriMapState extends State<EsriMap>
       _zoomToResults(results);
     } catch (e) {
       debugPrint('Failed to load points of interest: $e');
-      if (!mounted) return;
+      if (!canPerformMapActions) return;
       setState(() {
         _layerVisible[key] = false;
         _layerLoading[key] = false;
@@ -929,6 +947,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   Future<void> _fetchTransitLegendInfos(List<Layer?> instances) async {
+    if (!canPerformMapActions) return;
     if (_transitLegend.isNotEmpty) return;
     if (mounted) setState(() => _isTransitLegendLoading = true);
 
@@ -937,11 +956,13 @@ class _EsriMapState extends State<EsriMap>
       final routeLayers = <String, List<dynamic>>{};
 
       Future<void> processContent(dynamic content) async {
+        if (!canPerformMapActions) return;
         if (content is Loadable) {
           try {
             await (content as Loadable).load();
           } catch (_) {}
         }
+        if (!canPerformMapActions) return;
 
         bool processedSublayers = false;
 
@@ -990,17 +1011,20 @@ class _EsriMapState extends State<EsriMap>
 
       for (final layer in instances.whereType<Layer>()) {
         await processContent(layer);
+        if (!canPerformMapActions) return;
       }
 
       final uniqueInfos = uniqueInfosMap.values.toList();
 
       final swatches = <String, ui.Image>{};
       for (final info in uniqueInfos) {
+        if (!canPerformMapActions) return;
         final swatchImage = await info.symbol?.createSwatch(screenScale: 2.0);
+        if (!canPerformMapActions) return;
         if (swatchImage != null) swatches[info.name] = await swatchImage.toImage();
       }
 
-      if (mounted) {
+      if (canPerformMapActions) {
         setState(() {
           _transitLegend = uniqueInfos.where((info) => swatches.containsKey(info.name)).toList();
           _transitLegendSwatches = swatches;
@@ -1011,7 +1035,7 @@ class _EsriMapState extends State<EsriMap>
     } catch (e) {
       debugPrint('Failed to fetch transit legend: $e');
     } finally {
-      if (mounted) setState(() => _isTransitLegendLoading = false);
+      if (canPerformMapActions) setState(() => _isTransitLegendLoading = false);
     }
   }
 
@@ -1137,8 +1161,7 @@ class _EsriMapState extends State<EsriMap>
     final sub = subs[idx];
 
     _layerTimers[key] = Timer.periodic(Duration(seconds: interval), (_) async {
-      final isNotMounted = !mounted;
-      if (isNotMounted) return;
+      if (!canPerformMapActions) return;
       final instances = _layerInstances[key];
       final isInvalidInstances = instances == null || idx >= instances.length;
       if (isInvalidInstances) return;
@@ -1241,7 +1264,7 @@ class _EsriMapState extends State<EsriMap>
     if (q.isNotEmpty) {
       _searchDebounce = Timer(const Duration(milliseconds: 250), () {
         _searchDebounce = null;
-        if (mounted && _focusNode.hasFocus) _prefetch.start(q, _fetchSearchResults(q));
+        if (canPerformMapActions && _focusNode.hasFocus) _prefetch.start(q, _fetchSearchResults(q));
       });
     }
     setState(() {
@@ -1277,6 +1300,7 @@ class _EsriMapState extends State<EsriMap>
 
   /// Text search: queries buildings and POIs concurrently.
   Future<void> _performSearch(String query, int requestId) async {
+    if (!canPerformMapActions) return;
     final loadingStopwatch = Stopwatch()..start();
     final q = query.trim().toLowerCase();
     final matched = _localCategoryMatches(query);
@@ -1312,7 +1336,7 @@ class _EsriMapState extends State<EsriMap>
       }
       await _waitForMinimumSearchLoadingTime(loadingStopwatch);
     }
-    final isStale = !mounted || requestId != _searchRequestId;
+    final isStale = !canPerformMapActions || requestId != _searchRequestId;
     if (isStale) return;
 
     if (_showRouteFields) {
@@ -1362,6 +1386,7 @@ class _EsriMapState extends State<EsriMap>
 
   /// Category search: queries matching locations and plots pins on the map.
   Future<void> _performCategorySearch(EsriSearchCategory category) async {
+    if (!canPerformMapActions) return;
     _cancelPendingSearch();
     final loadingStopwatch = Stopwatch()..start();
     final requestId = _searchRequestId;
@@ -1504,7 +1529,7 @@ class _EsriMapState extends State<EsriMap>
       }).toList();
 
       await _waitForMinimumSearchLoadingTime(loadingStopwatch);
-      final isStale = !mounted || requestId != _searchRequestId;
+      final isStale = !canPerformMapActions || requestId != _searchRequestId;
       if (isStale) return;
 
       final userLoc = _getUserLatLng();
@@ -1540,7 +1565,7 @@ class _EsriMapState extends State<EsriMap>
     } catch (e) {
       debugPrint('Category search error: $e');
       await _waitForMinimumSearchLoadingTime(loadingStopwatch);
-      final isStale = !mounted || requestId != _searchRequestId;
+      final isStale = !canPerformMapActions || requestId != _searchRequestId;
       if (isStale) return;
       setState(() {
         _mappedResults = [];
@@ -1735,6 +1760,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   Future<void> _onMapTap(Offset screenPoint) async {
+    if (!canPerformMapActions) return;
     final hasClassMatches = _matchingPoiClasses.isNotEmpty && _searchController.text.isNotEmpty;
     final isDropdownVisible = _showSuggestions || _showResults || hasClassMatches;
     if (isDropdownVisible) {
@@ -1752,7 +1778,7 @@ class _EsriMapState extends State<EsriMap>
     // Delay the loading indicator so fast responses (like empty taps) don't flash it
     bool isRequestFinished = false;
     Future.delayed(const Duration(milliseconds: 200), () {
-      if (!isRequestFinished && mounted) {
+      if (!isRequestFinished && canPerformMapActions) {
         setState(() {
           _loadingLocation = mapPoint;
         });
@@ -1766,6 +1792,7 @@ class _EsriMapState extends State<EsriMap>
         tolerance: 12.0,
         maximumResults: 1,
       );
+      if (!canPerformMapActions) return;
 
       final hasGraphics = identifyResult.graphics.isNotEmpty;
       if (hasGraphics) {
@@ -1784,6 +1811,7 @@ class _EsriMapState extends State<EsriMap>
       debugPrint('Identify error: $e');
     }
 
+    if (!canPerformMapActions) return;
     try {
       final poiIdentifyResult = await _mapViewController.identifyGraphicsOverlay(
         _poiGraphicsOverlay,
@@ -1791,6 +1819,7 @@ class _EsriMapState extends State<EsriMap>
         tolerance: 12.0,
         maximumResults: 1,
       );
+      if (!canPerformMapActions) return;
 
       if (poiIdentifyResult.graphics.isNotEmpty) {
         isRequestFinished = true;
@@ -1808,12 +1837,14 @@ class _EsriMapState extends State<EsriMap>
       debugPrint('POI identify error: $e');
     }
 
+    if (!canPerformMapActions) return;
     if (mapPoint != null) {
       final wgs84Point =
           GeometryEngine.project(mapPoint, outputSpatialReference: SpatialReference.wgs84) as ArcGISPoint?;
       final isValidPoint = wgs84Point != null && !wgs84Point.x.isNaN && !wgs84Point.y.isNaN;
       if (isValidPoint) {
         final buildingResult = await EsriMapSearchService.identifyBuildingAtCoordinate(wgs84Point.y, wgs84Point.x);
+        if (!canPerformMapActions) return;
         isRequestFinished = true;
         if (mounted)
           setState(() {
@@ -2022,13 +2053,15 @@ class _EsriMapState extends State<EsriMap>
   }
 
   Future<void> _recenterOnUser() async {
+    if (!canPerformMapActions) return;
     if (_isLocatingUser) return;
     setState(() => _isLocatingUser = true);
 
     try {
       final gps = await _getDeviceLocationEfficiently();
+      if (!canPerformMapActions) return;
       if (gps == null) {
-        if (mounted) {
+        if (canPerformMapActions) {
           ScaffoldMessenger.of(
             context,
           ).showSnackBar(const SnackBar(content: Text('Unable to get your current location.')));
@@ -2036,7 +2069,7 @@ class _EsriMapState extends State<EsriMap>
         return;
       }
       debugPrint('\x1B[32m[Center on Me] Coordinates obtained: Lat: ${gps.$1}, Lng: ${gps.$2}\x1B[0m');
-      if (!mounted) return;
+      if (!canPerformMapActions) return;
 
       _ignoreViewpointReset = true;
       setState(() => _isLocationActive = true);
@@ -2045,7 +2078,7 @@ class _EsriMapState extends State<EsriMap>
       _setMapViewpointAnimated(
         Viewpoint.fromCenter(ArcGISPoint(x: gps.$2, y: gps.$1, spatialReference: SpatialReference.wgs84), scale: 10000),
       ).then((_) {
-        if (mounted) {
+        if (canPerformMapActions) {
           setState(() {
             _ignoreViewpointReset = false;
           });
@@ -2053,10 +2086,10 @@ class _EsriMapState extends State<EsriMap>
       });
     } catch (e) {
       debugPrint('Location error: $e');
-      if (!mounted) return;
+      if (!canPerformMapActions) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unable to get your current location.')));
     } finally {
-      if (mounted) setState(() => _isLocatingUser = false);
+      if (canPerformMapActions) setState(() => _isLocatingUser = false);
     }
   }
 
@@ -2071,7 +2104,7 @@ class _EsriMapState extends State<EsriMap>
       _isLocationActive = false;
     });
     Future.delayed(const Duration(milliseconds: 600), () {
-      if (mounted) {
+      if (canPerformMapActions) {
         setState(() {
           _ignoreViewpointReset = false;
           _isRecenterActive = false;
@@ -2244,6 +2277,7 @@ class _EsriMapState extends State<EsriMap>
   // ---------------------------------------------------------------------------
 
   Future<void> _solveRoute(MapSearchResult destination, {String? travelMode, (double, double)? originLatLng}) async {
+    if (!canPerformMapActions) return;
     if (!FeatureFlags.MAP_ROUTING_ENABLED) return;
 
     final mode = travelMode ?? _travelMode;
@@ -2256,6 +2290,7 @@ class _EsriMapState extends State<EsriMap>
 
     var userLatLng = originLatLng;
     if (userLatLng == null) userLatLng = await _getDeviceLocationEfficiently();
+    if (!canPerformMapActions) return;
 
     final isUserLatLngNull = userLatLng == null;
     if (isUserLatLngNull) {
@@ -2276,6 +2311,7 @@ class _EsriMapState extends State<EsriMap>
       destination: destination,
       travelMode: mode,
     );
+    if (!canPerformMapActions) return;
 
     final isRouteResNull = routeRes == null;
     if (!isRouteResNull) {
@@ -2702,7 +2738,8 @@ class _EsriMapState extends State<EsriMap>
               label: _isTransitLegendMinimized ? 'Expand transit routes legend' : 'Collapse transit routes legend',
               child: InkWell(
                 borderRadius: BorderRadius.circular(4),
-                onTap: () => setState(() => _isTransitLegendMinimized = !_isTransitLegendMinimized),
+                onTap: () =>
+                    performMapAction(() => setState(() => _isTransitLegendMinimized = !_isTransitLegendMinimized)),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: ExcludeSemantics(
@@ -2857,7 +2894,7 @@ class _EsriMapState extends State<EsriMap>
                         mapRotation: _mapRotation,
                         isLocationActive: _isLocationActive,
                         isRecenterActive: _isRecenterActive,
-                        onShowLayersPanel: () => setState(() => _showLayersPanel = true),
+                        onShowLayersPanel: () => performMapAction(() => setState(() => _showLayersPanel = true)),
                         onRecenterOnView: _recenterOnView,
                         onRecenterOnUser: _recenterOnUser,
                         onSnapToNorth: _snapToNorth,
@@ -2990,6 +3027,7 @@ class _EsriMapState extends State<EsriMap>
                             onClearSearch: _clearSearch,
                             onClearRoute: _clearRoute,
                             onSwapRouteFields: () {
+                              if (!canPerformMapActions) return;
                               final tmpText = _fromController.text;
                               final tmpLatLng = _fromLatLng;
                               _fromController.text = _toController.text;
@@ -3014,6 +3052,7 @@ class _EsriMapState extends State<EsriMap>
                               if (canSolveRoute) _solveRoute(_routeDestination!, originLatLng: _fromLatLng);
                             },
                             onTapSearchField: () {
+                              if (!canPerformMapActions) return;
                               final hasSelectedResult = _selectedResult != null;
                               if (hasSelectedResult) setState(() => _selectedResult = null);
                               final isSearchTextEmpty = _searchController.text.isEmpty;
@@ -3025,6 +3064,7 @@ class _EsriMapState extends State<EsriMap>
                               }
                             },
                             onTapFromField: () {
+                              if (!canPerformMapActions) return;
                               setState(() {
                                 _activeRouteField = 'from';
                                 _showSuggestions = true;
@@ -3032,6 +3072,7 @@ class _EsriMapState extends State<EsriMap>
                               });
                             },
                             onTapToField: () {
+                              if (!canPerformMapActions) return;
                               setState(() {
                                 _activeRouteField = 'to';
                                 _showSuggestions = true;
@@ -3039,6 +3080,7 @@ class _EsriMapState extends State<EsriMap>
                               });
                             },
                             onChangedFromField: (text) {
+                              if (!canPerformMapActions) return;
                               _fromLatLng = null;
                               final isLongEnough = text.length >= 3;
                               final isTextEmpty = text.isEmpty;
@@ -3061,6 +3103,7 @@ class _EsriMapState extends State<EsriMap>
                               }
                             },
                             onChangedToField: (text) {
+                              if (!canPerformMapActions) return;
                               final isLongEnough = text.length >= 3;
                               final isTextEmpty = text.isEmpty;
                               if (isLongEnough) {
@@ -3082,6 +3125,7 @@ class _EsriMapState extends State<EsriMap>
                               }
                             },
                             onClearFromField: () {
+                              if (!canPerformMapActions) return;
                               _cancelPendingSearch();
                               _fromController.clear();
                               _fromLatLng = null;
@@ -3092,6 +3136,7 @@ class _EsriMapState extends State<EsriMap>
                               });
                             },
                             onClearToField: () {
+                              if (!canPerformMapActions) return;
                               _cancelPendingSearch();
                               _toController.clear();
                               setState(() {
@@ -3100,15 +3145,17 @@ class _EsriMapState extends State<EsriMap>
                                 _showSuggestions = true;
                               });
                             },
-                            onOpenAiSearch: () => showModalBottomSheet(
-                              context: context,
-                              isScrollControlled: true,
-                              backgroundColor: Colors.transparent,
-                              builder: (_) => EsriAiSearchSheet(
-                                userLat: _getUserLatLng()?.$1,
-                                userLon: _getUserLatLng()?.$2,
-                                onLocationSelected: _onAiLocationSelected,
-                                onRouteRequested: _onAiRouteRequested,
+                            onOpenAiSearch: () => performMapAction(
+                              () => showModalBottomSheet(
+                                context: context,
+                                isScrollControlled: true,
+                                backgroundColor: Colors.transparent,
+                                builder: (_) => EsriAiSearchSheet(
+                                  userLat: _getUserLatLng()?.$1,
+                                  userLon: _getUserLatLng()?.$2,
+                                  onLocationSelected: _onAiLocationSelected,
+                                  onRouteRequested: _onAiRouteRequested,
+                                ),
                               ),
                             ),
                             iconForClass: _iconForClass,
@@ -3126,7 +3173,9 @@ class _EsriMapState extends State<EsriMap>
                                 showRouteFields: _showRouteFields,
                                 activeRouteField: _activeRouteField,
                                 onSelectCurrentLocation: () async {
+                                  if (!canPerformMapActions) return;
                                   (double, double)? gps = await _getDeviceLocationEfficiently();
+                                  if (!canPerformMapActions) return;
                                   if (gps == null) {
                                     if (mounted) {
                                       ScaffoldMessenger.of(context).showSnackBar(
@@ -3255,6 +3304,7 @@ class _EsriMapState extends State<EsriMap>
                             routeManeuvers: _routeManeuvers,
                             fromLatLng: _fromLatLng,
                             onGetDirections: (res) {
+                              if (!canPerformMapActions) return;
                               final gps = _getUserLatLng();
                               final hasGps = gps != null;
                               _fromController.text = hasGps ? 'My Location' : '';
@@ -3271,6 +3321,7 @@ class _EsriMapState extends State<EsriMap>
                               _solveRoute(res);
                             },
                             onTravelModeChanged: (mode) {
+                              if (!canPerformMapActions) return;
                               final hasSelectedResult = _selectedResult != null;
                               if (hasSelectedResult)
                                 _solveRoute(_selectedResult!, travelMode: mode, originLatLng: _fromLatLng);
@@ -3293,7 +3344,7 @@ class _EsriMapState extends State<EsriMap>
                     button: true,
                     label: 'Close map displays menu',
                     child: GestureDetector(
-                      onTap: () => setState(() => _showLayersPanel = false),
+                      onTap: () => performMapAction(() => setState(() => _showLayersPanel = false)),
                       child: Container(color: const Color(0x80000000)),
                     ),
                   ),
@@ -3309,7 +3360,7 @@ class _EsriMapState extends State<EsriMap>
                   onSwitchBasemap: _switchBasemap,
                   onSetSceneMode: _setSceneMode,
                   onToggleLayer: _toggleLayer,
-                  onClose: () => setState(() => _showLayersPanel = false),
+                  onClose: () => performMapAction(() => setState(() => _showLayersPanel = false)),
                 ),
               ],
             ],
