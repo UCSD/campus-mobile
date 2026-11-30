@@ -164,6 +164,13 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   @visibleForTesting
   void retryMapAttachment() => _attachMapIfReady();
 
+  void disposeMapAttachment() {
+    for (final subscription in _attachmentSubscriptions) {
+      _cancelAttachmentSubscription(subscription);
+    }
+    _attachmentSubscriptions.clear();
+  }
+
   @visibleForTesting
   bool get viewReady => _viewReady;
 
@@ -210,10 +217,14 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   }
 
   void _initMap(EsriMapConfig config) {
+    if (!isMapInitializationLive) return;
     if (!_mapCreated) {
       final basemap = createInitialBasemap(BasemapType.defaultMap, config);
+      if (!isMapInitializationLive) return;
       final map = createInitialMap(basemap);
+      if (!isMapInitializationLive) return;
       configureInitialMap(map);
+      if (!isMapInitializationLive) return;
       _map = map;
       _basemaps[BasemapType.defaultMap] = basemap;
       _mapCreated = true;
@@ -238,6 +249,10 @@ mixin EsriMapInitialization<TMap, TBasemap> {
         _attachmentSubscriptions.add(subscription);
       });
       configureMapView();
+      if (!isMapInitializationLive) {
+        disposeMapAttachment();
+        return;
+      }
       // Assignment starts SDK loading and may emit synchronous SDK events.
       _mapAttached = true;
       assignMapToView(_map);
@@ -252,7 +267,7 @@ mixin EsriMapInitialization<TMap, TBasemap> {
     } finally {
       _attachmentInProgress = false;
     }
-    onMapAttached();
+    if (isMapInitializationLive) onMapAttached();
   }
 
   void _cancelAttachmentSubscription(StreamSubscription<dynamic> subscription) {
@@ -546,6 +561,162 @@ mixin EsriMapStartupRetry<TResource> on EsriMapInitialReadiness<TResource> {
   }
 }
 
+/// Screen-owned SDK loads and captured location sources.
+mixin EsriMapLifecycleCleanup<TResource, TSource> {
+  final _ownedMapResources = Set<TResource>.identity();
+  final _ownedMapLoads = Map<TResource, Future<void>>.identity();
+  final _ownedLocationSources = Set<TSource>.identity();
+  final _locationStartFutures = Map<TSource, Future<void>>.identity();
+  final _locationStopFutures = Map<TSource, Future<void>>.identity();
+  TSource? _activeOwnedLocationSource;
+  bool _mapLifecycleDisposed = false;
+  bool get isMapLifecycleLive;
+  LoadStatus ownedMapResourceStatus(TResource resource);
+  Future<void> startOwnedMapResourceLoad(TResource resource, {required bool retry});
+  void cancelOwnedMapResource(TResource resource);
+  Future<void> startMapLocationSource(TSource source);
+  Future<void> stopMapLocationSource(TSource source);
+  void logMapCleanupFailure(Object error);
+
+  bool get _canStartOwnedWork => isMapLifecycleLive && !_mapLifecycleDisposed;
+  int get ownedMapResourceCount => _ownedMapResources.length;
+
+  void trackOwnedMapResource(TResource resource) {
+    if (_canStartOwnedWork) _ownedMapResources.add(resource);
+  }
+
+  void pruneOwnedMapResources() {
+    if (!_canStartOwnedWork) return;
+    _ownedMapResources.removeWhere((resource) {
+      final status = ownedMapResourceStatus(resource);
+      return status == LoadStatus.loaded || status == LoadStatus.failedToLoad;
+    });
+  }
+
+  Future<void> loadOwnedMapResource(TResource resource, {bool retry = false}) {
+    if (!_canStartOwnedWork) return Future.error(StateError('Map screen has been removed'));
+    final pending = _ownedMapLoads[resource];
+    if (pending != null) return pending;
+    final attempt = Completer<void>();
+    _ownedMapLoads[resource] = attempt.future;
+    trackOwnedMapResource(resource);
+    _runOwnedMapLoad(resource, attempt, retry: retry);
+    return attempt.future;
+  }
+
+  Future<void> _runOwnedMapLoad(TResource resource, Completer<void> attempt, {required bool retry}) async {
+    try {
+      await startOwnedMapResourceLoad(resource, retry: retry);
+      attempt.complete();
+    } catch (error, stack) {
+      attempt.completeError(error, stack);
+    } finally {
+      _ownedMapLoads.remove(resource);
+      _ownedMapResources.remove(resource);
+    }
+  }
+
+  Future<void> startOwnedLocationSource(TSource source) {
+    if (!_canStartOwnedWork) return Future.value();
+    adoptOwnedLocationSource(source);
+    if (!_canStartOwnedWork) return Future.value();
+    final pending = _locationStartFutures[source];
+    if (pending != null) return pending;
+    // Keep the original future; caller timeouts cannot detach late-start cleanup.
+    final start = startMapLocationSource(source);
+    _locationStartFutures[source] = start;
+    unawaited(_observeLocationStart(source, start));
+    return start;
+  }
+
+  Future<void> _observeLocationStart(TSource source, Future<void> start) async {
+    try {
+      await start;
+    } catch (error) {
+      logMapCleanupFailure(error);
+    } finally {
+      _locationStartFutures.remove(source);
+      if (!_canStartOwnedWork || !identical(source, _activeOwnedLocationSource)) {
+        await _stopOwnedLocationSource(source);
+      }
+    }
+  }
+
+  void adoptOwnedLocationSource(TSource source) {
+    if (!_canStartOwnedWork) return;
+    final previous = _activeOwnedLocationSource;
+    _activeOwnedLocationSource = source;
+    _ownedLocationSources.add(source);
+    if (previous != null && !identical(previous, source)) unawaited(_stopOwnedLocationSource(previous));
+  }
+
+  Future<void> _stopOwnedLocationSource(TSource source) {
+    final pending = _locationStopFutures[source];
+    if (pending != null) return pending;
+    final stop = Completer<void>();
+    _locationStopFutures[source] = stop.future;
+    _runLocationStop(source, stop);
+    return stop.future;
+  }
+
+  Future<void> _runLocationStop(TSource source, Completer<void> stop) async {
+    try {
+      await stopMapLocationSource(source);
+    } catch (error) {
+      logMapCleanupFailure(error);
+    } finally {
+      _locationStopFutures.remove(source);
+      if (!identical(source, _activeOwnedLocationSource) && !_locationStartFutures.containsKey(source)) {
+        _ownedLocationSources.remove(source);
+      }
+      stop.complete();
+    }
+  }
+
+  void disposeMapLifecycle() {
+    if (_mapLifecycleDisposed) return;
+    _mapLifecycleDisposed = true;
+    final resources = Set<TResource>.identity()
+      ..addAll(_ownedMapResources)
+      ..addAll(_ownedMapLoads.keys);
+    _ownedMapResources.clear();
+    for (final resource in resources) {
+      try {
+        final status = ownedMapResourceStatus(resource);
+        if (status == LoadStatus.loading || (status == LoadStatus.notLoaded && _ownedMapLoads.containsKey(resource))) {
+          cancelOwnedMapResource(resource);
+        }
+      } catch (error) {
+        logMapCleanupFailure(error);
+      }
+    }
+    final sources = _ownedLocationSources.toList();
+    _activeOwnedLocationSource = null;
+    _ownedLocationSources.clear();
+    for (final source in sources) {
+      unawaited(_stopOwnedLocationSource(source));
+    }
+  }
+
+  Future<List<TLayer>> buildOwnedPortalLayers<TLayer>({
+    required TResource portalItem,
+    required bool Function(TResource) isWebMap,
+    required TResource Function(TResource) createMap,
+    required List<TLayer> Function(TResource) detachLayers,
+    required TLayer Function(TResource) createLayer,
+  }) async {
+    if (!_canStartOwnedWork) return [];
+    await loadOwnedMapResource(portalItem);
+    if (!_canStartOwnedWork) return [];
+    if (!isWebMap(portalItem)) return [createLayer(portalItem)];
+    final map = createMap(portalItem);
+    if (!_canStartOwnedWork) return [];
+    await loadOwnedMapResource(map);
+    if (!_canStartOwnedWork) return [];
+    return detachLayers(map);
+  }
+}
+
 /// Screen-owned visible startup wait with SDK-free lifecycle/navigation tests.
 mixin EsriMapStartupVisibility on WidgetsBindingObserver {
   BottomNavigationBarProvider? _startupNavigation;
@@ -645,6 +816,7 @@ class _EsriMapState extends State<EsriMap>
         EsriMapInitialization<ArcGISMap, Basemap>,
         EsriMapInitialReadiness<Loadable>,
         EsriMapStartupRetry<Loadable>,
+        EsriMapLifecycleCleanup<Loadable, SystemLocationDataSource>,
         EsriMapStartupVisibility {
   // ---------------------------------------------------------------------------
   // Controllers & Overlay Graphics
@@ -855,10 +1027,49 @@ class _EsriMapState extends State<EsriMap>
   Object? initialResourceLoadError(Loadable resource) => resource.loadError;
 
   @override
-  Future<void> loadInitialMapResource(Loadable resource) => resource.load();
+  Future<void> loadInitialMapResource(Loadable resource) => loadOwnedMapResource(resource);
 
   @override
-  Future<void> retryInitialMapResource(Loadable resource) => resource.retryLoad();
+  Future<void> retryInitialMapResource(Loadable resource) => loadOwnedMapResource(resource, retry: true);
+
+  @override
+  bool get isMapLifecycleLive => isMapInitializationLive;
+
+  @override
+  LoadStatus ownedMapResourceStatus(Loadable resource) => resource.loadStatus;
+
+  @override
+  Future<void> startOwnedMapResourceLoad(Loadable resource, {required bool retry}) =>
+      retry ? resource.retryLoad() : resource.load();
+
+  @override
+  void cancelOwnedMapResource(Loadable resource) => resource.cancelLoad();
+
+  @override
+  Future<void> startMapLocationSource(SystemLocationDataSource source) => source.start();
+
+  @override
+  Future<void> stopMapLocationSource(SystemLocationDataSource source) => source.stop();
+
+  @override
+  void logMapCleanupFailure(Object error) => debugPrint('Map cleanup: $error');
+
+  void _trackLayer(Layer layer) {
+    trackOwnedMapResource(layer);
+    if (layer is FeatureLayer && layer.featureTable != null) trackOwnedMapResource(layer.featureTable!);
+    if (layer is GroupLayer) {
+      for (final child in layer.layers) {
+        _trackLayer(child);
+      }
+    }
+  }
+
+  void _trackBasemap(Basemap basemap) {
+    trackOwnedMapResource(basemap);
+    for (final layer in [...basemap.baseLayers, ...basemap.referenceLayers]) {
+      _trackLayer(layer);
+    }
+  }
 
   @override
   DrawStatus get initialMapDrawStatus => _mapViewController.drawStatus;
@@ -890,10 +1101,18 @@ class _EsriMapState extends State<EsriMap>
   Future<EsriMapConfig> fetchMapConfiguration() => EsriMapConfigService.instance.fetch();
 
   @override
-  Basemap createInitialBasemap(BasemapType type, EsriMapConfig config) => buildBasemap(type, config);
+  Basemap createInitialBasemap(BasemapType type, EsriMapConfig config) {
+    final basemap = buildBasemap(type, config, trackResource: trackOwnedMapResource);
+    _trackBasemap(basemap);
+    return basemap;
+  }
 
   @override
-  ArcGISMap createInitialMap(Basemap basemap) => ArcGISMap.withBasemap(basemap);
+  ArcGISMap createInitialMap(Basemap basemap) {
+    final map = ArcGISMap.withBasemap(basemap);
+    trackOwnedMapResource(map);
+    return map;
+  }
 
   @override
   void onMapInitializationStarted() {
@@ -935,7 +1154,11 @@ class _EsriMapState extends State<EsriMap>
   void installMapAuthentication() => _setupAgeAuthChallengeHandler();
 
   @override
-  void assignMapToView(ArcGISMap map) => _mapViewController.arcGISMap = map;
+  void assignMapToView(ArcGISMap map) {
+    trackOwnedMapResource(map);
+    _trackBasemap(map.basemap!);
+    _mapViewController.arcGISMap = map;
+  }
 
   @override
   void onMapAttachmentFailed(Object error) {
@@ -957,6 +1180,7 @@ class _EsriMapState extends State<EsriMap>
     if (isPoiOverlayMissing) _mapViewController.graphicsOverlays.add(_poiGraphicsOverlay);
 
     // Configure location display settings
+    adoptOwnedLocationSource(_locationDataSource);
     _mapViewController.locationDisplay.dataSource = _locationDataSource;
     _mapViewController.locationDisplay.autoPanMode = LocationDisplayAutoPanMode.off;
     _mapViewController.locationDisplay.showLocation = true;
@@ -1004,9 +1228,15 @@ class _EsriMapState extends State<EsriMap>
       }),
     );
 
-    track(_mapViewController.onDrawStatusChanged.listen((_) => notifyInitialMapStateChanged()));
-    track(_mapViewController.onGeoModelErrorChanged.listen((_) => notifyInitialMapStateChanged()));
-    track(_mapViewController.onLayerViewStateChanged.listen((_) => notifyInitialMapStateChanged()));
+    void updateStartup() {
+      if (!canUseMapController) return;
+      pruneOwnedMapResources();
+      notifyInitialMapStateChanged();
+    }
+
+    track(_mapViewController.onDrawStatusChanged.listen((_) => updateStartup()));
+    track(_mapViewController.onGeoModelErrorChanged.listen((_) => updateStartup()));
+    track(_mapViewController.onLayerViewStateChanged.listen((_) => updateStartup()));
   }
 
   @override
@@ -1031,11 +1261,12 @@ class _EsriMapState extends State<EsriMap>
         for (final layer in instances) {
           if (layer != null) {
             layer.isVisible = false;
+            _trackLayer(layer);
             _map.operationalLayers.add(layer);
           }
         }
         try {
-          await Future.wait(instances.whereType<Layer>().map((l) => l.load()));
+          await Future.wait(instances.whereType<Layer>().map(loadOwnedMapResource));
           if (!canUseMapController) return;
           _applyLayerSpecialCases(entry.key, instances);
         } catch (e) {
@@ -1057,6 +1288,8 @@ class _EsriMapState extends State<EsriMap>
     _isDisposed = true;
     disposeStartupRetry();
     disposeStartupVisibility();
+    disposeMapAttachment();
+    disposeMapLifecycle();
     _searchDebounce?.cancel();
     _categorySheetController.dispose();
     _poiSheetController.dispose();
@@ -1070,10 +1303,6 @@ class _EsriMapState extends State<EsriMap>
     for (final timer in _layerTimers.values) {
       timer.cancel();
     }
-    for (final subscription in _attachmentSubscriptions) {
-      _cancelAttachmentSubscription(subscription);
-    }
-    _attachmentSubscriptions.clear();
     super.dispose();
   }
 
@@ -1113,18 +1342,22 @@ class _EsriMapState extends State<EsriMap>
         return;
       }
 
-      await _locationDataSource.start().timeout(const Duration(seconds: 5));
+      final source = _locationDataSource;
+      final start = startOwnedLocationSource(source);
+      await start.timeout(const Duration(seconds: 5));
+      if (!canUseMapController) return;
     } catch (e) {
       debugPrint('Location DataSource Start Error: $e');
       if (!canUseMapController) return;
       final isTimeoutOrFail = e is TimeoutException || e.toString().toLowerCase().contains('fail');
       if (isTimeoutOrFail) {
         _locationDataSource = SystemLocationDataSource();
+        adoptOwnedLocationSource(_locationDataSource);
         _mapViewController.locationDisplay.dataSource = _locationDataSource;
-        _locationDataSource.start().catchError((_) {});
+        startOwnedLocationSource(_locationDataSource).catchError((_) {});
       }
     } finally {
-      _isStartingLocationDataSource = false;
+      if (isMapInitializationLive) _isStartingLocationDataSource = false;
     }
   }
 
@@ -1167,7 +1400,7 @@ class _EsriMapState extends State<EsriMap>
     for (final entry in _basemaps.entries) {
       final isCurrent = entry.key == _currentBasemapType;
       if (isCurrent) continue;
-      entry.value.load().catchError((Object e) {
+      loadOwnedMapResource(entry.value).catchError((Object e) {
         debugPrint('Failed to preload basemap ${entry.key}: $e');
       });
     }
@@ -1294,11 +1527,14 @@ class _EsriMapState extends State<EsriMap>
       _layerInstances[key] = instances;
 
       for (final layer in instances) {
-        if (layer != null) _map.operationalLayers.add(layer);
+        if (layer != null) {
+          _trackLayer(layer);
+          _map.operationalLayers.add(layer);
+        }
       }
 
       try {
-        await Future.wait(instances.whereType<Layer>().map((l) => l.load()));
+        await Future.wait(instances.whereType<Layer>().map(loadOwnedMapResource));
         if (!canPerformMapActions) return;
         _applyLayerSpecialCases(key, instances);
       } catch (e) {
@@ -1445,7 +1681,7 @@ class _EsriMapState extends State<EsriMap>
         if (!canPerformMapActions) return;
         if (content is Loadable) {
           try {
-            await (content as Loadable).load();
+            await loadOwnedMapResource(content as Loadable);
           } catch (_) {}
         }
         if (!canPerformMapActions) return;
@@ -1482,6 +1718,7 @@ class _EsriMapState extends State<EsriMap>
         if (!processedSublayers && content is LayerContent) {
           try {
             final layerInfos = await content.fetchLegendInfos();
+            if (!canPerformMapActions) return;
             for (final info in layerInfos) {
               String name = info.name.trim();
               if (name.isEmpty) continue;
@@ -1571,18 +1808,18 @@ class _EsriMapState extends State<EsriMap>
       if (portalUrl != null) {
         final portalItem = PortalItem.withPortalAndItemId(portal: Portal(Uri.parse(portalUrl)), itemId: entry.itemId!);
         try {
-          await portalItem.load();
-          if (!canUseMapController) return [];
-          if (portalItem.type == PortalItemType.webMap) {
-            final tempMap = ArcGISMap.withItem(portalItem);
-            await tempMap.load();
-            if (!canUseMapController) return [];
-            final layers = tempMap.operationalLayers.toList();
-            tempMap.operationalLayers.clear(); // Un-own the layers so they can be added to the main map
-            return layers;
-          } else {
-            return [FeatureLayer.withItem(item: portalItem, layerId: 0)];
-          }
+          return await buildOwnedPortalLayers<Layer>(
+            portalItem: portalItem,
+            isWebMap: (item) => (item as PortalItem).type == PortalItemType.webMap,
+            createMap: (item) => ArcGISMap.withItem(item as PortalItem),
+            detachLayers: (resource) {
+              final map = resource as ArcGISMap;
+              final layers = map.operationalLayers.toList();
+              map.operationalLayers.clear();
+              return layers;
+            },
+            createLayer: (item) => FeatureLayer.withItem(item: item as PortalItem, layerId: 0),
+          );
         } catch (e) {
           debugPrint('Portal item load error: $e');
         }
@@ -1664,9 +1901,11 @@ class _EsriMapState extends State<EsriMap>
       instances[idx] = newLayer;
       final isNewLayerNotNull = newLayer != null;
       if (isNewLayerNotNull) {
+        _trackLayer(newLayer);
         _map.operationalLayers.add(newLayer);
         try {
-          await newLayer.load();
+          await loadOwnedMapResource(newLayer);
+          if (!canPerformMapActions) return;
         } catch (e) {
           debugPrint('Refresh error $key[$idx]: $e');
         }
