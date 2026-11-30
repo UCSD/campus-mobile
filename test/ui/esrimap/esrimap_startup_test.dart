@@ -13,6 +13,7 @@ import 'package:campus_mobile_experimental/ui/esrimap/esrimap.dart'
         EsriMapStartupVisibility,
         EsriMapStartupRetry,
         EsriMapLifecycleCleanup,
+        EsriMapOptionalLoads,
         buildEsriMapViewport;
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_viewport.dart';
 import 'package:flutter/material.dart';
@@ -563,7 +564,263 @@ class _RetainedRetryMapState extends State<_RetainedRetryMap> {
   Widget build(BuildContext context) => const SizedBox.expand();
 }
 
+class _OptionalProbe extends _LifecycleProbe with EsriMapOptionalLoads<_FakeStartupResource, _FakeStartupResource> {
+  bool ready = false;
+  bool alternates = true;
+  bool operations = true;
+  final disabledLayers = <String>{};
+  final constructions = <String>[];
+  final addedLayers = <_FakeStartupResource>[];
+  final selections = <BasemapType>[];
+  final optionalErrors = <String>[];
+  final retries = <_FakeStartupResource>[];
+  final retryAttempts = <_FakeStartupResource, Completer<void>>{};
+  final basemapFactories = <BasemapType, Future<_FakeStartupResource> Function()>{};
+  final layerFactories = <String, Future<List<_FakeStartupResource?>> Function()>{};
+  final basemapCache = <BasemapType, _FakeStartupResource>{};
+  final layerCache = <String, List<_FakeStartupResource?>>{};
+  BasemapType selected = BasemapType.defaultMap;
+
+  @override
+  bool get isOptionalMapLive => live;
+  @override
+  bool get isOptionalMapReady => ready;
+  @override
+  bool get optionalBasemapsEnabled => alternates;
+  @override
+  bool get optionalOperationalLayersEnabled => operations;
+  @override
+  bool isOptionalLayerEnabled(String key) => !disabledLayers.contains(key);
+  @override
+  Iterable<String> get optionalHeavyLayerKeys => layerFactories.keys;
+  @override
+  Map<BasemapType, _FakeStartupResource> get optionalBasemapCache => basemapCache;
+  @override
+  Map<String, List<_FakeStartupResource?>> get optionalLayerCache => layerCache;
+  @override
+  BasemapType get selectedOptionalBasemap => selected;
+  @override
+  Future<_FakeStartupResource> constructOptionalBasemap(BasemapType type) {
+    constructions.add(type.name);
+    return basemapFactories[type]?.call() ?? Future.value(_FakeStartupResource(type.name));
+  }
+
+  @override
+  Future<List<_FakeStartupResource?>> constructOptionalLayers(String key) {
+    constructions.add(key);
+    return layerFactories[key]!();
+  }
+
+  @override
+  Future<void> loadOptionalBasemap(_FakeStartupResource basemap) =>
+      loadOwnedMapResource(basemap, retry: basemap.status == LoadStatus.failedToLoad);
+  @override
+  Future<void> loadOptionalLayer(_FakeStartupResource layer) =>
+      loadOwnedMapResource(layer, retry: layer.status == LoadStatus.failedToLoad);
+  @override
+  Future<void> startOwnedMapResourceLoad(_FakeStartupResource resource, {required bool retry}) {
+    if (!retry) return super.startOwnedMapResourceLoad(resource, retry: retry);
+    retries.add(resource);
+    resource.status = LoadStatus.loading;
+    final attempt = Completer<void>();
+    retryAttempts[resource] = attempt;
+    return attempt.future;
+  }
+
+  @override
+  void attachOptionalLayer(_FakeStartupResource layer) => addedLayers.add(layer);
+  @override
+  void assignOptionalBasemap(BasemapType type, _FakeStartupResource basemap) {
+    selected = type;
+    selections.add(type);
+  }
+
+  @override
+  void onOptionalMapFailure(String key, Object error, {required bool userInitiated}) =>
+      optionalErrors.add('$key:$userInitiated');
+}
+
 void main() {
+  group('Esri optional loads', () {
+    test('preloads start once after readiness and respect master and individual flags', () async {
+      for (final alternateEnabled in [false, true]) {
+        for (final layersEnabled in [false, true]) {
+          final probe = _OptionalProbe()
+            ..alternates = alternateEnabled
+            ..operations = layersEnabled;
+          probe.disabledLayers.add('disabled');
+          probe.layerFactories['disabled'] = () async => [_FakeStartupResource('disabled')];
+          probe.layerFactories['bad'] = () => Future.error(StateError('portal unavailable'));
+          final good = _FakeStartupResource('good');
+          probe.layerFactories['good'] = () async => [good];
+          probe.startOptionalPreloads();
+          await _flushStartupCompletions();
+          expect(probe.constructions, isEmpty);
+          probe.ready = true;
+          probe.startOptionalPreloads();
+          probe.startOptionalPreloads();
+          await _flushStartupCompletions();
+          expect(probe.constructions.where((key) => key == 'disabled'), isEmpty);
+          expect(probe.constructions.where((key) => key == 'good'), hasLength(layersEnabled ? 1 : 0));
+          expect(probe.constructions.where((key) => key == 'bad'), hasLength(layersEnabled ? 1 : 0));
+          for (final type in BasemapType.values.where((type) => type != BasemapType.defaultMap)) {
+            expect(probe.constructions.where((key) => key == type.name), hasLength(alternateEnabled ? 1 : 0));
+          }
+          expect(probe.optionalErrors, layersEnabled ? ['bad:false'] : isEmpty);
+          probe.live = false;
+          probe.disposeMapLifecycle();
+          for (final resource in probe.loads) {
+            resource.succeed();
+          }
+          await _flushStartupCompletions();
+        }
+      }
+    });
+
+    test('preload and selection share construction and pending basemap metadata, then retry failed metadata', () async {
+      final probe = _OptionalProbe()..ready = true;
+      final construction = Completer<_FakeStartupResource>();
+      probe.basemapFactories[BasemapType.dark] = () => construction.future;
+      final first = probe.selectOptionalBasemap(BasemapType.dark);
+      probe.startOptionalPreloads();
+      final second = probe.selectOptionalBasemap(BasemapType.dark);
+      await _flushStartupCompletions();
+      expect(probe.constructions.where((key) => key == 'dark'), hasLength(1));
+      final dark = _FakeStartupResource('dark');
+      construction.complete(dark);
+      await _flushStartupCompletions();
+      expect(probe.loads.where((resource) => identical(resource, dark)), hasLength(1));
+      expect(probe.selections, isEmpty);
+      dark.fail(StateError('style unavailable'));
+      await Future.wait([first, second]);
+      expect(probe.selected, BasemapType.defaultMap);
+      expect(probe.basemapCache[BasemapType.dark], same(dark));
+      expect(probe.optionalErrors.where((key) => key == 'dark:true'), hasLength(1));
+      final retry = probe.selectOptionalBasemap(BasemapType.dark);
+      await _flushStartupCompletions();
+      expect(probe.retries, [dark]);
+      expect(probe.constructions.where((key) => key == 'dark'), hasLength(1));
+      dark.status = LoadStatus.loaded;
+      probe.retryAttempts[dark]!.complete();
+      await retry;
+      expect(probe.selections, [BasemapType.dark]);
+      probe.live = false;
+      probe.disposeMapLifecycle();
+      for (final resource in probe.loads.where((resource) => !resource.pending.isCompleted)) {
+        resource.succeed();
+      }
+      await _flushStartupCompletions();
+    });
+
+    test('latest selection wins including reselecting the displayed type and stale errors are suppressed', () async {
+      final probe = _OptionalProbe()..ready = true;
+      final dark = _FakeStartupResource('dark');
+      final light = _FakeStartupResource('light');
+      probe.basemapCache.addAll({BasemapType.dark: dark, BasemapType.light: light});
+      final older = probe.selectOptionalBasemap(BasemapType.dark);
+      final newer = probe.selectOptionalBasemap(BasemapType.light);
+      await _flushStartupCompletions();
+      light.succeed();
+      await newer;
+      dark.succeed();
+      await older;
+      expect(probe.selections, [BasemapType.light]);
+      final satellite = _FakeStartupResource('satellite');
+      probe.basemapCache[BasemapType.satellite] = satellite;
+      final pending = probe.selectOptionalBasemap(BasemapType.satellite);
+      await _flushStartupCompletions();
+      await probe.selectOptionalBasemap(BasemapType.light);
+      satellite.fail(StateError('stale satellite failure'));
+      await pending;
+      expect(probe.selections, [BasemapType.light]);
+      expect(probe.optionalErrors, isEmpty);
+      final blueprint = _FakeStartupResource('blueprint');
+      probe.basemapCache[BasemapType.blueprint] = blueprint;
+      final pendingBlueprint = probe.selectOptionalBasemap(BasemapType.blueprint);
+      await _flushStartupCompletions();
+      await probe.selectOptionalBasemap(BasemapType.light);
+      blueprint.succeed();
+      await pendingBlueprint;
+      expect(probe.selections, [BasemapType.light]);
+    });
+
+    test('layer activation shares preload construction and loading and attaches each instance once', () async {
+      final probe = _OptionalProbe()
+        ..ready = true
+        ..alternates = false;
+      final construction = Completer<List<_FakeStartupResource?>>();
+      probe.layerFactories['transit'] = () => construction.future;
+      probe.startOptionalPreloads();
+      final activation = probe.ensureOptionalLayers('transit');
+      await _flushStartupCompletions();
+      expect(probe.constructions, ['transit']);
+      final layer = _FakeStartupResource('transit line');
+      construction.complete([layer]);
+      await _flushStartupCompletions();
+      expect(probe.addedLayers, [layer]);
+      expect(probe.loads, [layer]);
+      final repeated = probe.ensureOptionalLayers('transit');
+      layer.succeed();
+      expect(await activation, [layer]);
+      expect(await repeated, [layer]);
+      expect(await probe.ensureOptionalLayers('transit'), [layer]);
+      expect(probe.addedLayers, [layer]);
+      expect(probe.loads, [layer]);
+    });
+
+    test('invalid layer construction clears attempts, valid metadata retries, and removal blocks late work', () async {
+      final probe = _OptionalProbe()..ready = true;
+      for (final invalid in <List<_FakeStartupResource?>>[
+        [],
+        [null],
+        [_FakeStartupResource('partial'), null],
+      ]) {
+        probe.layerFactories['invalid'] = () async => invalid;
+        await expectLater(probe.ensureOptionalLayers('invalid'), throwsStateError);
+        expect(probe.layerCache.containsKey('invalid'), isFalse);
+        expect(probe.addedLayers, isEmpty);
+        expect(probe.loads, isEmpty);
+      }
+      probe.layerFactories['invalid'] = () => Future.error(StateError('temporary map failed'));
+      await expectLater(probe.ensureOptionalLayers('invalid'), throwsStateError);
+      final valid = _FakeStartupResource('valid');
+      probe.layerFactories['invalid'] = () async => [valid];
+      final load = probe.ensureOptionalLayers('invalid');
+      await _flushStartupCompletions();
+      valid.fail(StateError('metadata failed'));
+      await expectLater(load, throwsStateError);
+      expect(probe.layerCache['invalid'], [valid]);
+      final retry = probe.ensureOptionalLayers('invalid');
+      await _flushStartupCompletions();
+      expect(probe.retries, [valid]);
+      valid.status = LoadStatus.loaded;
+      probe.retryAttempts[valid]!.complete();
+      expect(await retry, [valid]);
+      expect(probe.addedLayers, [valid]);
+      final lateConstruction = Completer<List<_FakeStartupResource?>>();
+      probe.layerFactories['late'] = () => lateConstruction.future;
+      final late = probe.ensureOptionalLayers('late');
+      final lateError = expectLater(late, throwsStateError);
+      final lateBasemap = _FakeStartupResource('late basemap');
+      probe.basemapCache[BasemapType.dark] = lateBasemap;
+      final selection = probe.selectOptionalBasemap(BasemapType.dark);
+      await _flushStartupCompletions();
+      probe.live = false;
+      probe.disposeMapLifecycle();
+      lateConstruction.complete([_FakeStartupResource('must not load')]);
+      lateBasemap.succeed();
+      await lateError;
+      await selection;
+      expect(probe.layerCache.containsKey('late'), isFalse);
+      expect(probe.loads.map((resource) => resource.name), isNot(contains('must not load')));
+      expect(probe.selections, isEmpty);
+      expect(probe.optionalErrors, isEmpty);
+      final count = probe.constructions.length;
+      await expectLater(probe.ensureOptionalLayers('late'), throwsStateError);
+      probe.startOptionalPreloads();
+      expect(probe.constructions, hasLength(count));
+    });
+  });
   group('Esri owned lifecycle cleanup', () {
     test('pending owned loads share attempts, settled loads leave tracking, and disposal cancels once', () async {
       final probe = _LifecycleProbe();
