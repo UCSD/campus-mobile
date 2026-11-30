@@ -6,8 +6,15 @@ import 'package:campus_mobile_experimental/core/providers/bottom_nav.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_basemaps.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_config.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esrimap.dart'
-    show EsriMapInitialization, EsriMapInitialReadiness, EsriMapInitialLayerState, EsriMapStartupVisibility;
-import 'package:flutter/widgets.dart';
+    show
+        EsriMapInitialization,
+        EsriMapInitialReadiness,
+        EsriMapInitialLayerState,
+        EsriMapStartupVisibility,
+        EsriMapStartupRetry,
+        buildEsriMapViewport;
+import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_viewport.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _config = EsriMapConfig(
@@ -252,6 +259,9 @@ class _ReadinessProbe extends _AttachmentProbe with EsriMapInitialReadiness<_Fak
   }
 
   @override
+  Future<void> retryInitialMapResource(_FakeStartupResource resource) => throw UnsupportedError('No retry injected');
+
+  @override
   DrawStatus get initialMapDrawStatus => drawing;
 
   @override
@@ -400,7 +410,377 @@ void _watchVisibility(_VisibilityProbe probe, _TrackedNavigation navigation) {
   });
 }
 
+class _RetryProbe extends _VisibilityProbe with EsriMapStartupRetry<_FakeStartupResource> {
+  _RetryProbe() : super(_LifecycleBinding(AppLifecycleState.resumed));
+
+  Future<EsriMapConfig> Function() configuration = () => Future.value(_config);
+  final retryLoads = <_FakeStartupResource>[];
+  final retryCompletions = <_FakeStartupResource, Completer<void>>{};
+  void Function(_FakeStartupResource)? duringRetryLoad;
+  void Function()? changed;
+  int retryChanges = 0;
+
+  @override
+  Future<EsriMapConfig> fetchMapConfiguration() {
+    fetches++;
+    return configuration();
+  }
+
+  @override
+  void onMapInitializationFailed(Object error) {
+    super.onMapInitializationFailed(error);
+    reportInitialMapFailure(error);
+  }
+
+  @override
+  bool get isStartupRetryMapCreated => mapCreated;
+
+  @override
+  Future<void> initializeStartupRetryMap() => initializeMap();
+
+  @override
+  void attachStartupRetryMap() => retryMapAttachment();
+
+  @override
+  Future<void> retryInitialMapResource(_FakeStartupResource resource) {
+    retryLoads.add(resource);
+    resource.status = LoadStatus.loading;
+    resource.error = null;
+    final completion = Completer<void>();
+    retryCompletions[resource] = completion;
+    duringRetryLoad?.call(resource);
+    return completion.future.then(
+      (_) => resource.status = LoadStatus.loaded,
+      onError: (Object error) {
+        resource.status = LoadStatus.failedToLoad;
+        resource.error = error;
+        throw error;
+      },
+    );
+  }
+
+  @override
+  void onInitialMapChanged() {
+    super.onInitialMapChanged();
+    notifyStartupRetryStateChanged();
+    changed?.call();
+  }
+
+  @override
+  void onStartupRetryChanged() {
+    retryChanges++;
+    notifyStartupWaitStateChanged();
+    changed?.call();
+  }
+}
+
+void _watchRetry(_RetryProbe probe, _TrackedNavigation navigation) {
+  _watchVisibility(probe, navigation);
+  addTearDown(() {
+    probe.changed = null;
+    probe.live = false;
+    probe.disposeStartupRetry();
+    for (final resource in probe.loads) {
+      if (!resource.pending.isCompleted) resource.pending.complete();
+    }
+    for (final completion in probe.retryCompletions.values) {
+      if (!completion.isCompleted) completion.complete();
+    }
+  });
+}
+
+class _RetainedRetryMap extends StatefulWidget {
+  const _RetainedRetryMap();
+
+  @override
+  State<_RetainedRetryMap> createState() => _RetainedRetryMapState();
+}
+
+class _RetainedRetryMapState extends State<_RetainedRetryMap> {
+  String camera = 'user camera';
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.expand();
+}
+
 void main() {
+  group('Esri retained startup retry', () {
+    testWidgets('configuration retry is shared and later attachment retry retains the constructed map', (tester) async {
+      final probe = _RetryProbe();
+      final navigation = _TrackedNavigation()..currentIndex = NavigatorConstants.MAP_TAB;
+      addTearDown(navigation.dispose);
+      _watchRetry(probe, navigation);
+      probe.configuration = () => Future.error(StateError('configuration unavailable'));
+      probe.notifyMapViewReady();
+      await probe.initializeMap();
+      expect(probe.mapCreated, isFalse);
+      expect(probe.initialMapError, isNotNull);
+
+      final config = Completer<EsriMapConfig>();
+      probe.configuration = () => config.future;
+      probe.failAt = 'assignment';
+      final retry = probe.retryStartup();
+      expect(probe.isStartupRetryPending, isTrue);
+      expect(probe.initialMapError, isNull);
+      expect(probe.retryStartup(), same(retry));
+      expect(probe.fetches, 2);
+      config.complete(_config);
+      await tester.pump();
+      await retry;
+      expect(probe.isStartupRetryPending, isFalse);
+      expect(probe.initialMapError, isNotNull);
+      expect(probe.mapCreated, isTrue);
+      expect(probe.mapAttached, isFalse);
+      expect(probe.cancellations, 2);
+
+      final map = probe.constructedMap!..camera = 'retained after attachment failure';
+      probe.failAt = null;
+      probe.setUsableState();
+      await probe.retryStartup();
+      expect(probe.initialMapReady, isTrue);
+      expect(probe.initialMapError, isNull);
+      expect(probe.constructedMap, same(map));
+      expect(map.camera, 'retained after attachment failure');
+      expect(probe.fetches, 2, reason: 'An existing map retries attachment without fetching or reconstructing.');
+      expect(probe.candidates, hasLength(1));
+      expect(probe.assignedMaps, [same(map)]);
+      expect(probe.locationStarts, 1);
+      final events = probe.receivedEvents;
+      probe.events.add(null);
+      expect(probe.receivedEvents, events + 1);
+    });
+
+    testWidgets('only failed required resources retry and synchronous SDK events do not end the retry early', (
+      tester,
+    ) async {
+      final probe = _RetryProbe();
+      final navigation = _TrackedNavigation()..currentIndex = NavigatorConstants.MAP_TAB;
+      addTearDown(navigation.dispose);
+      _watchRetry(probe, navigation);
+      probe.setUsableState();
+      final failed = [probe.mapResource, probe.basemapResource, probe.baseLayers.last];
+      for (final resource in failed) {
+        resource.status = LoadStatus.failedToLoad;
+        resource.error = StateError('${resource.name} unavailable');
+      }
+      probe.optionalResource.status = LoadStatus.failedToLoad;
+      await probe.attach();
+      final map = probe.constructedMap!..camera = 'retained retry camera';
+      probe.duringRetryLoad = (_) {
+        probe.notifyInitialMapStateChanged();
+        expect(probe.initialMapError, isNull, reason: 'Other queued retries still expose their old failed status.');
+        expect(probe.isStartupRetryPending, isTrue);
+      };
+      final retry = probe.retryStartup();
+      expect(probe.isStartupRetryPending, isTrue);
+      expect(probe.retryStartup(), same(retry));
+      expect(probe.retryLoads, failed);
+      expect(probe.loads, isEmpty);
+      expect(probe.pendingInitialMapLoadCount, 3);
+      expect(probe.fetches, 1);
+      expect(probe.assignments, 1);
+
+      // Current SDK success may precede all three retry futures.
+      probe.setUsableState();
+      probe.notifyInitialMapStateChanged();
+      await retry;
+      expect(probe.isStartupRetryPending, isFalse);
+      expect(probe.initialMapReady, isTrue);
+      expect(probe.pendingInitialMapLoadCount, 3);
+      expect(probe.constructedMap, same(map));
+      expect(map.camera, 'retained retry camera');
+      for (final completion in probe.retryCompletions.values) {
+        completion.completeError(StateError('late retry failure after usable SDK state'));
+      }
+      await tester.pump();
+      expect(probe.initialMapReady, isTrue);
+      expect(probe.initialMapError, isNull);
+      expect(probe.pendingInitialMapLoadCount, 0);
+    });
+
+    testWidgets('Reload is released on visible timeout while pending SDK loads and the map child are retained', (
+      tester,
+    ) async {
+      final probe = _RetryProbe();
+      final navigation = _TrackedNavigation()..currentIndex = NavigatorConstants.MAP_TAB;
+      addTearDown(navigation.dispose);
+      _watchRetry(probe, navigation);
+      await probe.attach();
+      await tester.pump(const Duration(seconds: 20));
+      expect(probe.initialMapTimedOut, isTrue);
+      Future<void>? retry;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, rebuild) {
+              probe.changed = () => rebuild(() {});
+              return Scaffold(
+                body: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    buildEsriMapViewport(
+                      mapBuilder: (_) => const _RetainedRetryMap(),
+                      sceneIndex: 0,
+                      onPointerDown: (_) {},
+                      errorMessage: probe.initialMapError,
+                      onRetry: () => retry = probe.retryStartup(),
+                      isRetryPending: probe.isStartupRetryPending,
+                      isActiveTab: true,
+                      isMapAttached: probe.mapAttached,
+                      isLoading: !probe.initialMapReady,
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+      final mapState = tester.state<_RetainedRetryMapState>(find.byType(_RetainedRetryMap));
+      final reload = tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed!;
+      await tester.tap(find.text('Reload'));
+      expect(probe.isStartupRetryPending, isTrue);
+      final firstRetry = retry!;
+      reload(); // A captured callback must also deduplicate taps.
+      expect(retry, same(firstRetry));
+      await tester.pump();
+      expect(tester.widget<EsriMapViewport>(find.byType(EsriMapViewport)).isRetryPending, isTrue);
+      expect(probe.loads, hasLength(4));
+      expect(probe.retryLoads, isEmpty);
+      await tester.pump(const Duration(seconds: 20));
+      await firstRetry;
+      expect(probe.isStartupRetryPending, isFalse);
+      expect(probe.initialMapTimedOut, isTrue);
+      expect(probe.pendingInitialMapLoadCount, 4);
+      expect(tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed, isNotNull);
+      expect(tester.state(find.byType(_RetainedRetryMap)), same(mapState));
+      expect(mapState.camera, 'user camera');
+
+      await tester.tap(find.text('Reload'));
+      final secondRetry = retry!;
+      navigation.currentIndex = NavigatorConstants.HOME_TAB;
+      await tester.pump(const Duration(minutes: 1));
+      expect(probe.isStartupRetryPending, isTrue);
+      expect(probe.initialMapError, isNull);
+      navigation.currentIndex = NavigatorConstants.MAP_TAB;
+      probe.binding.notify(AppLifecycleState.paused);
+      await tester.pump(const Duration(minutes: 1));
+      expect(probe.isStartupRetryPending, isTrue);
+      probe.binding.notify(AppLifecycleState.resumed);
+      await tester.pump(const Duration(seconds: 19));
+      expect(probe.isStartupRetryPending, isTrue);
+      await tester.pump(const Duration(seconds: 1));
+      await secondRetry;
+      expect(probe.isStartupRetryPending, isFalse);
+      expect(probe.loads, hasLength(4));
+      expect(probe.fetches, 1);
+      expect(probe.assignments, 1);
+      expect(tester.state(find.byType(_RetainedRetryMap)), same(mapState));
+      probe.changed = null;
+    });
+
+    testWidgets('drawing retry observes loaded resources and failures or disposal release the independent wait', (
+      tester,
+    ) async {
+      final probe = _RetryProbe();
+      final navigation = _TrackedNavigation()..currentIndex = NavigatorConstants.MAP_TAB;
+      addTearDown(navigation.dispose);
+      _watchRetry(probe, navigation);
+      probe.setUsableState();
+      probe.drawing = DrawStatus.inProgress;
+      await probe.attach();
+      await tester.pump(const Duration(seconds: 20));
+      final retry = probe.retryStartup();
+      expect(probe.isStartupRetryPending, isTrue);
+      expect(probe.initialMapError, isNull);
+      expect(probe.retryLoads, isEmpty);
+      expect(probe.loads, isEmpty);
+      probe.drawing = DrawStatus.completed;
+      probe.notifyInitialMapStateChanged();
+      await retry;
+      expect(probe.initialMapReady, isTrue);
+      expect(probe.isStartupRetryPending, isFalse);
+
+      final failed = _RetryProbe();
+      _watchRetry(failed, navigation);
+      failed.setUsableState();
+      failed.mapResource.status = LoadStatus.failedToLoad;
+      await failed.attach();
+      final failedRetry = failed.retryStartup();
+      expect(failed.isStartupRetryPending, isTrue);
+      failed.retryCompletions[failed.mapResource]!.completeError(StateError('retry unavailable'));
+      await tester.pump();
+      await failedRetry;
+      expect(failed.isStartupRetryPending, isFalse);
+      expect(failed.initialMapError, contains('could not load'));
+      final removedRetry = failed.retryStartup();
+      expect(failed.isStartupRetryPending, isTrue);
+      final changes = failed.startupChanges;
+      final retryChanges = failed.retryChanges;
+      final reads = failed.nativeReads;
+      failed.live = false;
+      failed.disposeStartupVisibility();
+      failed.disposeStartupRetry();
+      await removedRetry;
+      failed.retryCompletions[failed.mapResource]!.complete();
+      failed.notifyInitialMapStateChanged();
+      failed.observeInitialMap();
+      await tester.pump();
+      expect(failed.isStartupRetryPending, isFalse);
+      expect(failed.startupChanges, changes);
+      expect(failed.retryChanges, retryChanges);
+      expect(failed.nativeReads, reads);
+    });
+
+    testWidgets('loaded rendering failures remain errors and disclose unavailable rendering recovery on Reload', (
+      tester,
+    ) async {
+      for (final kind in ['geo-model', 'layer-view']) {
+        final probe = _RetryProbe();
+        final navigation = _TrackedNavigation()..currentIndex = NavigatorConstants.MAP_TAB;
+        addTearDown(navigation.dispose);
+        _watchRetry(probe, navigation);
+        probe.setUsableState();
+        final renderingError = StateError('loaded $kind cannot render');
+        if (kind == 'geo-model') {
+          probe.geoError = renderingError;
+        } else {
+          probe.layerStates[probe.baseLayers.first] = EsriMapInitialLayerState(
+            status: const {LayerViewStatus.error},
+            error: renderingError,
+          );
+        }
+        await probe.attach();
+        expect(probe.initialMapError, contains('could not display'));
+        final map = probe.constructedMap!..camera = 'rendering failure camera';
+        await probe.retryStartup();
+        expect(probe.initialMapError, contains('Rendering recovery is unavailable'));
+        expect(probe.initialMapReady, isFalse);
+        expect(probe.isStartupRetryPending, isFalse);
+        expect(probe.initialMapTimedOut, isFalse);
+        expect(probe.retryLoads, isEmpty, reason: 'retryLoad cannot reload already-loaded objects.');
+        expect(probe.loads, isEmpty);
+        expect(probe.constructedMap, same(map));
+        expect(map.camera, 'rendering failure camera');
+        final feedback = probe.initialMapError;
+        probe.notifyInitialMapStateChanged();
+        await tester.pump(const Duration(seconds: 40));
+        expect(probe.initialMapError, feedback);
+        expect(probe.initialMapTimedOut, isFalse);
+        expect(probe.assignments, 1);
+        expect(probe.fetches, 1);
+
+        // Only actual SDK recovery can clear the persistent rendering failure.
+        probe.geoError = null;
+        probe.setUsableState();
+        probe.notifyInitialMapStateChanged();
+        expect(probe.initialMapReady, isTrue);
+        expect(probe.initialMapError, isNull);
+      }
+    });
+  });
+
   group('Esri startup visibility and timeout', () {
     testWidgets('observer reads current lifecycle immediately and waits only when resumed', (tester) async {
       for (final state in <AppLifecycleState?>[
