@@ -18,6 +18,10 @@ class EsriMapConfigService {
   static final EsriMapConfigService instance = EsriMapConfigService._();
   EsriMapConfigService._();
 
+  /// Creates an isolated cache for tests while retaining the production fetch path.
+  @visibleForTesting
+  EsriMapConfigService.forTesting();
+
   /// Base API endpoint URL.
   static const String BASE_URL = 'https://appzxi70zi.execute-api.us-west-2.amazonaws.com/test/ArcGIS-Map';
 
