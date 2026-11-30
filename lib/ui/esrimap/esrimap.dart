@@ -255,6 +255,38 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   }
 }
 
+/// SDK-free snapshot of a required base layer's current view state.
+class EsriMapInitialLayerState {
+  const EsriMapInitialLayerState({required this.status, this.error});
+
+  final Set<LayerViewStatus> status;
+  final Object? error;
+}
+
+/// Screen-owned startup observation with injectable SDK reads and loads.
+mixin EsriMapInitialReadiness<TResource> {
+  bool get isInitialMapLive;
+  bool get isInitialMapAttached;
+  List<TResource> get requiredInitialMapResources;
+  List<TResource> get requiredInitialMapLayers;
+  LoadStatus initialResourceLoadStatus(TResource resource);
+  Object? initialResourceLoadError(TResource resource);
+  Future<void> loadInitialMapResource(TResource resource);
+  DrawStatus get initialMapDrawStatus;
+  Object? get initialMapGeoModelError;
+  EsriMapInitialLayerState? initialLayerViewState(TResource layer);
+  void onInitialMapChanged();
+  void onInitialMapFailure(Object error);
+  void onInitialMapWarning(TResource layer, Object? error);
+
+  bool get initialMapReady => false;
+  String? get initialMapError => null;
+  int get pendingInitialMapLoadCount => 0;
+
+  void observeInitialMap() {}
+  void notifyInitialMapStateChanged() {}
+}
+
 /// Primary StatefulWidget for the interactive Esri Campus Map screen.
 class EsriMap extends StatefulWidget {
   /// Constructs an [EsriMap] instance.
