@@ -144,7 +144,7 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   bool get canUseMapController => isMapInitializationLive && _mapAttached;
   bool get canPerformMapActions => canUseMapController && !isMapStartupLoading && !hasMapStartupError;
 
-  T? readMapController<T>(T Function() read) => canUseMapController ? read() : null;
+  T? readMapController<T>(T? Function() read) => canUseMapController ? read() : null;
   T? performMapAction<T>(T Function() action) => canPerformMapActions ? action() : null;
 
   @visibleForTesting
@@ -543,6 +543,7 @@ class _EsriMapState extends State<EsriMap>
   void _preloadHeavyLayers() async {
     if (!canUseMapController || _config == null) return;
     for (final entry in _config!.layers.entries) {
+      if (!canUseMapController) return;
       var needsPreload = entry.value.source == 'portalItem' && !_layerInstances.containsKey(entry.key);
       if (needsPreload) {
         final instances = await _buildLayerInstances(entry.key, entry.value);
@@ -648,6 +649,7 @@ class _EsriMapState extends State<EsriMap>
 
   /// Efficiently fetches device location falling back from fastest to slowest
   Future<(double, double)?> _getDeviceLocationEfficiently() async {
+    if (!canPerformMapActions) return null;
     _startLocationDisplay();
 
     // 1. Try internal ArcGIS cached position first
@@ -657,11 +659,13 @@ class _EsriMapState extends State<EsriMap>
     // 2. Try Fallback to Geolocator last known position
     try {
       final lastKnown = await Geolocator.getLastKnownPosition();
+      if (!canPerformMapActions) return null;
       if (lastKnown != null) return (lastKnown.latitude, lastKnown.longitude);
     } catch (_) {}
 
     // 3. Try Hive cached location
     final hiveLocation = await _loadLocationFromHive();
+    if (!canPerformMapActions) return null;
     if (hiveLocation != null) return hiveLocation;
 
     // 4. Fallback to a fresh fetch
@@ -669,6 +673,7 @@ class _EsriMapState extends State<EsriMap>
       final pos = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(timeLimit: Duration(seconds: 5)),
       );
+      if (!canPerformMapActions) return null;
       return (pos.latitude, pos.longitude);
     } catch (_) {}
 
@@ -1040,6 +1045,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   Future<List<Layer?>> _buildLayerInstances(String key, LayerEntry entry) async {
+    if (!canUseMapController) return [];
     // Intercept specific layers to forcefully inject vector sublayers, bypassing
     // the remote backend config which still requests slow MapImageLayers.
     if (key == 'campusDistricts')
@@ -1085,9 +1091,11 @@ class _EsriMapState extends State<EsriMap>
         final portalItem = PortalItem.withPortalAndItemId(portal: Portal(Uri.parse(portalUrl)), itemId: entry.itemId!);
         try {
           await portalItem.load();
+          if (!canUseMapController) return [];
           if (portalItem.type == PortalItemType.webMap) {
             final tempMap = ArcGISMap.withItem(portalItem);
             await tempMap.load();
+            if (!canUseMapController) return [];
             final layers = tempMap.operationalLayers.toList();
             tempMap.operationalLayers.clear(); // Un-own the layers so they can be added to the main map
             return layers;
@@ -1100,6 +1108,7 @@ class _EsriMapState extends State<EsriMap>
       }
     }
 
+    if (!canUseMapController) return [];
     var hasSub = entry.hasSublayers;
     if (hasSub) return entry.sublayers!.map(_layerFromSublayer).toList();
     return [_layerFromEntry(entry)];
@@ -2427,8 +2436,7 @@ class _EsriMapState extends State<EsriMap>
   // Helper getters & AI callbacks
   // ---------------------------------------------------------------------------
 
-  (double lat, double lng)? _getUserLatLng() {
-    if (!canUseMapController) return null;
+  (double lat, double lng)? _getUserLatLng() => readMapController(() {
     final pos = _mapViewController.locationDisplay.location?.position;
     final isPosNull = pos == null;
     if (isPosNull) return null;
@@ -2438,17 +2446,16 @@ class _EsriMapState extends State<EsriMap>
     final isWgsNaN = wgs.x.isNaN || wgs.y.isNaN;
     if (isWgsNaN) return null;
     return (wgs.y, wgs.x);
-  }
+  });
 
-  Envelope? _getViewportEnvelopeWGS84() {
-    if (!canUseMapController) return null;
+  Envelope? _getViewportEnvelopeWGS84() => readMapController(() {
     final vp = _mapViewController.getCurrentViewpoint(ViewpointType.boundingGeometry);
     final geom = vp?.targetGeometry;
     final isGeomNull = geom == null;
     if (isGeomNull) return null;
     final projected = GeometryEngine.project(geom, outputSpatialReference: SpatialReference.wgs84);
     return projected as Envelope?;
-  }
+  });
 
   Future<void> _saveLocationToHive(double lat, double lng) async {
     try {
@@ -2489,8 +2496,10 @@ class _EsriMapState extends State<EsriMap>
   }
 
   Future<void> _launchWebsite(String url) async {
+    if (!canPerformMapActions) return;
     final uri = Uri.parse(url);
     final canLaunch = await canLaunchUrl(uri);
+    if (!canPerformMapActions) return;
     if (canLaunch) await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
@@ -3274,65 +3283,68 @@ class _EsriMapState extends State<EsriMap>
                 ),
 
               // Selected Result Detail Slide-over
-              AnimatedSwitcher(
-                key: const Key('esri_detail_switcher'),
-                duration: const Duration(milliseconds: 300),
-                switchInCurve: Curves.easeOutQuart,
-                switchOutCurve: Curves.easeInQuart,
-                transitionBuilder: (child, animation) {
-                  final offsetAnimation = Tween<Offset>(
-                    begin: const Offset(0.0, 1.0),
-                    end: Offset.zero,
-                  ).animate(animation);
-                  return SlideTransition(position: offsetAnimation, child: child);
-                },
-                child: actionsEnabled && _selectedResult != null
-                    ? Semantics(
-                        key: ValueKey(_selectedResult!.name),
-                        sortKey: const OrdinalSortKey(1.6),
-                        child: LayoutBuilder(
-                          builder: (context, constraints) => EsriMapDetailSlideOver(
-                            minimizedNotifier: _detailSheetMinimized,
-                            availableHeight: constraints.maxHeight,
-                            result: _selectedResult!,
-                            resultIcon: _iconForResult(_selectedResult!),
-                            isRoutingMode: _isRouting,
-                            hasRoute: _hasRoute,
-                            routeFailed: _routeFailed,
-                            travelMode: _travelMode,
-                            routeTravelTimeMinutes: _routeTravelTimeMinutes,
-                            routeManeuvers: _routeManeuvers,
-                            fromLatLng: _fromLatLng,
-                            onGetDirections: (res) {
-                              if (!canPerformMapActions) return;
-                              final gps = _getUserLatLng();
-                              final hasGps = gps != null;
-                              _fromController.text = hasGps ? 'My Location' : '';
-                              _toController.text = res.name;
-                              _routeDestination = res;
-                              _graphicsOverlay.graphics.clear();
-                              setState(() {
-                                _showRouteFields = true;
-                                _mappedResults = [];
-                                _allCategoryResults = [];
-                                _showCategoryList = false;
-                                _activeCategory = null;
-                              });
-                              _solveRoute(res);
-                            },
-                            onTravelModeChanged: (mode) {
-                              if (!canPerformMapActions) return;
-                              final hasSelectedResult = _selectedResult != null;
-                              if (hasSelectedResult)
-                                _solveRoute(_selectedResult!, travelMode: mode, originLatLng: _fromLatLng);
-                            },
-                            onLaunchWebsite: _launchWebsite,
-                            onClose: _closeDetail,
-                            onClearRoute: _clearRoute,
+              buildEsriMapControls(
+                enabled: actionsEnabled,
+                child: AnimatedSwitcher(
+                  key: const Key('esri_detail_switcher'),
+                  duration: const Duration(milliseconds: 300),
+                  switchInCurve: Curves.easeOutQuart,
+                  switchOutCurve: Curves.easeInQuart,
+                  transitionBuilder: (child, animation) {
+                    final offsetAnimation = Tween<Offset>(
+                      begin: const Offset(0.0, 1.0),
+                      end: Offset.zero,
+                    ).animate(animation);
+                    return SlideTransition(position: offsetAnimation, child: child);
+                  },
+                  child: actionsEnabled && _selectedResult != null
+                      ? Semantics(
+                          key: ValueKey(_selectedResult!.name),
+                          sortKey: const OrdinalSortKey(1.6),
+                          child: LayoutBuilder(
+                            builder: (context, constraints) => EsriMapDetailSlideOver(
+                              minimizedNotifier: _detailSheetMinimized,
+                              availableHeight: constraints.maxHeight,
+                              result: _selectedResult!,
+                              resultIcon: _iconForResult(_selectedResult!),
+                              isRoutingMode: _isRouting,
+                              hasRoute: _hasRoute,
+                              routeFailed: _routeFailed,
+                              travelMode: _travelMode,
+                              routeTravelTimeMinutes: _routeTravelTimeMinutes,
+                              routeManeuvers: _routeManeuvers,
+                              fromLatLng: _fromLatLng,
+                              onGetDirections: (res) {
+                                if (!canPerformMapActions) return;
+                                final gps = _getUserLatLng();
+                                final hasGps = gps != null;
+                                _fromController.text = hasGps ? 'My Location' : '';
+                                _toController.text = res.name;
+                                _routeDestination = res;
+                                _graphicsOverlay.graphics.clear();
+                                setState(() {
+                                  _showRouteFields = true;
+                                  _mappedResults = [];
+                                  _allCategoryResults = [];
+                                  _showCategoryList = false;
+                                  _activeCategory = null;
+                                });
+                                _solveRoute(res);
+                              },
+                              onTravelModeChanged: (mode) {
+                                if (!canPerformMapActions) return;
+                                final hasSelectedResult = _selectedResult != null;
+                                if (hasSelectedResult)
+                                  _solveRoute(_selectedResult!, travelMode: mode, originLatLng: _fromLatLng);
+                              },
+                              onLaunchWebsite: _launchWebsite,
+                              onClose: _closeDetail,
+                              onClearRoute: _clearRoute,
+                            ),
                           ),
-                        ),
-                      )
-                    : const SizedBox.shrink(key: ValueKey('empty_detail')),
+                        )
+                      : const SizedBox.shrink(key: ValueKey('empty_detail')),
+                ),
               ),
 
               // Basemap & Operational Layer Selector Panel
