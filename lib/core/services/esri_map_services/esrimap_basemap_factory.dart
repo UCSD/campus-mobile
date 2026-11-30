@@ -15,7 +15,7 @@ import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_c
 /// 1. Public Esri Living Atlas Vector Tile base layers are used as the foundation (Light Gray / Dark Gray Canvas Base).
 ///    Vector tiles scale seamlessly to building/room level (Level 22+) without tile cutoff watermarks.
 /// 2. Custom UC San Diego campus vector tile layers are layered directly on top to display campus-specific facilities.
-Basemap buildBasemap(BasemapType type, EsriMapConfig config) {
+Basemap buildBasemap(BasemapType type, EsriMapConfig config, {void Function(Loadable)? trackResource}) {
   // 1. Satellite & Blueprint Basemaps: Use modern BasemapStyle for optimized CDN
   // routing and faster raster loading.
   switch (type) {
@@ -38,7 +38,14 @@ Basemap buildBasemap(BasemapType type, EsriMapConfig config) {
     _ => '291da5eab3a0412593b66d384379f89f',
   };
 
-  final globalLayer = ArcGISVectorTiledLayer.withItem(
+  ArcGISVectorTiledLayer ownedVectorLayer(PortalItem item) {
+    trackResource?.call(item);
+    final layer = ArcGISVectorTiledLayer.withItem(item);
+    trackResource?.call(layer);
+    return layer;
+  }
+
+  final globalLayer = ownedVectorLayer(
     PortalItem.withPortalAndItemId(portal: Portal.arcGISOnline(), itemId: globalBaseItemId),
   );
   basemap.baseLayers.add(globalLayer);
@@ -57,9 +64,7 @@ Basemap buildBasemap(BasemapType type, EsriMapConfig config) {
       var hasValidUrlAndId = pUrl != null && layer.itemId != null;
       if (hasValidUrlAndId) {
         final portal = pUrl.contains('arcgis.com') ? Portal.arcGISOnline() : Portal(Uri.parse(pUrl));
-        final campusLayer = ArcGISVectorTiledLayer.withItem(
-          PortalItem.withPortalAndItemId(portal: portal, itemId: layer.itemId!),
-        );
+        final campusLayer = ownedVectorLayer(PortalItem.withPortalAndItemId(portal: portal, itemId: layer.itemId!));
         basemap.baseLayers.add(campusLayer);
       }
     }
@@ -71,7 +76,7 @@ Basemap buildBasemap(BasemapType type, EsriMapConfig config) {
       _ => 'e19f33d2c1f44967aef673306c483913',
     };
 
-    final fallbackLayer = ArcGISVectorTiledLayer.withItem(
+    final fallbackLayer = ownedVectorLayer(
       PortalItem.withPortalAndItemId(portal: Portal(Uri.parse(portalUrl)), itemId: fallbackItemId),
     );
     basemap.baseLayers.add(fallbackLayer);

@@ -615,6 +615,7 @@ mixin EsriMapLifecycleCleanup<TResource, TSource> {
       _ownedMapResources.remove(resource);
     }
   }
+
   Future<void> startOwnedLocationSource(TSource source) {
     if (!_canStartOwnedWork) return Future.value();
     adoptOwnedLocationSource(source);
@@ -671,6 +672,7 @@ mixin EsriMapLifecycleCleanup<TResource, TSource> {
       stop.complete();
     }
   }
+
   void disposeMapLifecycle() {
     if (_mapLifecycleDisposed) return;
     _mapLifecycleDisposed = true;
@@ -814,6 +816,7 @@ class _EsriMapState extends State<EsriMap>
         EsriMapInitialization<ArcGISMap, Basemap>,
         EsriMapInitialReadiness<Loadable>,
         EsriMapStartupRetry<Loadable>,
+        EsriMapLifecycleCleanup<Loadable, SystemLocationDataSource>,
         EsriMapStartupVisibility {
   // ---------------------------------------------------------------------------
   // Controllers & Overlay Graphics
@@ -1024,10 +1027,49 @@ class _EsriMapState extends State<EsriMap>
   Object? initialResourceLoadError(Loadable resource) => resource.loadError;
 
   @override
-  Future<void> loadInitialMapResource(Loadable resource) => resource.load();
+  Future<void> loadInitialMapResource(Loadable resource) => loadOwnedMapResource(resource);
 
   @override
-  Future<void> retryInitialMapResource(Loadable resource) => resource.retryLoad();
+  Future<void> retryInitialMapResource(Loadable resource) => loadOwnedMapResource(resource, retry: true);
+
+  @override
+  bool get isMapLifecycleLive => isMapInitializationLive;
+
+  @override
+  LoadStatus ownedMapResourceStatus(Loadable resource) => resource.loadStatus;
+
+  @override
+  Future<void> startOwnedMapResourceLoad(Loadable resource, {required bool retry}) =>
+      retry ? resource.retryLoad() : resource.load();
+
+  @override
+  void cancelOwnedMapResource(Loadable resource) => resource.cancelLoad();
+
+  @override
+  Future<void> startMapLocationSource(SystemLocationDataSource source) => source.start();
+
+  @override
+  Future<void> stopMapLocationSource(SystemLocationDataSource source) => source.stop();
+
+  @override
+  void logMapCleanupFailure(Object error) => debugPrint('Map cleanup: $error');
+
+  void _trackLayer(Layer layer) {
+    trackOwnedMapResource(layer);
+    if (layer is FeatureLayer && layer.featureTable != null) trackOwnedMapResource(layer.featureTable!);
+    if (layer is GroupLayer) {
+      for (final child in layer.layers) {
+        _trackLayer(child);
+      }
+    }
+  }
+
+  void _trackBasemap(Basemap basemap) {
+    trackOwnedMapResource(basemap);
+    for (final layer in [...basemap.baseLayers, ...basemap.referenceLayers]) {
+      _trackLayer(layer);
+    }
+  }
 
   @override
   DrawStatus get initialMapDrawStatus => _mapViewController.drawStatus;
@@ -1059,10 +1101,18 @@ class _EsriMapState extends State<EsriMap>
   Future<EsriMapConfig> fetchMapConfiguration() => EsriMapConfigService.instance.fetch();
 
   @override
-  Basemap createInitialBasemap(BasemapType type, EsriMapConfig config) => buildBasemap(type, config);
+  Basemap createInitialBasemap(BasemapType type, EsriMapConfig config) {
+    final basemap = buildBasemap(type, config, trackResource: trackOwnedMapResource);
+    _trackBasemap(basemap);
+    return basemap;
+  }
 
   @override
-  ArcGISMap createInitialMap(Basemap basemap) => ArcGISMap.withBasemap(basemap);
+  ArcGISMap createInitialMap(Basemap basemap) {
+    final map = ArcGISMap.withBasemap(basemap);
+    trackOwnedMapResource(map);
+    return map;
+  }
 
   @override
   void onMapInitializationStarted() {
@@ -1104,7 +1154,11 @@ class _EsriMapState extends State<EsriMap>
   void installMapAuthentication() => _setupAgeAuthChallengeHandler();
 
   @override
-  void assignMapToView(ArcGISMap map) => _mapViewController.arcGISMap = map;
+  void assignMapToView(ArcGISMap map) {
+    trackOwnedMapResource(map);
+    _trackBasemap(map.basemap!);
+    _mapViewController.arcGISMap = map;
+  }
 
   @override
   void onMapAttachmentFailed(Object error) {
@@ -1126,6 +1180,7 @@ class _EsriMapState extends State<EsriMap>
     if (isPoiOverlayMissing) _mapViewController.graphicsOverlays.add(_poiGraphicsOverlay);
 
     // Configure location display settings
+    adoptOwnedLocationSource(_locationDataSource);
     _mapViewController.locationDisplay.dataSource = _locationDataSource;
     _mapViewController.locationDisplay.autoPanMode = LocationDisplayAutoPanMode.off;
     _mapViewController.locationDisplay.showLocation = true;
@@ -1173,9 +1228,15 @@ class _EsriMapState extends State<EsriMap>
       }),
     );
 
-    track(_mapViewController.onDrawStatusChanged.listen((_) => notifyInitialMapStateChanged()));
-    track(_mapViewController.onGeoModelErrorChanged.listen((_) => notifyInitialMapStateChanged()));
-    track(_mapViewController.onLayerViewStateChanged.listen((_) => notifyInitialMapStateChanged()));
+    void updateStartup() {
+      if (!canUseMapController) return;
+      pruneOwnedMapResources();
+      notifyInitialMapStateChanged();
+    }
+
+    track(_mapViewController.onDrawStatusChanged.listen((_) => updateStartup()));
+    track(_mapViewController.onGeoModelErrorChanged.listen((_) => updateStartup()));
+    track(_mapViewController.onLayerViewStateChanged.listen((_) => updateStartup()));
   }
 
   @override
@@ -1200,11 +1261,12 @@ class _EsriMapState extends State<EsriMap>
         for (final layer in instances) {
           if (layer != null) {
             layer.isVisible = false;
+            _trackLayer(layer);
             _map.operationalLayers.add(layer);
           }
         }
         try {
-          await Future.wait(instances.whereType<Layer>().map((l) => l.load()));
+          await Future.wait(instances.whereType<Layer>().map(loadOwnedMapResource));
           if (!canUseMapController) return;
           _applyLayerSpecialCases(entry.key, instances);
         } catch (e) {
@@ -1226,6 +1288,8 @@ class _EsriMapState extends State<EsriMap>
     _isDisposed = true;
     disposeStartupRetry();
     disposeStartupVisibility();
+    disposeMapAttachment();
+    disposeMapLifecycle();
     _searchDebounce?.cancel();
     _categorySheetController.dispose();
     _poiSheetController.dispose();
@@ -1239,10 +1303,6 @@ class _EsriMapState extends State<EsriMap>
     for (final timer in _layerTimers.values) {
       timer.cancel();
     }
-    for (final subscription in _attachmentSubscriptions) {
-      _cancelAttachmentSubscription(subscription);
-    }
-    _attachmentSubscriptions.clear();
     super.dispose();
   }
 
@@ -1282,18 +1342,22 @@ class _EsriMapState extends State<EsriMap>
         return;
       }
 
-      await _locationDataSource.start().timeout(const Duration(seconds: 5));
+      final source = _locationDataSource;
+      final start = startOwnedLocationSource(source);
+      await start.timeout(const Duration(seconds: 5));
+      if (!canUseMapController) return;
     } catch (e) {
       debugPrint('Location DataSource Start Error: $e');
       if (!canUseMapController) return;
       final isTimeoutOrFail = e is TimeoutException || e.toString().toLowerCase().contains('fail');
       if (isTimeoutOrFail) {
         _locationDataSource = SystemLocationDataSource();
+        adoptOwnedLocationSource(_locationDataSource);
         _mapViewController.locationDisplay.dataSource = _locationDataSource;
-        _locationDataSource.start().catchError((_) {});
+        startOwnedLocationSource(_locationDataSource).catchError((_) {});
       }
     } finally {
-      _isStartingLocationDataSource = false;
+      if (isMapInitializationLive) _isStartingLocationDataSource = false;
     }
   }
 
@@ -1336,7 +1400,7 @@ class _EsriMapState extends State<EsriMap>
     for (final entry in _basemaps.entries) {
       final isCurrent = entry.key == _currentBasemapType;
       if (isCurrent) continue;
-      entry.value.load().catchError((Object e) {
+      loadOwnedMapResource(entry.value).catchError((Object e) {
         debugPrint('Failed to preload basemap ${entry.key}: $e');
       });
     }
@@ -1463,11 +1527,14 @@ class _EsriMapState extends State<EsriMap>
       _layerInstances[key] = instances;
 
       for (final layer in instances) {
-        if (layer != null) _map.operationalLayers.add(layer);
+        if (layer != null) {
+          _trackLayer(layer);
+          _map.operationalLayers.add(layer);
+        }
       }
 
       try {
-        await Future.wait(instances.whereType<Layer>().map((l) => l.load()));
+        await Future.wait(instances.whereType<Layer>().map(loadOwnedMapResource));
         if (!canPerformMapActions) return;
         _applyLayerSpecialCases(key, instances);
       } catch (e) {
@@ -1614,7 +1681,7 @@ class _EsriMapState extends State<EsriMap>
         if (!canPerformMapActions) return;
         if (content is Loadable) {
           try {
-            await (content as Loadable).load();
+            await loadOwnedMapResource(content as Loadable);
           } catch (_) {}
         }
         if (!canPerformMapActions) return;
@@ -1651,6 +1718,7 @@ class _EsriMapState extends State<EsriMap>
         if (!processedSublayers && content is LayerContent) {
           try {
             final layerInfos = await content.fetchLegendInfos();
+            if (!canPerformMapActions) return;
             for (final info in layerInfos) {
               String name = info.name.trim();
               if (name.isEmpty) continue;
@@ -1740,18 +1808,18 @@ class _EsriMapState extends State<EsriMap>
       if (portalUrl != null) {
         final portalItem = PortalItem.withPortalAndItemId(portal: Portal(Uri.parse(portalUrl)), itemId: entry.itemId!);
         try {
-          await portalItem.load();
-          if (!canUseMapController) return [];
-          if (portalItem.type == PortalItemType.webMap) {
-            final tempMap = ArcGISMap.withItem(portalItem);
-            await tempMap.load();
-            if (!canUseMapController) return [];
-            final layers = tempMap.operationalLayers.toList();
-            tempMap.operationalLayers.clear(); // Un-own the layers so they can be added to the main map
-            return layers;
-          } else {
-            return [FeatureLayer.withItem(item: portalItem, layerId: 0)];
-          }
+          return await buildOwnedPortalLayers<Layer>(
+            portalItem: portalItem,
+            isWebMap: (item) => (item as PortalItem).type == PortalItemType.webMap,
+            createMap: (item) => ArcGISMap.withItem(item as PortalItem),
+            detachLayers: (resource) {
+              final map = resource as ArcGISMap;
+              final layers = map.operationalLayers.toList();
+              map.operationalLayers.clear();
+              return layers;
+            },
+            createLayer: (item) => FeatureLayer.withItem(item: item as PortalItem, layerId: 0),
+          );
         } catch (e) {
           debugPrint('Portal item load error: $e');
         }
@@ -1833,9 +1901,11 @@ class _EsriMapState extends State<EsriMap>
       instances[idx] = newLayer;
       final isNewLayerNotNull = newLayer != null;
       if (isNewLayerNotNull) {
+        _trackLayer(newLayer);
         _map.operationalLayers.add(newLayer);
         try {
-          await newLayer.load();
+          await loadOwnedMapResource(newLayer);
+          if (!canPerformMapActions) return;
         } catch (e) {
           debugPrint('Refresh error $key[$idx]: $e');
         }
