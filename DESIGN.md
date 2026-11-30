@@ -46,8 +46,8 @@ File: `lib/ui/esrimap/esrimap.dart`.
 4. After each load or relevant SDK event, check readiness: the map, basemap, and required base layers have `LoadStatus.loaded`; each required layer's non-null view state contains `LayerViewStatus.active`, does not contain `error`, and has no error unless associated with `warning`; the geo-model error is null; and `drawStatus == DrawStatus.completed`. Accept `active` plus `warning` as degraded but usable, including its associated `LayerViewState.error`; record warning diagnostics instead of treating them as startup failures. Treat required layer-view `error` status or an error without `warning` as startup failures, not only metadata-load failures. Confirm that partial content is acceptable during phone testing.
 5. Check current SDK state as well as events. A completion event may arrive before the load future returns.
 6. When those checks pass, set `_initialMapReady = true` once and clear startup feedback. After that, startup callbacks and load completions must not change startup readiness or errors. Keep viewpoint and location listeners active. Do not show the startup spinner again during panning, zooming, or normal tab switches.
-7. Pass loading to the viewport only when the Map tab is active, initial readiness is false, and no startup error exists. Render a centered indicator with `semanticsLabel: 'Loading map'` over the retained map.
-8. Disable map actions while startup feedback is visible. Render an error and `Reload` button above the retained map on failure.
+7. Pass loading to the viewport only when the Map tab is active, initial readiness is false, and no startup error exists. Keep a non-visual `Semantics` live region labeled `Loading map` over the retained map; do not paint a startup spinner. This replaces the centered indicator at the user's request during Step 8 phone review. Readiness and action guards remain independent of the indicator's visibility.
+8. Disable map actions until initial readiness or while startup error feedback is visible. Render an error and `Reload` button above the retained map on failure.
 9. Add one 20-second startup wait timer while Map is selected and the app is resumed. Observe tab and app-lifecycle changes; initialize from `WidgetsBinding.instance.lifecycleState` and synchronize the timer immediately after observer registration. Treat null as not resumed until a lifecycle notification arrives. Cancel the timer when ready, failed, hidden, backgrounded, or disposed. Start a fresh wait when visibility returns; do not restart a running timer on SDK progress events. On expiry, show `Map is taking longer than expected. Try again.` Let later successful SDK events clear this timeout error. Confirm the duration during phone testing.
 
 ## 4. Retry Without Recreating the Native View
@@ -91,7 +91,7 @@ Files: new `test/ui/esrimap/esrimap_viewport_test.dart` and `test/ui/esrimap/esr
 
 1. Test the extracted viewport with a fake stateful map at `320 x 568` and `430 x 932`. Verify no native-child creation on the first frame and one creation after the next frame.
 2. Verify the fake map receives tight viewport constraints. Include the integrated `Stack`/`Positioned.fill`/`Semantics` wrapper and assert no parent-data exception. Switch Home, Map, Home, then Map and confirm the same child state remains mounted.
-3. Verify loading is hidden on Home, visible on an unready Map tab, and removed when ready. Verify the error overlay and retry keep the same map child.
+3. Verify loading semantics are absent on Home, present on an unready Map tab without a visible startup spinner, and removed when ready. Verify the error overlay and retry keep the same map child.
 4. Verify Reload is disabled while retry is pending. Dispose before the post-frame mount and confirm no map child is created. Use fake callbacks; do not require the native SDK for viewport tests.
 5. After each implementation section, run `flutter analyze lib/ui/esrimap lib/core/services/esri_map_services` and the relevant tests. Before handoff, run `flutter test`.
 6. On Android and iOS phones, test cold launch on Home, immediate Map opening, direct Map launch, repeated tab switches, keyboard opening, and background/resume. Confirm no startup size jump or camera reset.
@@ -248,6 +248,18 @@ The user tested `step-08-esri-map-initial-readiness` on an iPhone and reported a
 - `flutter analyze --no-pub test/ui/esrimap/esrimap_screen_layout_test.dart`: passed, no issues, exit code 0.
 - Scoped production analysis reports the same 18 existing diagnostics (6 warnings, 12 informational), with no new diagnostics. Formatting and final diff checks passed.
 - These tests establish the Flutter layout correction, not successful native rendering on the iPhone. The corrected Step 8 branch requires another phone review before proceeding.
+
+### Phone Review: Startup Spinner and Map Types (Step 8)
+
+The user confirmed that the map now renders on the iPhone and the centered startup spinner disappears after a few seconds. The user requested hiding that spinner because map content is already visible. The Map types panel opens, but selecting another type does nothing. The user explicitly chose to keep type-selection work in Step 13 instead of bringing it forward into this feedback correction. Step 8 remains under review.
+
+- `98f453dac` updates four existing viewport/screen-layout tests and adds one deferred-mounting test. All five changed/new behavior tests failed against the centered-spinner implementation before any production change; the other 13 tests in those files passed.
+- `1d4e92932` replaces only the viewport's visible startup indicator with non-visual, live-region loading semantics. Initial readiness, disabled actions during startup, error/Reload feedback, and the retained map are preserved. All 18 viewport/screen-layout tests pass after the correction.
+- The lack of type switching is explained by the default-only construction introduced in Step 5: `_switchBasemap()` returns when the requested alternate basemap is absent from `_basemaps`. On-demand construction/loading and selection tokens remain Step 13 by explicit user instruction. This known limitation is not considered fixed in Step 8.
+- A temporary, uncommitted diagnostic entry point ran the actual `EsriMap` on `emulator-5554`, Android 17 / API 37 (`sdk_gphone64_x86_64`), with its own Hive directory and no app sign-in. Five-second samples before the spinner change showed readiness initially false, then true with completed drawing, loaded required resources, and both required base layers active. The cache contained only the default basemap. This supports the readiness diagnosis but is not an iPhone result or a precise startup timing.
+- `flutter test --no-pub`: passed, 146 tests, exit code 0. Scoped production/test analysis reports the same 18 existing diagnostics (6 warnings, 12 informational), with no new diagnostics. Formatting and final diff checks passed.
+- `flutter build apk --debug --no-pub --target-platform android-x64`: passed; the normal app entry point was restored and installed on the emulator after the diagnostic run. Missing local x64 ArcGIS binaries were restored from the matching diagnostic APK. The all-architecture build remains unavailable on this workstation because its arm64 ArcGIS binaries are absent; this is a local SDK installation limitation. No iOS build or phone validation was performed here.
+- Updated phone validation remains pending; the centered indicator requirement above now reflects the user's requested behavior.
 
 ## Completion Criteria
 
