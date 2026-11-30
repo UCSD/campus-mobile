@@ -278,6 +278,12 @@ class _ReadinessProbe extends _AttachmentProbe with EsriMapInitialReadiness<_Fak
     observeInitialMap();
   }
 
+  @override
+  void onMapAttachmentFailed(Object error) {
+    super.onMapAttachmentFailed(error);
+    reportInitialMapFailure(error);
+  }
+
   Future<void> attach() async {
     await initializeMap();
     notifyMapViewReady();
@@ -817,6 +823,20 @@ void main() {
         expect(removed.loads, hasLength(4));
         expect(removed.startupChanges, removedChanges);
         expect(removed.nativeReads, removedReads);
+
+        final failedAssignment = _ReadinessProbe();
+        addTearDown(failedAssignment.closeStreams);
+        failedAssignment.setUsableState();
+        failedAssignment.duringAssignment = failedAssignment.notifyInitialMapStateChanged;
+        failedAssignment.failAt = 'assignment';
+        await failedAssignment.attach();
+        expect(failedAssignment.initialMapReady, isFalse, reason: 'An event cannot commit a failed attachment.');
+        expect(failedAssignment.initialMapError, isNotNull);
+        expect(failedAssignment.loads, isEmpty);
+        failedAssignment.failAt = null;
+        failedAssignment.notifyMapViewReady();
+        expect(failedAssignment.initialMapReady, isTrue);
+        expect(failedAssignment.initialMapError, isNull);
       },
     );
   });
