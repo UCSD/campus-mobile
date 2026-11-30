@@ -97,6 +97,74 @@ Widget buildEsriMapViewport({
   ),
 );
 
+/// Screen-owned initialization with injectable factories for SDK-free tests.
+/// The native screen and the test probe execute the same construction methods.
+mixin EsriMapInitialization<TMap, TBasemap> {
+  late final TMap _map;
+  final Map<BasemapType, TBasemap> _basemaps = {};
+  var _mapReadyCompleter = Completer<void>();
+  bool _viewReady = false;
+  bool _mapCreated = false;
+  bool _mapAttached = false;
+
+  bool get isMapInitializationLive;
+  Future<EsriMapConfig> fetchMapConfiguration();
+  TBasemap createInitialBasemap(BasemapType type, EsriMapConfig config);
+  TMap createInitialMap(TBasemap basemap);
+  void configureInitialMap(TMap map);
+  void onMapInitializationStarted();
+  void onMapConfigurationReceived(EsriMapConfig config);
+  void onMapInitializationFailed(Object error);
+  void onMapInitializationSucceeded();
+
+  @visibleForTesting
+  Future<void> initializeMap() => _fetchConfigThenInit();
+
+  @visibleForTesting
+  bool get viewReady => _viewReady;
+
+  @visibleForTesting
+  bool get mapCreated => _mapCreated;
+
+  @visibleForTesting
+  bool get mapAttached => _mapAttached;
+
+  @visibleForTesting
+  TMap? get constructedMap => _mapCreated ? _map : null;
+
+  @visibleForTesting
+  Map<BasemapType, TBasemap> get cachedBasemaps => Map.unmodifiable(_basemaps);
+
+  Future<void> _fetchConfigThenInit() async {
+    onMapInitializationStarted();
+    if (_mapReadyCompleter.isCompleted) _mapReadyCompleter = Completer<void>();
+    try {
+      final config = await fetchMapConfiguration();
+      if (!isMapInitializationLive) return;
+      onMapConfigurationReceived(config);
+      _initMap(config);
+      onMapInitializationSucceeded();
+    } catch (e) {
+      onMapInitializationFailed(e);
+      if (!_mapReadyCompleter.isCompleted) _mapReadyCompleter.completeError(e);
+    }
+  }
+
+  void _initMap(EsriMapConfig config) {
+    for (final type in BasemapType.values) {
+      final shouldSkipBasemap =
+          !FeatureFlags.MAP_ALTERNATE_BASEMAPS_ENABLED &&
+          (type == BasemapType.light || type == BasemapType.dark || type == BasemapType.blueprint);
+      if (shouldSkipBasemap) continue;
+      _basemaps[type] = createInitialBasemap(type, config);
+    }
+    _map = createInitialMap(_basemaps[BasemapType.defaultMap]!);
+    configureInitialMap(_map);
+    _mapCreated = true;
+    _mapReadyCompleter.complete();
+  }
+}
+
 /// Primary StatefulWidget for the interactive Esri Campus Map screen.
 class EsriMap extends StatefulWidget {
   /// Constructs an [EsriMap] instance.
@@ -106,12 +174,12 @@ class EsriMap extends StatefulWidget {
   State<EsriMap> createState() => _EsriMapState();
 }
 
-class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
+class _EsriMapState extends State<EsriMap>
+    with AutomaticKeepAliveClientMixin, EsriMapInitialization<ArcGISMap, Basemap> {
   // ---------------------------------------------------------------------------
   // Controllers & Overlay Graphics
   // ---------------------------------------------------------------------------
   final _mapViewController = ArcGISMapView.createController();
-  late final ArcGISMap _map;
   final _graphicsOverlay = GraphicsOverlay();
   final _routeGraphicsOverlay = GraphicsOverlay();
   final _poiGraphicsOverlay = GraphicsOverlay();
@@ -198,7 +266,6 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
 
   // Basemaps & Operational Layers State
   BasemapType _currentBasemapType = BasemapType.defaultMap;
-  final Map<BasemapType, Basemap> _basemaps = {};
   bool _showLayersPanel = false;
   final Map<String, bool> _layerVisible = {};
   final Map<String, bool> _layerLoading = {};
@@ -219,8 +286,6 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
   EsriSceneWidget? _sceneDroneWidget;
   final _scene3DKey = GlobalKey<EsriSceneWidgetState>();
   final _sceneDroneKey = GlobalKey<EsriSceneWidgetState>();
-
-  var _mapReadyCompleter = Completer<void>();
 
   /// Returns list of mapped search categories constructed from server configuration.
   List<EsriSearchCategory> get _categories {
@@ -255,47 +320,49 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
     _toFocusNode.addListener(_onToFocusChanged);
   }
 
-  Future<void> _fetchConfigThenInit() async {
-    setState(() => _hasNetworkError = false);
-    if (_mapReadyCompleter.isCompleted) _mapReadyCompleter = Completer<void>();
-    try {
-      final config = await EsriMapConfigService.instance.fetch();
-      if (!mounted) return;
-      setState(() => _config = config);
-      _initMap(config);
-      _fetchAllPoiClasses();
-    } catch (e) {
-      debugPrint('Config fetch failed: $e');
-      if (mounted) setState(() => _hasNetworkError = true);
-      if (!_mapReadyCompleter.isCompleted) _mapReadyCompleter.completeError(e);
-    }
+  @override
+  bool get isMapInitializationLive => mounted;
+
+  @override
+  Future<EsriMapConfig> fetchMapConfiguration() => EsriMapConfigService.instance.fetch();
+
+  @override
+  Basemap createInitialBasemap(BasemapType type, EsriMapConfig config) => buildBasemap(type, config);
+
+  @override
+  ArcGISMap createInitialMap(Basemap basemap) => ArcGISMap.withBasemap(basemap);
+
+  @override
+  void onMapInitializationStarted() => setState(() => _hasNetworkError = false);
+
+  @override
+  void onMapConfigurationReceived(EsriMapConfig config) => setState(() => _config = config);
+
+  @override
+  void onMapInitializationFailed(Object error) {
+    debugPrint('Config fetch failed: $error');
+    if (mounted) setState(() => _hasNetworkError = true);
   }
 
-  /// Constructs initial basemaps and sets initial campus viewpoint.
-  void _initMap(EsriMapConfig config) {
-    for (final type in BasemapType.values) {
-      var shouldSkipBasemap =
-          !FeatureFlags.MAP_ALTERNATE_BASEMAPS_ENABLED &&
-          (type == BasemapType.light || type == BasemapType.dark || type == BasemapType.blueprint);
-      if (shouldSkipBasemap) continue;
-      _basemaps[type] = buildBasemap(type, config);
-    }
+  @override
+  void onMapInitializationSucceeded() => _fetchAllPoiClasses();
 
-    _map = ArcGISMap.withBasemap(_basemaps[_currentBasemapType]!);
-    _map.maxScale = 38.4; // Limit zoom in to scale 1:38.4 (~23.88 max zoom level)
-    _map.minScale = 70000000.0; // Limit zoom out to scale 1:70000000.0 (~3.08 min zoom level)
-    _map.maxExtent = Envelope.fromXY(
+  /// Configures the campus viewpoint and existing zoom/extent limits.
+  @override
+  void configureInitialMap(ArcGISMap map) {
+    map.maxScale = 38.4; // Limit zoom in to scale 1:38.4 (~23.88 max zoom level)
+    map.minScale = 70000000.0; // Limit zoom out to scale 1:70000000.0 (~3.08 min zoom level)
+    map.maxExtent = Envelope.fromXY(
       xMin: -180.0,
       yMin: -55.0,
       xMax: 180.0,
       yMax: 55.0,
       spatialReference: SpatialReference.wgs84,
     );
-    _map.initialViewpoint = Viewpoint.fromCenter(
+    map.initialViewpoint = Viewpoint.fromCenter(
       ArcGISPoint(x: -117.2340, y: 32.8801, spatialReference: SpatialReference.wgs84),
       scale: 24000,
     );
-    _mapReadyCompleter.complete();
   }
 
   /// Configures map view controller, auth handlers, graphics overlays, and viewpoint listeners when ready.
