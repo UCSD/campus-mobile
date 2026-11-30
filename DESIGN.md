@@ -1,6 +1,6 @@
 # Esri Map Stabilization
 
-Status: implementation in progress. The standalone viewport and its five tests are implemented; integration into the Esri map screen is pending.
+Status: implementation in progress. The viewport is integrated into the Esri map screen and awaiting Step 4 human review. Startup readiness, retained-map retry, and lifecycle cleanup remain pending.
 
 Baseline: `dev-esri-map`, commit `721072906`.
 
@@ -157,6 +157,20 @@ Verification results on the merged Step 2 implementation:
 - Viewport tests use a stateful fake and explicit frame pumps, without `pumpAndSettle` or the native SDK. Application code and tests are unchanged in this verification branch. Native screen integration and phone verification remain pending.
 
 The user approved verifying and documenting Step 3 without adding forced failures against already-implemented behavior. The report was merged in `684935249` (PR #2409), and the user explicitly instructed `continue`. Step 3 is marked DONE.
+
+## Screen Integration Verification (Step 4)
+
+Verification branch: `step-04-esri-map-viewport-integration`, created from `dev-esri-map` at `01e7445f3` after Step 3's merge and cleanup. Step 4 awaits human review and is not marked DONE.
+
+- Tests-first commit: `5e4a42820`. Five new integration tests define the expected production map-slot behavior. All five failed individually before viewport integration; the existing five viewport tests continued to pass against the extracted baseline layout in `e20454824`.
+- Implementation commit: `e8c0d8fca`. `EsriMap.build` uses the testable `buildEsriMapViewport` layout: `Positioned.fill`, existing semantics, retained `EsriMapViewport`, and an expanding scene `IndexedStack`. The existing error message and Reload callback now use the viewport overlay. Controller callbacks, scene widgets, surrounding controls, and panels are preserved.
+- The five integration tests cover deferred mounting at both specified screen sizes below app chrome, tight map and scene bounds, mounting behind an initial error and retention during Reload, state retention across tab changes and keyboard resizing, and preserved semantics/pointer callbacks with controls and panels above feedback. They exercise the production layout helper with a stateful fake map and explicit frame pumps.
+- `flutter test --no-pub test/ui/esrimap/esrimap_viewport_test.dart`: passed, 10 tests, exit code 0.
+- `flutter test`: passed, 120 tests, exit code 0.
+- `flutter analyze --no-pub test/ui/esrimap/esrimap_viewport_test.dart`: passed, no issues, exit code 0.
+- `flutter analyze lib/ui/esrimap lib/core/services/esri_map_services`: exit code 1, the same 19 pre-existing diagnostics (7 warnings and 12 informational diagnostics); no new diagnostics.
+- Supplemental smoke check: `flutter run -d emulator-5554 --no-pub` built, installed, and launched the debug app on Android 17 / API 37 (`sdk_gphone64_x86_64`). Firebase installation/messaging errors and backend HTTP 500 responses appeared in the logs. This is a build/launch check; native viewport retention, phone scenarios, and startup timing are not verified by it.
+- Readiness and retry-pending flags remain false in this increment; later implementation steps connect their state and replace the existing Reload callback. Physical Android/iOS verification and time to first usable map remain pending.
 
 ## Completion Criteria
 
