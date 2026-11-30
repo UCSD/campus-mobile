@@ -204,30 +204,32 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
 
             // the spacer in between sign in and forgot password
             // SizedBox(width: _screenWidth * 0.202),
-            Padding(
-              padding: EdgeInsets.only(right: MediaQuery.of(context).size.width * ((1 - 0.74444444) / 2) + 6),
-              child: GestureDetector(
-                child: Semantics(
-                  hint: 'press to be redirected to the UCSD Password reset page',
-                  child: const Text(
-                    'Forgot Password?',
-                    style: const TextStyle(
-                      color: const Color(0xFF00629B),
-                      height: 1.42857143,
-                      decoration: TextDecoration.underline,
-                      fontSize: 18.0,
-                    ), // Light Blue
+            Flexible(
+              child: Padding(
+                padding: EdgeInsets.only(right: MediaQuery.of(context).size.width * ((1 - 0.74444444) / 2) + 6),
+                child: GestureDetector(
+                  child: Semantics(
+                    hint: 'press to be redirected to the UCSD Password reset page',
+                    child: const Text(
+                      'Forgot Password?',
+                      style: const TextStyle(
+                        color: const Color(0xFF00629B),
+                        height: 1.42857143,
+                        decoration: TextDecoration.underline,
+                        fontSize: 18.0,
+                      ), // Light Blue
+                    ),
                   ),
+                  onTap: () async {
+                    try {
+                      // TODO: Update link to redirect to password reset - December 2025
+                      String link = 'https://acms.ucsd.edu/students/accounts-and-passwords/index.html';
+                      await launchUrl(Uri.parse(link), mode: LaunchMode.inAppBrowserView);
+                    } catch (e) {
+                      // an error occurred, do nothing
+                    }
+                  },
                 ),
-                onTap: () async {
-                  try {
-                    // TODO: Update link to redirect to password reset - December 2025
-                    String link = 'https://acms.ucsd.edu/students/accounts-and-passwords/index.html';
-                    await launchUrl(Uri.parse(link), mode: LaunchMode.inAppBrowserView);
-                  } catch (e) {
-                    // an error occurred, do nothing
-                  }
-                },
               ),
             ),
           ],

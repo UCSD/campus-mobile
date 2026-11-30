@@ -14,6 +14,13 @@ void main() {
   const MethodChannel secureStorageChannel = MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
   const String username = 'jod034@ucsd.edu';
 
+  setUpAll(() async {
+    final fonts = FontLoader('Brix Sans')
+      ..addFont(rootBundle.load('assets/fonts/HVD Fonts - BrixSansRegular.otf'))
+      ..addFont(rootBundle.load('assets/fonts/HVD Fonts - BrixSansBold.otf'));
+    await fonts.load();
+  });
+
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     dotenv.testLoad(mergeWith: <String, String>{'USER_CREDENTIALS_PUBLIC_KEY': _testPublicKey});
@@ -24,11 +31,9 @@ void main() {
   });
 
   Future<void> pumpLogin(WidgetTester tester, _StubUserDataProvider provider) async {
-    // Render a portrait phone viewport and retain layout error checks.
-    // Wide test surface: at narrow logical widths the Ahem fallback font
-    // (used when app fonts are unavailable in tests) overflows the fixed
-    // SIGN IN row, which does not happen with the real fonts on devices.
-    tester.view.physicalSize = const Size(1080, 2400);
+    // Realistic portrait phone viewport; bundled fonts are loaded in setUpAll
+    // so text measures like it does on device.
+    tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 

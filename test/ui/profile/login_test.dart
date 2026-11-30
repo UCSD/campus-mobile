@@ -13,6 +13,13 @@ void main() {
   const MethodChannel secureStorageChannel = MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
   const String username = 'jod034@ucsd.edu';
 
+  setUpAll(() async {
+    final fonts = FontLoader('Brix Sans')
+      ..addFont(rootBundle.load('assets/fonts/HVD Fonts - BrixSansRegular.otf'))
+      ..addFont(rootBundle.load('assets/fonts/HVD Fonts - BrixSansBold.otf'));
+    await fonts.load();
+  });
+
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     dotenv.testLoad(mergeWith: <String, String>{'USER_CREDENTIALS_PUBLIC_KEY': _testPublicKey});
@@ -23,8 +30,9 @@ void main() {
   });
 
   Future<void> pumpLogin(WidgetTester tester, _StubUserDataProvider provider) async {
-    // Wide test surface avoids fallback-font width artifacts in tests.
-    tester.view.physicalSize = const Size(1080, 2400);
+    // Realistic portrait phone viewport; bundled fonts are loaded in setUpAll
+    // so text measures like it does on device.
+    tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
