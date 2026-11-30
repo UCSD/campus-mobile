@@ -64,6 +64,7 @@ Widget buildEsriMapViewport({
   required bool isActiveTab,
   bool isMapAttached = true,
   bool isLoading = false,
+  bool isRetryPending = false,
 }) => Positioned.fill(
   child: Semantics(
     sortKey: const OrdinalSortKey(3.0),
@@ -159,6 +160,9 @@ mixin EsriMapInitialization<TMap, TBasemap> {
 
   @visibleForTesting
   void notifyMapViewReady() => _onMapViewReady();
+
+  @visibleForTesting
+  void retryMapAttachment() => _attachMapIfReady();
 
   @visibleForTesting
   bool get viewReady => _viewReady;
@@ -289,6 +293,7 @@ mixin EsriMapInitialReadiness<TResource> {
   LoadStatus initialResourceLoadStatus(TResource resource);
   Object? initialResourceLoadError(TResource resource);
   Future<void> loadInitialMapResource(TResource resource);
+  Future<void> retryInitialMapResource(TResource resource);
   DrawStatus get initialMapDrawStatus;
   Object? get initialMapGeoModelError;
   EsriMapInitialLayerState? initialLayerViewState(TResource layer);
@@ -432,6 +437,22 @@ mixin EsriMapInitialReadiness<TResource> {
       onInitialMapChanged();
     }
   }
+}
+
+/// Screen-owned retry wait, separate from configuration and SDK load futures.
+mixin EsriMapStartupRetry<TResource> on EsriMapInitialReadiness<TResource> {
+  bool get isStartupRetryMapCreated;
+  Future<void> initializeStartupRetryMap();
+  void attachStartupRetryMap();
+  void onStartupRetryChanged();
+
+  bool get isStartupRetryPending => false;
+
+  Future<void> retryStartup() => Future.value();
+
+  void notifyStartupRetryStateChanged() {}
+
+  void disposeStartupRetry() {}
 }
 
 /// Screen-owned visible startup wait with SDK-free lifecycle/navigation tests.
@@ -727,6 +748,9 @@ class _EsriMapState extends State<EsriMap>
 
   @override
   Future<void> loadInitialMapResource(Loadable resource) => resource.load();
+
+  @override
+  Future<void> retryInitialMapResource(Loadable resource) => resource.retryLoad();
 
   @override
   DrawStatus get initialMapDrawStatus => _mapViewController.drawStatus;
