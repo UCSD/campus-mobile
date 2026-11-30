@@ -441,18 +441,69 @@ mixin EsriMapInitialReadiness<TResource> {
 
 /// Screen-owned retry wait, separate from configuration and SDK load futures.
 mixin EsriMapStartupRetry<TResource> on EsriMapInitialReadiness<TResource> {
+  Completer<void>? _startupRetryWait;
+  bool _startupRetryDisposed = false;
+
   bool get isStartupRetryMapCreated;
   Future<void> initializeStartupRetryMap();
   void attachStartupRetryMap();
   void onStartupRetryChanged();
 
-  bool get isStartupRetryPending => false;
+  bool get isStartupRetryPending => _startupRetryWait != null;
 
-  Future<void> retryStartup() => Future.value();
+  @visibleForTesting
+  Future<void> retryStartup() => _retryStartup();
 
-  void notifyStartupRetryStateChanged() {}
+  Future<void> _retryStartup() {
+    final pending = _startupRetryWait;
+    if (pending != null) return pending.future;
+    if (!isInitialMapLive || _startupRetryDisposed || initialMapReady) return Future.value();
 
-  void disposeStartupRetry() {}
+    // Publish the wait before feedback or SDK callbacks can reenter Reload.
+    final wait = Completer<void>();
+    _startupRetryWait = wait;
+    clearInitialMapFeedback();
+    if (_isCurrentStartupRetry(wait)) {
+      onStartupRetryChanged();
+      _runStartupRetry(wait);
+    }
+    return wait.future;
+  }
+
+  bool _isCurrentStartupRetry(Completer<void> wait) =>
+      isInitialMapLive && !_startupRetryDisposed && identical(_startupRetryWait, wait);
+
+  Future<void> _runStartupRetry(Completer<void> wait) async {
+    try {
+      if (!isStartupRetryMapCreated) await initializeStartupRetryMap();
+      if (!_isCurrentStartupRetry(wait)) return;
+      if (!isInitialMapAttached) attachStartupRetryMap();
+      if (!_isCurrentStartupRetry(wait)) return;
+      observeInitialMap();
+      notifyStartupRetryStateChanged();
+    } catch (error) {
+      if (_isCurrentStartupRetry(wait)) reportInitialMapFailure(error);
+    }
+  }
+
+  void notifyStartupRetryStateChanged() {
+    if (!isInitialMapLive || _startupRetryDisposed) return;
+    if (initialMapReady || initialMapError != null) _finishStartupRetry();
+  }
+
+  void _finishStartupRetry({bool notify = true}) {
+    final wait = _startupRetryWait;
+    if (wait == null) return;
+    _startupRetryWait = null;
+    wait.complete();
+    if (notify && isInitialMapLive && !_startupRetryDisposed) onStartupRetryChanged();
+  }
+
+  void disposeStartupRetry() {
+    if (_startupRetryDisposed) return;
+    _startupRetryDisposed = true;
+    _finishStartupRetry(notify: false);
+  }
 }
 
 /// Screen-owned visible startup wait with SDK-free lifecycle/navigation tests.
