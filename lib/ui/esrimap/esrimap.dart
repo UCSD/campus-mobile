@@ -30,6 +30,7 @@ import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_s
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_search_bar.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_suggestions_panel.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_callout_content.dart';
+import 'package:campus_mobile_experimental/ui/esrimap/search_prefetch_cache.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:provider/provider.dart';
@@ -63,6 +64,7 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
   late final ArcGISMap _map;
   final _graphicsOverlay = GraphicsOverlay();
   final _routeGraphicsOverlay = GraphicsOverlay();
+  final _poiGraphicsOverlay = GraphicsOverlay();
 
   final _searchController = TextEditingController();
   final _fromController = TextEditingController();
@@ -73,6 +75,8 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
   final _toFocusNode = FocusNode();
 
   final _categorySheetController = DraggableScrollableController();
+  // A sheet swap mounts the new sheet before the old one is disposed.
+  final _poiSheetController = DraggableScrollableController();
   final _detailSheetMinimized = ValueNotifier<bool>(false);
 
   // ---------------------------------------------------------------------------
@@ -83,6 +87,11 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
 
   // Search State
   static const _MINIMUM_SEARCH_LOADING_DURATION = Duration(milliseconds: 400);
+  static const EsriSearchCategory _pointsOfInterestCategory = EsriSearchCategory(
+    label: 'Points of Interest',
+    icon: Icons.place,
+    poiClassValue: 'pointsOfInterest',
+  );
   List<MapSearchResult> _searchResults = [];
   List<String> _allPoiClasses = [];
   List<String> _matchingPoiClasses = [];
@@ -92,6 +101,7 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
   List<MapSearchResult> _recentSearches = [];
   Timer? _searchDebounce;
   int _searchRequestId = 0;
+  final SearchPrefetchCache _prefetch = SearchPrefetchCache();
 
   // Active Category & Pin Plotting State
   MapSearchResult? _selectedResultValue;
@@ -106,6 +116,10 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
   List<MapSearchResult> _allCategoryResults = [];
   bool _showCategoryList = false;
   EsriSearchCategory? _activeCategory;
+
+  // Points of Interest layer state
+  List<MapSearchResult> _poiResults = [];
+  bool _showPoiSheet = false;
 
   // FAB & Viewpoint State
   // FAB & Viewpoint State
@@ -245,6 +259,8 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
     if (isGraphicsOverlayMissing) _mapViewController.graphicsOverlays.add(_graphicsOverlay);
     final isRouteOverlayMissing = !_mapViewController.graphicsOverlays.contains(_routeGraphicsOverlay);
     if (isRouteOverlayMissing) _mapViewController.graphicsOverlays.add(_routeGraphicsOverlay);
+    final isPoiOverlayMissing = !_mapViewController.graphicsOverlays.contains(_poiGraphicsOverlay);
+    if (isPoiOverlayMissing) _mapViewController.graphicsOverlays.add(_poiGraphicsOverlay);
 
     // Configure location display settings
     _mapViewController.locationDisplay.dataSource = _locationDataSource;
@@ -326,6 +342,7 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
   void dispose() {
     _searchDebounce?.cancel();
     _categorySheetController.dispose();
+    _poiSheetController.dispose();
     _detailSheetMinimized.dispose();
     _searchController.dispose();
     _fromController.dispose();
@@ -509,6 +526,12 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
     final isEntryNull = entry == null;
     if (isEntryNull) return;
 
+    final isPointsOfInterest = entry.source == 'poiList';
+    if (isPointsOfInterest) {
+      await _togglePointsOfInterest(key);
+      return;
+    }
+
     final isAlreadyVisible = _layerVisible[key] == true;
     if (isAlreadyVisible) {
       _layerTimers[key]?.cancel();
@@ -556,6 +579,49 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
     setState(() {
       _layerVisible[key] = true;
       _layerLoading[key] = false;
+    });
+  }
+
+  Future<void> _togglePointsOfInterest(String key) async {
+    if (_layerLoading[key] == true) return;
+    if (_layerVisible[key] == true) {
+      _turnOffPointsOfInterest(key);
+      return;
+    }
+
+    setState(() => _layerLoading[key] = true);
+
+    try {
+      final results = await EsriMapSearchService.loadPointsOfInterest();
+      if (!mounted) return;
+
+      setState(() {
+        _poiResults = results;
+        _showPoiSheet = false;
+        _layerVisible[key] = results.isNotEmpty;
+        _layerLoading[key] = false;
+      });
+      _plotPoiResultsOnMap();
+      _zoomToResults(results);
+    } catch (e) {
+      debugPrint('Failed to load points of interest: $e');
+      if (!mounted) return;
+      setState(() {
+        _layerVisible[key] = false;
+        _layerLoading[key] = false;
+      });
+    }
+  }
+
+  void _turnOffPointsOfInterest(String key) {
+    _closePoiSheet();
+    final detailShowsPoi = _poiResults.contains(_selectedResult);
+    _poiGraphicsOverlay.graphics.clear();
+    setState(() {
+      _poiResults = [];
+      _layerVisible[key] = false;
+      _layerLoading[key] = false;
+      if (detailShowsPoi) _selectedResult = null;
     });
   }
 
@@ -900,10 +966,55 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
     });
   }
 
-  void _cancelPendingSearch() {
+  void _cancelSearchDebounce() {
     _searchDebounce?.cancel();
     _searchDebounce = null;
+  }
+
+  void _cancelPendingSearch() {
+    _cancelSearchDebounce();
+    _prefetch.clear();
     _searchRequestId++;
+  }
+
+  /// Local, synchronous category matches for the current query.
+  List<String> _localCategoryMatches(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return const [];
+    final matched = _allPoiClasses.where((c) => c.toLowerCase().contains(q)).toList();
+    for (final cat in _categories) {
+      final value = cat.poiClassValue;
+      if (value.toLowerCase().contains(q) && !matched.contains(value)) {
+        matched.insert(0, value);
+      }
+    }
+    return matched;
+  }
+
+  /// Refreshes suggestions while typing; the map commit waits for submit.
+  void _onMainQueryChanged(String text) {
+    _cancelPendingSearch();
+    final q = text.trim();
+    if (q.isNotEmpty) {
+      _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+        _searchDebounce = null;
+        if (mounted && _focusNode.hasFocus) _prefetch.start(q, _fetchSearchResults(q));
+      });
+    }
+    setState(() {
+      _isSearching = false;
+      _showSuggestions = false;
+      _matchingPoiClasses = _localCategoryMatches(text);
+    });
+  }
+
+  /// Commits the typed query: plots results and closes the keyboard.
+  void _submitSearch(String text) {
+    final q = text.trim();
+    if (q.isEmpty) return;
+    _cancelSearchDebounce();
+    _focusNode.unfocus();
+    _performSearch(q, ++_searchRequestId);
   }
 
   Future<void> _waitForMinimumSearchLoadingTime(Stopwatch stopwatch) async {
@@ -911,12 +1022,24 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
     if (remaining > Duration.zero) await Future.delayed(remaining);
   }
 
+  /// Fetches buildings and POIs concurrently, unsorted.
+  Future<List<MapSearchResult>> _fetchSearchResults(String query) async {
+    final results = await Future.wait([
+      EsriMapSearchService.queryBuildings(query),
+      EsriMapSearchService.queryPOIs(query),
+    ]);
+    return [...results[0], ...results[1]];
+  }
+
   /// Text search: queries buildings and POIs concurrently.
   Future<void> _performSearch(String query, int requestId) async {
     final loadingStopwatch = Stopwatch()..start();
-    final q = query.toLowerCase();
-    final matched = _allPoiClasses.where((c) => c.toLowerCase().contains(q)).toList();
+    final q = query.trim().toLowerCase();
+    final matched = _localCategoryMatches(query);
 
+    final prefetch = _showRouteFields ? null : _prefetch.lookup(query);
+    final readyResults = prefetch?.result;
+    _prefetch.clear();
     for (final cat in _categories) {
       final matchesCat =
           (cat.poiClassValue.toLowerCase().contains(q) || cat.label.toLowerCase().contains(q)) &&
@@ -925,24 +1048,26 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
     }
 
     setState(() {
-      _isSearching = true;
+      _isSearching = readyResults == null;
       _showResults = _showRouteFields;
       _showSuggestions = false;
       _selectedResult = null;
-      _matchingPoiClasses = matched;
+      _showPoiSheet = false;
+      if (_showRouteFields) _matchingPoiClasses = matched;
     });
 
     var merged = <MapSearchResult>[];
-    try {
-      final results = await Future.wait([
-        EsriMapSearchService.queryBuildings(query),
-        EsriMapSearchService.queryPOIs(query),
-      ]);
-      merged = [...results[0], ...results[1]];
-    } catch (e) {
-      debugPrint('Search error: $e');
+    if (readyResults != null) {
+      merged = readyResults;
+    } else {
+      final pending = (prefetch != null && !prefetch.failed) ? prefetch.pending : _fetchSearchResults(query);
+      try {
+        merged = await pending;
+      } catch (e) {
+        debugPrint('Search error: $e');
+      }
+      await _waitForMinimumSearchLoadingTime(loadingStopwatch);
     }
-    await _waitForMinimumSearchLoadingTime(loadingStopwatch);
     final isStale = !mounted || requestId != _searchRequestId;
     if (isStale) return;
 
@@ -1003,6 +1128,7 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
       _matchingPoiClasses = [];
       _selectedResult = null;
       _showCategoryList = false;
+      _showPoiSheet = false;
       _activeCategory = category;
       _searchController.text = category.label;
     });
@@ -1231,6 +1357,20 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
     }
   }
 
+  void _plotPoiResultsOnMap() {
+    _poiGraphicsOverlay.graphics.clear();
+    for (int i = 0; i < _poiResults.length; i++) {
+      final result = _poiResults[i];
+      final point = ArcGISPoint(x: result.longitude, y: result.latitude, spatialReference: SpatialReference.wgs84);
+      final graphic = Graphic(
+        geometry: point,
+        symbol: SimpleMarkerSymbol(style: SimpleMarkerSymbolStyle.circle, color: Colors.purple, size: 14),
+      );
+      graphic.attributes['resultIndex'] = i;
+      _poiGraphicsOverlay.graphics.add(graphic);
+    }
+  }
+
   void _zoomToResults(List<MapSearchResult> results) {
     final isResultsEmpty = results.isEmpty;
     if (isResultsEmpty) return;
@@ -1266,6 +1406,7 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
   void _dismissCallout() {
     _mapViewController.callout.dismiss();
     _graphicsOverlay.clearSelection();
+    _poiGraphicsOverlay.clearSelection();
   }
 
   void _seeAllCategoryResults() {
@@ -1393,6 +1534,30 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
       debugPrint('Identify error: $e');
     }
 
+    try {
+      final poiIdentifyResult = await _mapViewController.identifyGraphicsOverlay(
+        _poiGraphicsOverlay,
+        screenPoint: screenPoint,
+        tolerance: 12.0,
+        maximumResults: 1,
+      );
+
+      if (poiIdentifyResult.graphics.isNotEmpty) {
+        isRequestFinished = true;
+        if (mounted)
+          setState(() {
+            _loadingLocation = null;
+          });
+        final tappedGraphic = poiIdentifyResult.graphics.first;
+        final index = tappedGraphic.attributes['resultIndex'] as int?;
+        final isValidResultIndex = index != null && index >= 0 && index < _poiResults.length;
+        if (isValidResultIndex) _handlePoiPinTap(_poiResults[index], tappedGraphic);
+        return;
+      }
+    } catch (e) {
+      debugPrint('POI identify error: $e');
+    }
+
     if (mapPoint != null) {
       final wgs84Point =
           GeometryEngine.project(mapPoint, outputSpatialReference: SpatialReference.wgs84) as ArcGISPoint?;
@@ -1438,6 +1603,7 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
     final availabilityProvider = Provider.of<AvailabilityDataProvider>(context, listen: false);
 
     _graphicsOverlay.clearSelection();
+    _poiGraphicsOverlay.clearSelection();
     graphic.isSelected = true;
     _mapViewController.callout.showCalloutForGeoElement(
       graphic,
@@ -1473,6 +1639,45 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
     _showCalloutForGraphic(result, graphic);
 
     _selectResultFromPin(result, updateSearchText: false);
+  }
+
+  void _handlePoiPinTap(MapSearchResult result, Graphic graphic) {
+    if (_showRouteFields) {
+      _handlePinTap(result, graphic);
+      return;
+    }
+
+    _showCalloutForGraphic(result, graphic);
+    setState(() {
+      _selectedResult = result;
+      _showCategoryList = false;
+      _showPoiSheet = true;
+    });
+  }
+
+  void _closePoiSheet() {
+    _dismissCallout();
+    final canReopenSearchList = _allCategoryResults.isNotEmpty && !_showRouteFields && !_hasRoute && !_routeFailed;
+    setState(() {
+      _showPoiSheet = false;
+      _showCategoryList = canReopenSearchList;
+    });
+    if (!canReopenSearchList) _collapsePoiSheet();
+  }
+
+  void _collapsePoiSheet() {
+    if (!_poiSheetController.isAttached) return;
+    _poiSheetController.animateTo(0.15, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+  }
+
+  void _selectResultFromPoiList(MapSearchResult result) {
+    final index = _poiResults.indexOf(result);
+    final isOutOfBounds = index < 0 || index >= _poiGraphicsOverlay.graphics.length;
+    if (isOutOfBounds) {
+      _selectResultFromPin(result);
+      return;
+    }
+    _handlePinTap(result, _poiGraphicsOverlay.graphics[index]);
   }
 
   void _selectResultFromList(MapSearchResult result) {
@@ -1534,6 +1739,7 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
       _showResults = false;
       _showSuggestions = false;
       _showCategoryList = false;
+      _showPoiSheet = false;
     });
     _focusNode.unfocus();
     _addToRecentSearches(result);
@@ -1541,8 +1747,13 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
 
   void _closeDetail() {
     _dismissCallout();
-    final canShowCategoryResults = _allCategoryResults.isNotEmpty && !_showRouteFields && !_hasRoute && !_routeFailed;
-    if (canShowCategoryResults) {
+    final canReopenList = !_showRouteFields && !_hasRoute && !_routeFailed;
+    if (canReopenList && _poiResults.contains(_selectedResult)) {
+      setState(() {
+        _selectedResult = null;
+        _showPoiSheet = true;
+      });
+    } else if (canReopenList && _allCategoryResults.isNotEmpty) {
       setState(() {
         _selectedResult = null;
         _showCategoryList = true;
@@ -1719,6 +1930,7 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
       _isSearching = false;
       _showSuggestions = false;
       _showCategoryList = false;
+      _showPoiSheet = false;
       _activeCategory = null;
       _selectedResult = null;
       _lastSelectedResult = null;
@@ -1781,6 +1993,7 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
       _isRouting = true;
       _routeFailed = false;
       _travelMode = mode;
+      _showPoiSheet = false;
     });
 
     var userLatLng = originLatLng;
@@ -2124,14 +2337,66 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
       setState(() => _showLayersPanel = false);
       return;
     }
-    final isCategoryListOpen = _showCategoryList && _selectedResult == null;
-    if (isCategoryListOpen) {
-      final isAttached = _categorySheetController.isAttached;
+    final isSheetOpen = (_showCategoryList || _showPoiSheet) && _selectedResult == null;
+    if (isSheetOpen) {
+      final sheetController = _showPoiSheet ? _poiSheetController : _categorySheetController;
+      final isAttached = sheetController.isAttached;
       if (isAttached)
-        _categorySheetController.animateTo(0.15, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+        sheetController.animateTo(0.15, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
     }
     final isSelectedResultOpen = _selectedResult != null;
     if (isSelectedResultOpen) _detailSheetMinimized.value = true;
+  }
+
+  /// Builds invisible accessibility targets for the given plotted pins.
+  List<Widget> _buildPinSemanticsNodes(
+    List<MapSearchResult> results,
+    GraphicsOverlay overlay,
+    void Function(MapSearchResult result, Graphic graphic) onTap,
+    BoxConstraints constraints,
+  ) {
+    final semanticsNodes = <Widget>[];
+    final vp = _mapViewController.getCurrentViewpoint(ViewpointType.boundingGeometry);
+    final mapSr = vp?.targetGeometry.spatialReference;
+
+    for (int i = 0; i < results.length; i++) {
+      final result = results[i];
+      var mapPoint = ArcGISPoint(x: result.longitude, y: result.latitude, spatialReference: SpatialReference.wgs84);
+      final hasValidSpatialReference = mapSr != null && mapPoint.spatialReference != null;
+      if (hasValidSpatialReference) {
+        try {
+          final proj = GeometryEngine.project(mapPoint, outputSpatialReference: mapSr);
+          mapPoint = proj as ArcGISPoint;
+        } catch (_) {}
+      }
+
+      final screenPt = _mapViewController.locationToScreen(mapPoint: mapPoint);
+      // Keep within visible bounds roughly
+      final isWithinHorizontalBounds = screenPt.dx >= -50 && screenPt.dx <= constraints.maxWidth + 50;
+      final isWithinVerticalBounds = screenPt.dy >= -50 && screenPt.dy <= constraints.maxHeight + 50;
+      if (isWithinHorizontalBounds && isWithinVerticalBounds) {
+        semanticsNodes.add(
+          Positioned(
+            left: screenPt.dx - 24,
+            top: screenPt.dy - 48,
+            child: Semantics(
+              label: 'Map pin: ${result.name}',
+              hint: 'Double tap to view details.',
+              button: true,
+              onTap: () {
+                if (i < overlay.graphics.length) {
+                  onTap(result, overlay.graphics[i]);
+                } else {
+                  _selectResultFromPin(result);
+                }
+              },
+              child: const SizedBox(width: 48, height: 48),
+            ),
+          ),
+        );
+      }
+    }
+    return semanticsNodes;
   }
 
   // ---------------------------------------------------------------------------
@@ -2233,6 +2498,12 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final keyboardVisible = MediaQuery.of(context).viewInsets.bottom > 0;
     final shouldShowCatListPanel = _showCategoryList && _allCategoryResults.isNotEmpty;
+    final shouldShowPoiListPanel =
+        (_showPoiSheet || (!_isSearching && !_showSuggestions && _sceneMode == 'default')) &&
+        _poiResults.isNotEmpty &&
+        _selectedResult == null &&
+        !shouldShowCatListPanel &&
+        !_showRouteFields;
 
     final isDefaultScene = _sceneMode == 'default';
     final isBuilding3dScene = _sceneMode == 'building3d';
@@ -2240,7 +2511,8 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
 
     final indexedStackIndex = isBuilding3dScene ? 1 : (isDroneViewScene ? 2 : 0);
 
-    final shouldShowScaleBar = _sceneMode == 'default' && _selectedResult == null && !shouldShowCatListPanel;
+    final shouldShowScaleBar =
+        _sceneMode == 'default' && _selectedResult == null && !shouldShowCatListPanel && !shouldShowPoiListPanel;
     final isFabVisible =
         !_hasNetworkError &&
         !keyboardVisible &&
@@ -2249,9 +2521,10 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
         !shouldShowCatListPanel &&
         !_showSuggestions &&
         !_showResults;
+    final isBottomChromeVisible = isFabVisible && !shouldShowPoiListPanel;
     final isLayersPanelVisible = _showLayersPanel && _config != null;
     final isSearchEnabledAndDefault = FeatureFlags.MAP_SEARCH_ENABLED && isDefaultScene && !_hasNetworkError;
-    final hasValidResults = _mappedResults.isNotEmpty && !_hasNetworkError;
+    final hasMappableResults = (_mappedResults.isNotEmpty || _poiResults.isNotEmpty) && !_hasNetworkError;
 
     return Scaffold(
       body: LayoutBuilder(
@@ -2310,64 +2583,24 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
               ),
 
               // Hidden Semantics nodes for Map Pins / Graphics
-              if (hasValidResults && isDefaultScene)
+              if (hasMappableResults && isDefaultScene)
                 Builder(
-                  builder: (context) {
-                    final List<Widget> semanticsNodes = [];
-                    final vp = _mapViewController.getCurrentViewpoint(ViewpointType.boundingGeometry);
-                    final mapSr = vp?.targetGeometry.spatialReference;
-
-                    for (int i = 0; i < _mappedResults.length; i++) {
-                      final result = _mappedResults[i];
-                      var mapPoint = ArcGISPoint(
-                        x: result.longitude,
-                        y: result.latitude,
-                        spatialReference: SpatialReference.wgs84,
-                      );
-                      final hasValidSpatialReference = mapSr != null && mapPoint.spatialReference != null;
-                      if (hasValidSpatialReference) {
-                        try {
-                          final proj = GeometryEngine.project(mapPoint, outputSpatialReference: mapSr);
-                          mapPoint = proj as ArcGISPoint;
-                        } catch (_) {}
-                      }
-
-                      final screenPt = _mapViewController.locationToScreen(mapPoint: mapPoint);
-                      // Keep within visible bounds roughly
-                      final isWithinHorizontalBounds = screenPt.dx >= -50 && screenPt.dx <= constraints.maxWidth + 50;
-                      final isWithinVerticalBounds = screenPt.dy >= -50 && screenPt.dy <= constraints.maxHeight + 50;
-                      if (isWithinHorizontalBounds && isWithinVerticalBounds) {
-                        semanticsNodes.add(
-                          Positioned(
-                            left: screenPt.dx - 24,
-                            top: screenPt.dy - 48,
-                            child: Semantics(
-                              label: 'Map pin: ${result.name}',
-                              hint: 'Double tap to view details.',
-                              button: true,
-                              onTap: () {
-                                if (i < _graphicsOverlay.graphics.length) {
-                                  _handlePinTap(result, _graphicsOverlay.graphics[i]);
-                                } else {
-                                  _selectResultFromPin(result);
-                                }
-                              },
-                              child: const SizedBox(width: 48, height: 48),
-                            ),
-                          ),
-                        );
-                      }
-                    }
-                    return Semantics(
-                      sortKey: const OrdinalSortKey(4.0),
-                      child: Stack(children: semanticsNodes),
-                    );
-                  },
+                  key: const Key('esri_pin_semantics'),
+                  builder: (context) => Semantics(
+                    sortKey: const OrdinalSortKey(4.0),
+                    child: Stack(
+                      children: [
+                        ..._buildPinSemanticsNodes(_mappedResults, _graphicsOverlay, _handlePinTap, constraints),
+                        ..._buildPinSemanticsNodes(_poiResults, _poiGraphicsOverlay, _handlePoiPinTap, constraints),
+                      ],
+                    ),
+                  ),
                 ),
 
               // Map controls stay behind search and slide-over panels.
               if (isFabVisible)
                 Positioned(
+                  key: const Key('esri_fab_cluster'),
                   top: MediaQuery.of(context).padding.top + 68,
                   right: 16,
                   child: Semantics(
@@ -2389,8 +2622,9 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
                 ),
 
               // Bottom-right center-on-me button
-              if (isFabVisible && _sceneMode == 'default')
+              if (isBottomChromeVisible && _sceneMode == 'default')
                 Builder(
+                  key: const Key('esri_location_fab'),
                   builder: (context) {
                     double? screenAngle;
                     bool isUserVisible = false;
@@ -2445,6 +2679,7 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
 
               if (_loadingLocation != null)
                 Builder(
+                  key: const Key('esri_loading_location'),
                   builder: (context) {
                     final screenPt = _mapViewController.locationToScreen(mapPoint: _loadingLocation!);
                     return Positioned(
@@ -2474,6 +2709,7 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
               // Floating top search bar & suggestion panel
               if (isSearchEnabledAndDefault)
                 Positioned(
+                  key: const Key('esri_search_bar'),
                   top: 8,
                   left: 12,
                   right: 12,
@@ -2495,7 +2731,8 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
                           isSearching: _isSearching,
                           searchResults: _searchResults,
                           matchingPoiClasses: _matchingPoiClasses,
-                          onPerformSearch: _queueSearch,
+                          onPerformSearch: _submitSearch,
+                          onChangeSearchText: _onMainQueryChanged,
                           onPerformClassSearch: _performClassSearch,
                           onSelectResult: _selectResult,
                           onClearSearch: _clearSearch,
@@ -2672,6 +2909,7 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
               // Category results list panel
               if (shouldShowCatListPanel)
                 Semantics(
+                  key: const Key('category_list_panel_wrapper'),
                   sortKey: const OrdinalSortKey(1.5),
                   child: EsriMapCategoryListPanel(
                     key: const Key('category_list_panel'),
@@ -2690,9 +2928,29 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
                   ),
                 ),
 
+              // Points of Interest list panel
+              if (shouldShowPoiListPanel)
+                Semantics(
+                  key: const Key('poi_list_panel_wrapper'),
+                  sortKey: const OrdinalSortKey(1.5),
+                  child: EsriMapCategoryListPanel(
+                    key: const Key('poi_list_panel'),
+                    controller: _poiSheetController,
+                    activeCategory: _pointsOfInterestCategory,
+                    allCategoryResults: _poiResults,
+                    viewportResults: EsriMapSearchService.filterToViewport(_poiResults, _getViewportEnvelopeWGS84()),
+                    userLocation: _getUserLatLng(),
+                    onClearSearch: _closePoiSheet,
+                    onSeeAllResults: () => _zoomToResults(_poiResults),
+                    onSelectResult: _selectResultFromPoiList,
+                    iconForResult: _iconForResult,
+                  ),
+                ),
+
               // Dynamic Google Maps-style Scale Bar Indicator
               if (shouldShowScaleBar)
                 Positioned(
+                  key: const Key('esri_scale_bar'),
                   bottom: 24,
                   right: 16,
                   child: Semantics(
@@ -2702,8 +2960,9 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
                 ),
 
               // Transit Legend
-              if (_layerVisible['tritonTransit'] == true && isFabVisible)
+              if (_layerVisible['tritonTransit'] == true && isBottomChromeVisible)
                 Positioned(
+                  key: const Key('esri_transit_legend'),
                   bottom: 16,
                   left: 8,
                   child: Semantics(sortKey: const OrdinalSortKey(9.0), child: _buildTransitLegend()),
@@ -2711,6 +2970,7 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
 
               // Selected Result Detail Slide-over
               AnimatedSwitcher(
+                key: const Key('esri_detail_switcher'),
                 duration: const Duration(milliseconds: 300),
                 switchInCurve: Curves.easeOutQuart,
                 switchOutCurve: Curves.easeInQuart,
@@ -2771,6 +3031,7 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
               // Basemap & Operational Layer Selector Panel
               if (isLayersPanelVisible) ...[
                 Positioned.fill(
+                  key: const Key('esri_layers_scrim'),
                   child: Semantics(
                     sortKey: const OrdinalSortKey(1.7),
                     button: true,
@@ -2782,12 +3043,13 @@ class _EsriMapState extends State<EsriMap> with AutomaticKeepAliveClientMixin {
                   ),
                 ),
                 EsriMapLayersPanel(
+                  key: const Key('esri_layers_panel'),
                   config: _config!,
                   currentBasemapType: _currentBasemapType,
                   currentSceneKey: _sceneMode,
                   layerVisible: _layerVisible,
                   layerLoading: _layerLoading,
-                  hideSceneSwitcher: _selectedResult != null || _showCategoryList,
+                  hideSceneSwitcher: _selectedResult != null || _showCategoryList || _showPoiSheet,
                   onSwitchBasemap: _switchBasemap,
                   onSetSceneMode: _setSceneMode,
                   onToggleLayer: _toggleLayer,
