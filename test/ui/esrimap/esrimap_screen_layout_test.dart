@@ -39,13 +39,11 @@ void main() {
       await tester.pumpWidget(_app(probe, active: active, loading: true));
       expect(probe.state, same(state));
       expect(probe.constraints, BoxConstraints.tight(available));
-      expect(find.byType(CircularProgressIndicator), active ? findsOneWidget : findsNothing);
-      if (active) {
-        expect(
-          tester.getCenter(find.byType(CircularProgressIndicator)),
-          tester.getCenter(find.byType(EsriMapViewport)),
-        );
-      }
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(
+        find.byWidgetPredicate((widget) => widget is Semantics && widget.properties.label == 'Loading map'),
+        active ? findsOneWidget : findsNothing,
+      );
     }
 
     await tester.pumpWidget(_app(probe));
@@ -73,7 +71,11 @@ void main() {
 
     await tester.pumpWidget(_app(probe, loading: true));
     expect(find.text(error), findsNothing);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(
+      find.byWidgetPredicate((widget) => widget is Semantics && widget.properties.label == 'Loading map'),
+      findsOneWidget,
+    );
     expect(probe.state, same(state));
     expect(probe.creations, 1);
     expect(probe.disposals, 0);

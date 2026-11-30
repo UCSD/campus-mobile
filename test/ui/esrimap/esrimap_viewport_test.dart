@@ -140,7 +140,7 @@ void main() {
     expect(probe.creations, 1);
   });
 
-  testWidgets('shows centered accessible loading only on an active unready Map tab', (tester) async {
+  testWidgets('announces loading without a visible spinner only on an active unready Map tab', (tester) async {
     final probe = _MapProbe();
     await tester.pumpWidget(_buildApp(probe, isActiveTab: false, isLoading: true));
     await tester.pump();
@@ -149,17 +149,36 @@ void main() {
     expect(find.byType(CircularProgressIndicator, skipOffstage: false), findsNothing);
 
     await tester.pumpWidget(_buildApp(probe, isLoading: true));
-    final indicatorFinder = find.byType(CircularProgressIndicator);
-    expect(indicatorFinder, findsOneWidget);
-    expect(tester.widget<CircularProgressIndicator>(indicatorFinder).semanticsLabel, 'Loading map');
-    expect(tester.getCenter(indicatorFinder), tester.getCenter(find.byType(EsriMapViewport)));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    final loadingFeedback = find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.label == 'Loading map',
+    );
+    expect(loadingFeedback, findsOneWidget);
+    expect(tester.widget<Semantics>(loadingFeedback).properties.liveRegion, isTrue);
     expect(probe.state, same(originalState));
 
     await tester.pumpWidget(_buildApp(probe));
     expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(loadingFeedback, findsNothing);
     expect(probe.state, same(originalState));
     expect(probe.creations, 1);
     expect(probe.disposals, 0);
+  });
+
+  testWidgets('initial loading reserves the map before deferred mounting without painting a spinner', (tester) async {
+    final probe = _MapProbe();
+    await tester.pumpWidget(_buildApp(probe, isLoading: true));
+    expect(probe.creations, 0);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    final size = tester.getSize(find.byType(EsriMapViewport));
+    expect(size.width, greaterThan(0));
+    expect(size.height, greaterThan(0));
+
+    await tester.pump();
+    expect(probe.creations, 1);
+    expect(probe.constraints, BoxConstraints.tight(size));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('overlays errors and disables pending retries without replacing the map', (tester) async {
@@ -268,7 +287,7 @@ void main() {
       await tapMap();
       expect(taps, 0);
       expect(pointerDowns, 0);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
       await tester.pumpWidget(app(error: 'Startup failed'));
       await tapMap();
       expect(taps, 0);
