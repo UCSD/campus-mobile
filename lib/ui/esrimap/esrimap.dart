@@ -102,7 +102,7 @@ Widget buildEsriMapViewport({
 mixin EsriMapInitialization<TMap, TBasemap> {
   late final TMap _map;
   final Map<BasemapType, TBasemap> _basemaps = {};
-  var _mapReadyCompleter = Completer<void>();
+  Future<void>? _configurationFuture;
   bool _viewReady = false;
   bool _mapCreated = false;
   bool _mapAttached = false;
@@ -135,18 +135,31 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   @visibleForTesting
   Map<BasemapType, TBasemap> get cachedBasemaps => Map.unmodifiable(_basemaps);
 
-  Future<void> _fetchConfigThenInit() async {
-    onMapInitializationStarted();
-    if (_mapReadyCompleter.isCompleted) _mapReadyCompleter = Completer<void>();
+  Future<void> _fetchConfigThenInit() {
+    final pending = _configurationFuture;
+    if (pending != null) return pending;
+    if (!isMapInitializationLive) return Future.value();
+
+    // Store the attempt before invoking callbacks that may throw synchronously.
+    final attempt = Completer<void>();
+    _configurationFuture = attempt.future;
+    _runConfigurationAttempt(attempt);
+    return attempt.future;
+  }
+
+  Future<void> _runConfigurationAttempt(Completer<void> attempt) async {
     try {
+      onMapInitializationStarted();
       final config = await fetchMapConfiguration();
       if (!isMapInitializationLive) return;
       onMapConfigurationReceived(config);
       _initMap(config);
       onMapInitializationSucceeded();
     } catch (e) {
-      onMapInitializationFailed(e);
-      if (!_mapReadyCompleter.isCompleted) _mapReadyCompleter.completeError(e);
+      if (isMapInitializationLive) onMapInitializationFailed(e);
+    } finally {
+      _configurationFuture = null;
+      attempt.complete();
     }
   }
 
@@ -161,7 +174,6 @@ mixin EsriMapInitialization<TMap, TBasemap> {
     _map = createInitialMap(_basemaps[BasemapType.defaultMap]!);
     configureInitialMap(_map);
     _mapCreated = true;
-    _mapReadyCompleter.complete();
   }
 }
 
@@ -367,9 +379,13 @@ class _EsriMapState extends State<EsriMap>
 
   /// Configures map view controller, auth handlers, graphics overlays, and viewpoint listeners when ready.
   void _onMapViewReady() async {
-    await _mapReadyCompleter.future;
+    _viewReady = true;
+    // Step 6 replaces this wait with attachment from either initialization order.
+    await _configurationFuture;
+    if (!mounted || !_mapCreated) return;
     _setupAgeAuthChallengeHandler();
     _mapViewController.arcGISMap = _map;
+    _mapAttached = true;
     _mapViewController.selectionProperties = SelectionProperties(color: const Color(0xFF34C759));
     _mapViewController.interactionOptions.rotateEnabled = true;
 
