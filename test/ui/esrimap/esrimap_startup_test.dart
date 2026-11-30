@@ -449,6 +449,13 @@ class _RetryProbe extends _VisibilityProbe with EsriMapStartupRetry<_FakeStartup
   void attachStartupRetryMap() => retryMapAttachment();
 
   @override
+  void onMapAttached() {
+    log.add('location start');
+    locationStarts++;
+    observeInitialMap(retryFailed: isStartupRetryPending);
+  }
+
+  @override
   Future<void> retryInitialMapResource(_FakeStartupResource resource) {
     retryLoads.add(resource);
     resource.status = LoadStatus.loading;
@@ -543,7 +550,13 @@ void main() {
       final map = probe.constructedMap!..camera = 'retained after attachment failure';
       probe.failAt = null;
       probe.setUsableState();
-      await probe.retryStartup();
+      probe.mapResource.status = LoadStatus.failedToLoad;
+      final reattachment = probe.retryStartup();
+      expect(probe.isStartupRetryPending, isTrue);
+      expect(probe.retryLoads, [probe.mapResource]);
+      probe.retryCompletions[probe.mapResource]!.complete();
+      await tester.pump();
+      await reattachment;
       expect(probe.initialMapReady, isTrue);
       expect(probe.initialMapError, isNull);
       expect(probe.constructedMap, same(map));

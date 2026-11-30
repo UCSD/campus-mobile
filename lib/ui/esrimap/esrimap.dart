@@ -327,11 +327,12 @@ mixin EsriMapInitialReadiness<TResource> {
   void observeInitialMap({bool retryFailed = false}) {
     if (!isInitialMapLive || !isInitialMapAttached || _initialMapReady || _observingInitialMap) return;
     _observingInitialMap = true;
+    final scheduled = <({TResource resource, Completer<void> attempt, bool retry})>[];
+    var nextLoad = 0;
     try {
       // Old failed statuses are expected until the queued retries start.
       if (!retryFailed) _checkInitialMapReady();
       if (_initialMapReady) return;
-      final scheduled = <({TResource resource, Completer<void> attempt, bool retry})>[];
       for (final resource in requiredInitialMapResources) {
         if (!isInitialMapLive || _initialMapReady) return;
         final status = initialResourceLoadStatus(resource);
@@ -346,6 +347,7 @@ mixin EsriMapInitialReadiness<TResource> {
       }
       // Publish every attempt before any SDK call can emit synchronous events.
       for (final load in scheduled) {
+        nextLoad++;
         if (!isInitialMapLive || _initialMapReady) {
           _initialMapLoadAttempts.remove(load.resource);
           _queuedInitialMapRetries.remove(load.resource);
@@ -358,6 +360,12 @@ mixin EsriMapInitialReadiness<TResource> {
     } catch (error) {
       reportInitialMapFailure(error);
     } finally {
+      // A status read can fail before dispatch; these placeholders own no SDK load.
+      for (final load in scheduled.skip(nextLoad)) {
+        _initialMapLoadAttempts.remove(load.resource);
+        _queuedInitialMapRetries.remove(load.resource);
+        load.attempt.complete();
+      }
       _observingInitialMap = false;
     }
   }
@@ -488,11 +496,11 @@ mixin EsriMapStartupRetry<TResource> on EsriMapInitialReadiness<TResource> {
     // Publish the wait before feedback or SDK callbacks can reenter Reload.
     final wait = Completer<void>();
     _startupRetryWait = wait;
-    if (_startupRenderingFailed) _renderingRecoveryUnavailable = true;
+    final renderingFailed = _startupRenderingFailed;
     clearInitialMapFeedback();
     if (_isCurrentStartupRetry(wait)) {
       onStartupRetryChanged();
-      _runStartupRetry(wait);
+      _runStartupRetry(wait, renderingFailed: renderingFailed);
     }
     return wait.future;
   }
@@ -500,9 +508,13 @@ mixin EsriMapStartupRetry<TResource> on EsriMapInitialReadiness<TResource> {
   bool _isCurrentStartupRetry(Completer<void> wait) =>
       isInitialMapLive && !_startupRetryDisposed && identical(_startupRetryWait, wait);
 
-  Future<void> _runStartupRetry(Completer<void> wait) async {
+  Future<void> _runStartupRetry(Completer<void> wait, {required bool renderingFailed}) async {
     try {
       if (!_isCurrentStartupRetry(wait)) return;
+      _renderingRecoveryUnavailable =
+          renderingFailed &&
+          isInitialMapAttached &&
+          requiredInitialMapResources.every((resource) => initialResourceLoadStatus(resource) == LoadStatus.loaded);
       if (!isStartupRetryMapCreated) await initializeStartupRetryMap();
       if (!_isCurrentStartupRetry(wait)) return;
       if (!isInitialMapAttached) attachStartupRetryMap();
