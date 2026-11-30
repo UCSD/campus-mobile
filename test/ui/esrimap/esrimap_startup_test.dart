@@ -709,6 +709,18 @@ void main() {
       probe.retryAttempts[dark]!.complete();
       await retry;
       expect(probe.selections, [BasemapType.dark]);
+      final reconstruction = _OptionalProbe()..ready = true;
+      reconstruction.basemapFactories[BasemapType.light] = () => Future.error(StateError('construction failed'));
+      await reconstruction.selectOptionalBasemap(BasemapType.light);
+      expect(reconstruction.basemapCache.containsKey(BasemapType.light), isFalse);
+      final recovered = _FakeStartupResource('recovered light');
+      reconstruction.basemapFactories[BasemapType.light] = () async => recovered;
+      final reconstruct = reconstruction.selectOptionalBasemap(BasemapType.light);
+      await _flushStartupCompletions();
+      recovered.succeed();
+      await reconstruct;
+      expect(reconstruction.constructions, ['light', 'light']);
+      expect(reconstruction.selections, [BasemapType.light]);
       probe.live = false;
       probe.disposeMapLifecycle();
       for (final resource in probe.loads.where((resource) => !resource.pending.isCompleted)) {
