@@ -423,21 +423,85 @@ mixin EsriMapInitialReadiness<TResource> {
 
 /// Screen-owned visible startup wait with SDK-free lifecycle/navigation tests.
 mixin EsriMapStartupVisibility on WidgetsBindingObserver {
+  BottomNavigationBarProvider? _startupNavigation;
+  WidgetsBinding? _startupObserverBinding;
+  AppLifecycleState? _startupLifecycleState;
+  Timer? _startupWaitTimer;
+  bool _startupVisibilityDisposed = false;
+
   WidgetsBinding get startupVisibilityBinding => WidgetsBinding.instance;
   bool get isStartupWaitLive;
   bool get isStartupWaitReady;
   bool get hasStartupWaitError;
   void onStartupWaitTimedOut();
 
-  bool get startupWaitPending => false;
+  bool get startupWaitPending => _startupWaitTimer != null;
 
-  void initializeStartupVisibility() {}
+  void initializeStartupVisibility() {
+    if (!isStartupWaitLive || _startupVisibilityDisposed || _startupObserverBinding != null) return;
+    final binding = startupVisibilityBinding;
+    _startupObserverBinding = binding;
+    binding.addObserver(this);
+    // A lifecycle event may already have occurred before this screen mounted.
+    _startupLifecycleState = binding.lifecycleState;
+    _syncStartupTimer();
+  }
 
-  void observeStartupNavigation(BottomNavigationBarProvider navigation) {}
+  void observeStartupNavigation(BottomNavigationBarProvider navigation) {
+    if (!isStartupWaitLive || _startupVisibilityDisposed) return;
+    if (!identical(_startupNavigation, navigation)) {
+      _startupNavigation?.removeListener(_onStartupNavigationChanged);
+      _startupNavigation = navigation;
+      navigation.addListener(_onStartupNavigationChanged);
+    }
+    _syncStartupTimer();
+  }
 
-  void notifyStartupWaitStateChanged() {}
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!isStartupWaitLive || _startupVisibilityDisposed) return;
+    _startupLifecycleState = state;
+    _syncStartupTimer();
+  }
 
-  void disposeStartupVisibility() {}
+  void _onStartupNavigationChanged() {
+    if (!isStartupWaitLive || _startupVisibilityDisposed) return;
+    _syncStartupTimer();
+  }
+
+  void notifyStartupWaitStateChanged() => _syncStartupTimer();
+
+  bool get _canRunStartupWait =>
+      isStartupWaitLive &&
+      !_startupVisibilityDisposed &&
+      _startupNavigation?.currentIndex == NavigatorConstants.MAP_TAB &&
+      _startupLifecycleState == AppLifecycleState.resumed &&
+      !isStartupWaitReady &&
+      !hasStartupWaitError;
+
+  void _syncStartupTimer() {
+    if (!_canRunStartupWait) {
+      _startupWaitTimer?.cancel();
+      _startupWaitTimer = null;
+      return;
+    }
+    // Progress, rebuilds, and repeated notifications retain the current deadline.
+    _startupWaitTimer ??= Timer(const Duration(seconds: 20), () {
+      _startupWaitTimer = null;
+      if (_canRunStartupWait) onStartupWaitTimedOut();
+    });
+  }
+
+  void disposeStartupVisibility() {
+    if (_startupVisibilityDisposed) return;
+    _startupVisibilityDisposed = true;
+    _startupWaitTimer?.cancel();
+    _startupWaitTimer = null;
+    _startupNavigation?.removeListener(_onStartupNavigationChanged);
+    _startupNavigation = null;
+    _startupObserverBinding?.removeObserver(this);
+    _startupObserverBinding = null;
+  }
 }
 
 /// Primary StatefulWidget for the interactive Esri Campus Map screen.
