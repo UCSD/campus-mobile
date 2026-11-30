@@ -151,7 +151,6 @@ Widget _app(
           children: [
             const SizedBox.expand(child: Text('Home')),
             Scaffold(
-              resizeToAvoidBottomInset: false,
               body: LayoutBuilder(
                 builder: (context, constraints) => buildEsriMapStack(
                   children: [
