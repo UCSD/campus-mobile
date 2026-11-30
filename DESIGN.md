@@ -1,6 +1,6 @@
 # Esri Map Stabilization
 
-Status: implementation in progress. The viewport is integrated into the Esri map screen and awaiting Step 4 human review. Startup readiness, retained-map retry, and lifecycle cleanup remain pending.
+Status: implementation in progress. Viewport integration is complete. Repeat-safe construction is implemented and awaiting Step 5 human review. Attachment, startup readiness, retained-map retry, and lifecycle cleanup remain pending.
 
 Baseline: `dev-esri-map`, commit `721072906`.
 
@@ -160,7 +160,7 @@ The user approved verifying and documenting Step 3 without adding forced failure
 
 ## Screen Integration Verification (Step 4)
 
-Verification branch: `step-04-esri-map-viewport-integration`, created from `dev-esri-map` at `01e7445f3` after Step 3's merge and cleanup. Step 4 awaits human review and is not marked DONE.
+Verification branch: `step-04-esri-map-viewport-integration`, created from `dev-esri-map` at `01e7445f3` after Step 3's merge and cleanup. The user merged Step 4 in `1b21cf91a` (PR #2410) and explicitly instructed `continue`. Step 4 is marked DONE; cleanup was pushed in `4d38e6a08`.
 
 - Tests-first commit: `5e4a42820`. Five new integration tests define the expected production map-slot behavior. All five failed individually before viewport integration; the existing five viewport tests continued to pass against the extracted baseline layout in `e20454824`.
 - Implementation commit: `e8c0d8fca`. `EsriMap.build` uses the testable `buildEsriMapViewport` layout: `Positioned.fill`, existing semantics, retained `EsriMapViewport`, and an expanding scene `IndexedStack`. The existing error message and Reload callback now use the viewport overlay. Controller callbacks, scene widgets, surrounding controls, and panels are preserved.
@@ -171,6 +171,21 @@ Verification branch: `step-04-esri-map-viewport-integration`, created from `dev-
 - `flutter analyze lib/ui/esrimap lib/core/services/esri_map_services`: exit code 1, the same 19 pre-existing diagnostics (7 warnings and 12 informational diagnostics); no new diagnostics.
 - Supplemental smoke check: `flutter run -d emulator-5554 --no-pub` built, installed, and launched the debug app on Android 17 / API 37 (`sdk_gphone64_x86_64`). Firebase installation/messaging errors and backend HTTP 500 responses appeared in the logs. This is a build/launch check; native viewport retention, phone scenarios, and startup timing are not verified by it.
 - Readiness and retry-pending flags remain false in this increment; later implementation steps connect their state and replace the existing Reload callback. Physical Android/iOS verification and time to first usable map remain pending.
+
+## Repeat-safe Construction Verification (Step 5)
+
+Implementation branch: `step-05-esri-map-repeat-safe-construction`, created from `dev-esri-map` at `4d38e6a08` after Step 4's merge and cleanup. Step 5 awaits human review and is not marked DONE.
+
+- Tests-first commit: `e0e133406`, adding five tests in `test/ui/esrimap/esrimap_startup_test.dart`. The first run failed to compile because the injection seam did not exist. After extracting the existing initialization logic in `60d9acb77`, all five tests ran and failed against baseline behavior; all 10 viewport tests still passed.
+- `EsriMapInitialization` is a small mixin in the existing `esrimap.dart`, shared by the stateful screen and the SDK-free test probe. It retains screen-owned map/cache state and uses injectable configuration, construction, and state-notification callbacks. It does not create another screen or controller.
+- `e785cf372` replaced `_mapReadyCompleter` with explicit view-ready, map-created, and map-attached flags, and one configuration attempt future. The future is stored before invoking callbacks, reused while pending, and cleared in `finally`, including synchronous failures. At this increment, three startup tests passed and the two construction tests still failed.
+- `a0ed81afd` guards `_initMap` after successful construction, creates only the default basemap, configures a local map, and publishes the map/cache only after configuration succeeds. The existing campus viewpoint, zoom limits, and extent are preserved. `_fetchConfigThenInit()` still starts in `initState` while Home is open.
+- The five tests cover shared pending configuration before view readiness, asynchronous configuration failure followed by retry without an unhandled readiness error, synchronous failure without a stuck attempt, retained map/basemap/user camera after repeated successful startup requests, and retry after construction failure without publishing a partial map or constructing optional basemaps.
+- `flutter test --no-pub test/ui/esrimap/esrimap_startup_test.dart test/ui/esrimap/esrimap_viewport_test.dart`: passed, 15 tests, exit code 0.
+- `flutter test --no-pub`: passed, 125 tests, exit code 0.
+- `flutter analyze --no-pub test/ui/esrimap/esrimap_startup_test.dart test/ui/esrimap/esrimap_viewport_test.dart`: passed, no issues, exit code 0.
+- `flutter analyze --no-pub lib/ui/esrimap lib/core/services/esri_map_services`: exit code 1, the same 19 pre-existing diagnostics (7 warnings and 12 informational diagnostics); no new diagnostics. Formatting and final diff checks passed.
+- Staged behavior: `_onMapViewReady` temporarily awaits the configuration attempt and records successful map assignment. Step 6 implements attachment from both initialization orders and attachment-failure recovery. The real configuration service's failed asset-cache recovery remains Step 10; these tests inject configuration failures rather than claim that recovery is implemented. Only the default basemap is cached now; deferred optional construction and activation remain Step 13. Native phone scenarios and startup timing remain pending.
 
 ## Completion Criteria
 
