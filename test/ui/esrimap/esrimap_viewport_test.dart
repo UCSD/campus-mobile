@@ -1,4 +1,5 @@
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_viewport.dart';
+import 'package:campus_mobile_experimental/ui/esrimap/esrimap.dart' show buildEsriMapViewport;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -30,7 +31,7 @@ class _FakeMapState extends State<_FakeMap> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       widget.probe.constraints = constraints;
-      return const ColoredBox(color: Colors.blue);
+      return const ColoredBox(color: Colors.blue, child: SizedBox.expand());
     },
   );
 
@@ -228,4 +229,201 @@ void main() {
     expect(removedProbe.creations, 0);
     expect(tester.takeException(), isNull);
   });
+
+  group('Esri screen viewport integration', () {
+    testWidgets('screen defers map mounting at both screen sizes below surrounding chrome', (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      for (final size in [const Size(320, 568), const Size(430, 932)]) {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.binding.setSurfaceSize(size);
+        final probe = _MapProbe();
+
+        await tester.pumpWidget(_buildScreenApp(probe));
+        expect(probe.creations, 0);
+        final availableSize = tester.getSize(find.byKey(const Key('screen_viewport')));
+        expect(availableSize.height, lessThan(size.height));
+
+        await tester.pump();
+        expect(probe.creations, 1);
+        expect(tester.getSize(find.byType(_FakeMap)), availableSize);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('screen gives the map and both scene slots tight local viewport bounds', (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.binding.setSurfaceSize(const Size(430, 932));
+      final mapProbe = _MapProbe();
+      final buildingProbe = _MapProbe();
+      final droneProbe = _MapProbe();
+
+      await tester.pumpWidget(
+        _buildScreenApp(mapProbe, scene3D: _FakeMap(buildingProbe), sceneDrone: _FakeMap(droneProbe)),
+      );
+      await tester.pump();
+
+      final availableSize = tester.getSize(find.byKey(const Key('screen_viewport')));
+      for (final probe in [mapProbe, buildingProbe, droneProbe]) {
+        expect(probe.constraints, BoxConstraints.tight(availableSize));
+        expect(probe.creations, 1);
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('screen mounts the map behind an initial error and retains it during Reload', (tester) async {
+      final probe = _MapProbe();
+      var retries = 0;
+      const error = 'Network error. Please try again.';
+      Widget app(String? message) => _buildScreenApp(probe, errorMessage: message, onRetry: () => retries++);
+
+      await tester.pumpWidget(app(error));
+      expect(probe.creations, 0);
+      await tester.pump();
+      expect(probe.creations, 1);
+      final originalState = probe.state;
+      expect(find.byType(_FakeMap), findsOneWidget);
+      expect(find.text(error), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Reload'));
+      expect(retries, 1);
+      await tester.pumpWidget(app(null));
+      expect(probe.state, same(originalState));
+      expect(probe.creations, 1);
+      expect(probe.disposals, 0);
+      expect(find.text(error), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('screen keeps one map state across tabs, errors, and keyboard resizing', (tester) async {
+      final probe = _MapProbe();
+      Widget app({bool active = true, String? error, double keyboard = 0}) =>
+          _buildScreenApp(probe, isActiveTab: active, errorMessage: error, keyboardInset: keyboard);
+
+      await tester.pumpWidget(app(active: false));
+      await tester.pump();
+      final originalState = probe.state;
+      expect(probe.creations, 1);
+
+      for (final active in [true, false, true]) {
+        await tester.pumpWidget(app(active: active));
+        expect(probe.state, same(originalState));
+        expect(probe.disposals, 0);
+      }
+
+      await tester.pumpWidget(app(error: 'Network error. Please try again.'));
+      expect(probe.disposals, 0);
+      expect(probe.state, same(originalState));
+      await tester.pumpWidget(app(keyboard: 160));
+      final availableSize = tester.getSize(find.byKey(const Key('screen_viewport')));
+      expect(probe.constraints, BoxConstraints.tight(availableSize));
+      expect(probe.state, same(originalState));
+      expect(probe.creations, 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('screen retains map semantics and pointer listener beneath controls and panels on error', (
+      tester,
+    ) async {
+      final probe = _MapProbe();
+      var pointerDowns = 0;
+      var mapTaps = 0;
+      var controlTaps = 0;
+      void onPointerDown(PointerDownEvent event) => pointerDowns++;
+      Widget app(String? error) => _buildScreenApp(
+        probe,
+        errorMessage: error,
+        onPointerDown: onPointerDown,
+        onMapTap: () => mapTaps++,
+        onControlTap: () => controlTaps++,
+      );
+      Finder mapSemantics() => find.byWidgetPredicate(
+        (widget) => widget is Semantics && widget.properties.label == 'Interactive 2D Campus Map',
+      );
+
+      await tester.pumpWidget(app(null));
+      await tester.pump();
+      await tester.tap(find.byType(_FakeMap));
+      expect(pointerDowns, 1);
+      expect(mapTaps, 1);
+      final originalState = probe.state;
+
+      await tester.pumpWidget(app('Network error. Please try again.'));
+      expect(mapSemantics(), findsOneWidget);
+      final semantics = tester.widget<Semantics>(mapSemantics());
+      expect(semantics.properties.hint, 'Double tap and hold, then drag to pan. Pinch to zoom.');
+      final listener = tester.widget<Listener>(
+        find.descendant(
+          of: mapSemantics(),
+          matching: find.byWidgetPredicate((widget) => widget is Listener && widget.onPointerDown == onPointerDown),
+        ),
+      );
+      expect(listener.onPointerDown, same(onPointerDown));
+      expect(probe.state, same(originalState));
+
+      await tester.tap(find.byKey(const Key('screen_controls')));
+      expect(controlTaps, 1, reason: 'Controls must remain above the viewport feedback.');
+      expect(find.text('Results panel'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
 }
+
+Widget _buildScreenApp(
+  _MapProbe probe, {
+  bool isActiveTab = true,
+  String? errorMessage,
+  VoidCallback? onRetry,
+  void Function(PointerDownEvent)? onPointerDown,
+  VoidCallback? onMapTap,
+  VoidCallback? onControlTap,
+  Widget? scene3D,
+  Widget? sceneDrone,
+  double keyboardInset = 0,
+}) => MaterialApp(
+  home: Builder(
+    builder: (context) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(viewInsets: EdgeInsets.only(bottom: keyboardInset)),
+      child: Scaffold(
+        appBar: AppBar(toolbarHeight: 57),
+        body: IndexedStack(
+          key: const Key('screen_viewport'),
+          index: isActiveTab ? 1 : 0,
+          sizing: StackFit.expand,
+          children: [
+            const SizedBox.expand(child: Text('Home')),
+            Stack(
+              children: [
+                buildEsriMapViewport(
+                  mapBuilder: (_) => GestureDetector(onTap: onMapTap, child: _FakeMap(probe)),
+                  sceneIndex: 0,
+                  scene3D: scene3D,
+                  sceneDrone: sceneDrone,
+                  onPointerDown: onPointerDown ?? (_) {},
+                  errorMessage: errorMessage,
+                  onRetry: onRetry ?? () {},
+                  isActiveTab: isActiveTab,
+                ),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: TextButton(
+                    key: const Key('screen_controls'),
+                    onPressed: onControlTap ?? () {},
+                    child: const Text('Map controls'),
+                  ),
+                ),
+                const Positioned(
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  child: SizedBox(height: 40, child: Text('Results panel')),
+                ),
+              ],
+            ),
+          ],
+        ),
+        bottomNavigationBar: const SizedBox(height: 73),
+      ),
+    ),
+  ),
+);
