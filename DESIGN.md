@@ -1,6 +1,6 @@
 # Esri Map Stabilization
 
-Status: implementation plan. No map code has been changed for this plan.
+Status: implementation in progress. The standalone viewport and its five tests are implemented; integration into the Esri map screen is pending.
 
 Baseline: `dev-esri-map`, commit `721072906`.
 
@@ -135,6 +135,28 @@ Recorded on 2026-11-29. Automated baseline checks passed. The user merged the ba
 - Supplemental emulator smoke check: `flutter run -d emulator-5554 --no-pub` built, installed, and launched the unchanged baseline app in debug mode. This check did not measure time to first usable map. Firebase installation/messaging errors and a Classes Card `RangeError` appeared in the baseline logs; these are outside the viewport change.
 - Step 1 introduces no new application behavior. The user approved applying the five-failing-tests requirement from Step 2. No application code or tests were changed for this verification.
 - Human review completed: baseline report merged in `c6802b04e` (PR #2407), and the user explicitly instructed `continue`. Step 1 is marked DONE; phone timing remains pending and native stabilization is not claimed.
+
+## Viewport Verification (Step 3)
+
+Verification branch: `step-03-esri-map-viewport-tests`, created from `dev-esri-map` at `18f6ff4a0` after Step 2's merge and cleanup.
+
+The five tests in `test/ui/esrimap/esrimap_viewport_test.dart` were added during Step 2 to follow the execution protocol. All five failed individually against the baseline layout scaffold before the viewport behavior was implemented. Step 3's coverage audit confirms:
+
+- First-frame bounds are reserved without map-child creation at `320 x 568` and `430 x 932`; the next explicit frame creates one child, and later frames retain it.
+- The stateful fake map receives tight local viewport constraints inside the `Stack` / `Positioned.fill` / `Semantics` wrapper. Home, Map, Home, Map transitions and a viewport resize preserve the same state without disposal or parent-data exceptions.
+- Loading feedback is hidden on Home, centered and labeled `Loading map` on an unready Map tab, and removed when loading ends without replacing the map child.
+- Error feedback takes precedence over loading; Reload invokes a fake callback, is disabled while retry is pending, ignores repeated pending taps, and becomes available afterwards. Error changes and retries preserve map-child state.
+- Removing the viewport before the deferred frame creates no map child and raises no callback exception. A subsequent fresh viewport still mounts normally.
+
+Verification results on the merged Step 2 implementation:
+
+- `flutter test --no-pub test/ui/esrimap test/core/services/esrimap_basemap_factory_test.dart`: passed, 17 tests, exit code 0.
+- `flutter test --no-pub`: passed, 115 tests, exit code 0.
+- `flutter analyze --no-pub lib/ui/esrimap/esri_map_widgets/esrimap_viewport.dart test/ui/esrimap/esrimap_viewport_test.dart`: passed, no issues, exit code 0.
+- `flutter analyze --no-pub lib/ui/esrimap lib/core/services/esri_map_services`: exit code 1, 19 existing diagnostics (7 warnings and 12 informational diagnostics), all in unchanged files.
+- Viewport tests use a stateful fake and explicit frame pumps, without `pumpAndSettle` or the native SDK. Application code and tests are unchanged in this verification branch. Native screen integration and phone verification remain pending.
+
+The user approved verifying and documenting Step 3 without adding forced failures against already-implemented behavior. Step 3 is not marked DONE; human review and explicit `continue` are still required before cleanup or Step 4.
 
 ## Completion Criteria
 
