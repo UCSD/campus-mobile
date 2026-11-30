@@ -167,6 +167,19 @@ class _AttachmentProbe extends _InitializationProbe {
   }
 }
 
+class _ActionProbe extends _AttachmentProbe {
+  _ActionProbe(super.fetch);
+
+  bool loading = true;
+  bool startupError = false;
+
+  @override
+  bool get isMapStartupLoading => loading;
+
+  @override
+  bool get hasMapStartupError => startupError;
+}
+
 void main() {
   group('Esri map construction', () {
     test('pending startup requests share one configuration future before any view is ready', () async {
@@ -410,6 +423,101 @@ void main() {
       expect(removed.viewReady, isFalse);
       expect(removed.mapAttached, isFalse);
       expect(removed.log, isEmpty);
+    });
+  });
+
+  group('Esri native action guards', () {
+    test('direct native actions require attachment and ready startup, including cached callbacks', () async {
+      final probe = _ActionProbe(() => Future.value(_config));
+      addTearDown(probe.closeStreams);
+      final calls = <String>[];
+      final callbacks = [
+        for (final name in ['map tap', 'pointer', 'camera', 'search selection', 'basemap', 'layer'])
+          () => probe.performMapAction(() {
+            calls.add(name);
+            return name;
+          }),
+      ];
+
+      probe.loading = false;
+      for (final callback in callbacks) {
+        expect(callback(), isNull);
+      }
+      expect(calls, isEmpty);
+      await probe.initializeMap();
+      for (final callback in callbacks) {
+        expect(callback(), isNull, reason: 'Constructing a map is not attachment.');
+      }
+      probe.notifyMapViewReady();
+      probe.loading = true;
+      for (final callback in callbacks) {
+        expect(callback(), isNull);
+      }
+      probe.loading = false;
+      probe.startupError = true;
+      for (final callback in callbacks) {
+        expect(callback(), isNull);
+      }
+      expect(calls, isEmpty);
+
+      probe.startupError = false;
+      for (final callback in callbacks) {
+        expect(callback(), isNotNull);
+      }
+      expect(calls, ['map tap', 'pointer', 'camera', 'search selection', 'basemap', 'layer']);
+      probe.live = false;
+      expect(callbacks.first(), isNull);
+      expect(calls, hasLength(6));
+    });
+
+    test('controller-dependent reads skip native access before attachment and after removal', () async {
+      final probe = _ActionProbe(() => Future.value(_config));
+      addTearDown(probe.closeStreams);
+      var reads = 0;
+      String? read() => probe.readMapController(() {
+        reads++;
+        return probe.constructedMap!.camera;
+      });
+
+      expect(read(), isNull);
+      expect(reads, 0);
+      await probe.initializeMap();
+      expect(read(), isNull);
+      expect(reads, 0);
+      probe.notifyMapViewReady();
+      expect(read(), 'initial campus viewpoint', reason: 'Attached startup observation may read the controller.');
+      expect(reads, 1);
+      probe.startupError = true;
+      expect(read(), 'initial campus viewpoint');
+      probe.live = false;
+      expect(read(), isNull);
+      expect(reads, 2);
+    });
+
+    test('delayed camera and layer callbacks recheck feedback and liveness when their results arrive', () async {
+      final probe = _ActionProbe(() => Future.value(_config));
+      addTearDown(probe.closeStreams);
+      await probe.initializeMap();
+      probe.notifyMapViewReady();
+      probe.loading = false;
+      final nativeEffects = <String>[];
+
+      for (final blockedBy in ['loading', 'error', 'removal']) {
+        final result = Completer<String>();
+        final pending = result.future.then((value) => probe.performMapAction(() => nativeEffects.add(value)));
+        probe.loading = blockedBy == 'loading';
+        probe.startupError = blockedBy == 'error';
+        probe.live = blockedBy != 'removal';
+        result.complete('late $blockedBy result');
+        await pending;
+        expect(nativeEffects, isEmpty);
+        probe.loading = false;
+        probe.startupError = false;
+        probe.live = true;
+      }
+
+      await Future.value('ready camera result').then((value) => probe.performMapAction(() => nativeEffects.add(value)));
+      expect(nativeEffects, ['ready camera result']);
     });
   });
 }

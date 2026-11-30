@@ -1,5 +1,7 @@
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_viewport.dart';
-import 'package:campus_mobile_experimental/ui/esrimap/esrimap.dart' show buildEsriMapViewport;
+import 'dart:ui' show SemanticsAction;
+
+import 'package:campus_mobile_experimental/ui/esrimap/esrimap.dart' show buildEsriMapViewport, buildEsriMapControls;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -228,6 +230,101 @@ void main() {
     expect(replacementProbe.creations, 1);
     expect(removedProbe.creations, 0);
     expect(tester.takeException(), isNull);
+  });
+
+  group('Esri native input guards', () {
+    testWidgets('viewport blocks map gestures until attached and ready while retaining its child', (tester) async {
+      final probe = _MapProbe();
+      var taps = 0;
+      var pointerDowns = 0;
+      Widget app({bool attached = true, bool loading = false, String? error}) => MaterialApp(
+        home: Scaffold(
+          body: Stack(
+            children: [
+              buildEsriMapViewport(
+                mapBuilder: (_) => GestureDetector(onTap: () => taps++, child: _FakeMap(probe)),
+                sceneIndex: 0,
+                onPointerDown: (_) => pointerDowns++,
+                errorMessage: error,
+                onRetry: () {},
+                isActiveTab: true,
+                isMapAttached: attached,
+                isLoading: loading,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(app(attached: false));
+      await tester.pump();
+      final original = probe.state;
+      Future<void> tapMap() => tester.tapAt(tester.getTopLeft(find.byType(_FakeMap)) + const Offset(10, 10));
+      await tapMap();
+      expect(taps, 0);
+      expect(pointerDowns, 0);
+
+      await tester.pumpWidget(app(loading: true));
+      await tapMap();
+      expect(taps, 0);
+      expect(pointerDowns, 0);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await tester.pumpWidget(app(error: 'Startup failed'));
+      await tapMap();
+      expect(taps, 0);
+      expect(probe.state, same(original));
+      await tester.pumpWidget(app());
+      await tapMap();
+      expect(taps, 1);
+      expect(pointerDowns, 1);
+      expect(probe.creations, 1);
+      expect(probe.disposals, 0);
+    });
+
+    testWidgets('disabled map controls reject taps, keyboard focus, and semantic actions then recover', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final focus = FocusNode();
+      addTearDown(focus.dispose);
+      var presses = 0;
+      Widget app(bool enabled) => MaterialApp(
+        home: Scaffold(
+          body: buildEsriMapControls(
+            enabled: enabled,
+            child: Column(
+              children: [
+                ElevatedButton(onPressed: () => presses++, child: const Text('Move map')),
+                TextField(focusNode: focus),
+              ],
+            ),
+          ),
+        ),
+      );
+      final button = find.widgetWithText(ElevatedButton, 'Move map');
+      await tester.pumpWidget(app(true));
+      await tester.tap(button);
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+      expect(presses, 1);
+      expect(focus.hasFocus, isTrue);
+
+      await tester.pumpWidget(app(false));
+      expect(focus.hasFocus, isFalse);
+      expect(tester.getSemantics(button).getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
+      await tester.tap(button, warnIfMissed: false);
+      await tester.tap(find.byType(TextField), warnIfMissed: false);
+      await tester.pump();
+      expect(presses, 1);
+      expect(focus.hasFocus, isFalse);
+      focus.requestFocus();
+      await tester.pump();
+      expect(focus.hasFocus, isFalse);
+
+      await tester.pumpWidget(app(true));
+      await tester.tap(button);
+      expect(presses, 2);
+      expect(tester.getSemantics(button).getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      semantics.dispose();
+    });
   });
 
   group('Esri screen viewport integration', () {

@@ -1,6 +1,6 @@
 # Esri Map Stabilization
 
-Status: implementation in progress. Viewport integration and repeat-safe construction are complete. Attachment is implemented and awaiting Step 6 human review. Native-action guards, startup readiness, retained-map retry, and full lifecycle cleanup remain pending.
+Status: implementation in progress. Viewport integration, repeat-safe construction, and attachment are complete. Native-action guards are implemented and awaiting Step 7 human review. Startup readiness, retained-map retry, and full lifecycle cleanup remain pending.
 
 Baseline: `dev-esri-map`, commit `721072906`.
 
@@ -189,7 +189,7 @@ Implementation branch: `step-05-esri-map-repeat-safe-construction`, created from
 
 ## Attachment Verification (Step 6)
 
-Implementation branch: `step-06-esri-map-attach-once`, created from `dev-esri-map` at `d8dac8a8d` after Step 5's merge and cleanup. Step 6 awaits human review and is not marked DONE.
+Implementation branch: `step-06-esri-map-attach-once`, created from `dev-esri-map` at `d8dac8a8d` after Step 5's merge and cleanup. The user merged Step 6 in `ea544f936` (PR #2412) and explicitly instructed `continue`. Step 6 is marked DONE; cleanup was pushed in `9e7779714`.
 
 - Tests-first commit: `3205b0974`, adding five attachment tests to `test/ui/esrimap/esrimap_startup_test.dart`. The initial run failed to compile because the view-ready injection seam did not exist. After extracting the current attachment callbacks in `f35af0f74`, all five new tests ran and failed; the five construction tests and all 10 viewport tests still passed.
 - `fe085c72d` made `_onMapViewReady()` synchronous and added `_attachMapIfReady()` calls from view readiness and `_initMap()`, including the retained-map path. Attachment requires a live screen, a ready view, a constructed map, and no successful or in-progress attachment. The in-progress guard handles reentrant setup callbacks. At this increment, three attachment tests passed and the two failure-recovery tests still failed.
@@ -201,6 +201,22 @@ Implementation branch: `step-06-esri-map-attach-once`, created from `dev-esri-ma
 - `flutter analyze --no-pub test/ui/esrimap/esrimap_startup_test.dart test/ui/esrimap/esrimap_viewport_test.dart`: passed, no issues, exit code 0. The final startup test file also analyzes cleanly.
 - `flutter analyze --no-pub lib/ui/esrimap lib/core/services/esri_map_services`: exit code 1, the same 19 pre-existing diagnostics (7 warnings and 12 informational diagnostics); no new diagnostics. Formatting and final diff checks passed.
 - Staged behavior: native-action guards remain Step 7; required-resource subscriptions/readiness remain Step 8; full retry handling remains Step 11; complete callback, pending-load, and location-source cleanup remains Step 12. Existing optional preloads still start after attachment; Step 13 defers them until initial readiness. Physical Android/iOS scenarios and startup timing remain pending; these SDK-free tests do not establish native stabilization.
+
+## Native-action Guard Verification (Step 7)
+
+Implementation branch: `step-07-esri-map-native-action-guards`, created from `dev-esri-map` at `9e7779714` after Step 6's merge and cleanup. Step 7 awaits human review and is not marked DONE.
+
+- Tests-first commit: `a5450fc11`, adding three controlled-callback unit tests and two widget tests. After exposing the unguarded baseline seams in `584885fe8`, all five new tests ran and failed for the expected behaviors; all 20 earlier startup/viewport tests passed. No guard implementation preceded the tests commit.
+- `e664fdd36` requires a live, attached screen for controller reads and additionally requires completed startup with no startup error for user actions. The shared guards inspect current state at invocation, including callbacks captured earlier. All 13 startup tests passed at this increment.
+- `a73d2a499` blocks map pointer input with a retained `AbsorbPointer` wrapper. `buildEsriMapControls` uses `Semantics`, `ExcludeFocus`, and `AbsorbPointer` to reject pointer taps, existing/new keyboard focus, and semantic tap actions while retaining labels and control state. All 25 startup/viewport tests passed. The control test was strengthened to request focus programmatically and corrected to dispose its semantics handle before end-of-test verification.
+- `578f0b92b` and `6341c5b1c` wire the guards into camera movement, rotation, basemap/scene selection, operational layers, points of interest, transit visibility, map taps, pointer handling, search/pin selection, route results, and AI callbacks. Search, map FABs, and legend controls are disabled during startup; layer/result panels and pin accessibility targets are suppressed while actions are blocked. Attachment setup remains allowed before the attached flag is set. Attached startup observation and preparation use the attachment guard, so they can still run while user actions are disabled.
+- Camera animation dispatch uses the shared action boundary. Identify, search, layer construction/load, GPS, route-solving, animation completion, and captured UI callbacks recheck the current guard before native access or result application. Controller-dependent getters use the shared read boundary; build helpers avoid controller reads before attachment. The existing disposal flag is set first and included in liveness checks.
+- Final review in `04241279b` also guards outgoing animated detail controls, location fallback continuations, and portal/temporary-map continuations. The read boundary permits a nullable SDK result as well as a blocked read. No pending-load cancellation or location-source stopping is claimed; those remain Step 12.
+- `flutter test --no-pub test/ui/esrimap test/core/services/esrimap_basemap_factory_test.dart`: passed, 37 tests, exit code 0.
+- `flutter test --no-pub`: passed, 135 tests, exit code 0.
+- `flutter analyze --no-pub test/ui/esrimap/esrimap_startup_test.dart test/ui/esrimap/esrimap_viewport_test.dart`: passed, no issues, exit code 0.
+- `flutter analyze --no-pub lib/ui/esrimap lib/core/services/esri_map_services`: exit code 1, 18 pre-existing diagnostics (6 warnings and 12 informational diagnostics), with no new diagnostics. Using `_isDisposed` removes its former unused-field warning. Formatting and final diff checks passed.
+- Staged behavior: the real screen's initial-loading gate remains closed, with Map-tab loading feedback and disabled actions, until Step 8 implements SDK readiness detection. The SDK-free probes explicitly provide readiness to verify that actions recover without recreating the map child. This intermediate branch does not yet provide a usable interactive map. Retry-pending, timeout behavior, full lifecycle cleanup, and readiness-triggered optional preloads remain later steps. Physical Android/iOS scenarios and startup timing remain pending; these tests do not establish native stabilization.
 
 ## Completion Criteria
 
