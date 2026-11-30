@@ -104,7 +104,7 @@ Files: new `test/ui/esrimap/esrimap_viewport_test.dart` and `test/ui/esrimap/esr
 
 Follow these steps in order. Keep the existing stateful screen; add only the viewport widget and the tests described below.
 
-1. **Establish the baseline.** Confirm `dev-esri-map` at `721072906`. Run `flutter pub get --enforce-lockfile`, then `flutter test test/ui/esrimap test/core/services/esrimap_basemap_factory_test.dart`. Record existing failures and phone startup timing before changes.
+1. **DONE - Establish the baseline.** Confirm `dev-esri-map` at `721072906`. Run `flutter pub get --enforce-lockfile`, then `flutter test test/ui/esrimap test/core/services/esrimap_basemap_factory_test.dart`. Record existing failures and phone startup timing before changes.
 2. **Create the viewport (section 1).** Add `lib/ui/esrimap/esri_map_widgets/esrimap_viewport.dart`. Define `EsriMapViewport` with `WidgetBuilder mapBuilder`, `bool isLoading`, `String? errorMessage`, `VoidCallback onRetry`, `bool isRetryPending`, and `bool isActiveTab`. Reserve tight bounds with an expanding stack. Mount the map after one post-frame callback and retain it thereafter. Put loading and error overlays above it.
 3. **Test the viewport immediately.** Add `test/ui/esrimap/esrimap_viewport_test.dart`. Use a stateful fake map to count creations, record constraints, and compare state identity. Test both specified screen sizes, first-frame deferral, tab switches, loading, errors, repeated retry taps, and disposal before deferred mounting. Use explicit frame pumps rather than `pumpAndSettle` while the spinner runs.
 4. **Wire the viewport into `EsriMap.build` (section 1).** Import the new widget. Replace the map's `Column`/`Expanded` wrapper with `Positioned.fill` directly beneath `Stack`, with the existing `Semantics` inside it; set the scene `IndexedStack` to `StackFit.expand`. Keep the existing semantics and pointer listener around `ArcGISMapView`. Remove the branch that replaces the native view with an error screen. Preserve the surrounding controls and panels.
@@ -123,7 +123,7 @@ Follow these steps in order. Keep the existing stateful screen; add only the vie
 
 ## Baseline Verification (Step 1)
 
-Recorded on 2026-11-29. Automated baseline checks passed; phone startup timing remains pending.
+Recorded on 2026-11-29. Automated baseline checks passed. The user merged the baseline report and authorized continuation with phone startup timing still pending.
 
 - Integration branch: `dev-esri-map` (used as `main` for the execution protocol, per user instruction).
 - Verification branch: `step-01-esri-map-baseline`, created from `dev-esri-map` at `2bad13f108d3ec9bc88f8e66489056d522537d80`.
@@ -131,9 +131,10 @@ Recorded on 2026-11-29. Automated baseline checks passed; phone startup timing r
 - Environment: Windows 10.0.26300.9974, Flutter 3.44.6 stable (framework `ee80f08bbf`), Dart 3.12.2, ArcGIS Maps 300.0.0+4935 from the lockfile.
 - `flutter pub get --enforce-lockfile`: passed (exit code 0); `pubspec.lock` unchanged.
 - `flutter test test/ui/esrimap test/core/services/esrimap_basemap_factory_test.dart`: passed (exit code 0), 12 tests passed, no existing failures observed in this suite.
-- `flutter devices`: Windows, Chrome, and Edge detected; no Android or iOS phone connected. Pre-change phone startup timing has not been measured. Device/OS, network, launch scenario, and time to first usable map must still be recorded, or explicitly deferred by the user, before Step 1 is marked DONE.
+- `flutter devices`: initially Windows, Chrome, and Edge detected; subsequently the user started `emulator-5554`, Android 17 (API 37), `sdk_gphone64_x86_64`. No physical Android or iOS phone connected. Device/OS, network, launch scenario, and time to first usable map remain outstanding for native verification.
+- Supplemental emulator smoke check: `flutter run -d emulator-5554 --no-pub` built, installed, and launched the unchanged baseline app in debug mode. This check did not measure time to first usable map. Firebase installation/messaging errors and a Classes Card `RangeError` appeared in the baseline logs; these are outside the viewport change.
 - Step 1 introduces no new application behavior. The user approved applying the five-failing-tests requirement from Step 2. No application code or tests were changed for this verification.
-- Human review and explicit `continue` are still required before cleanup or the next implementation step. Step 1 is not marked DONE.
+- Human review completed: baseline report merged in `c6802b04e` (PR #2407), and the user explicitly instructed `continue`. Step 1 is marked DONE; phone timing remains pending and native stabilization is not claimed.
 
 ## Completion Criteria
 
