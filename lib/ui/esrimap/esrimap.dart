@@ -2294,6 +2294,7 @@ class _EsriMapState extends State<EsriMap>
       var isRec = category.poiClassValue == 'Recreation Facilities';
       var allResults = <MapSearchResult>[];
       final isStudy = category.poiClassValue == 'Library';
+      final isParking = category.poiClassValue == 'Parking';
 
       if (isStudy) {
         final legs = await Future.wait([
@@ -2373,6 +2374,26 @@ class _EsriMapState extends State<EsriMap>
           }
           return false;
         });
+
+        allResults = [...baseResults, ...validExtraResults];
+      } else if (isParking) {
+        // MA-719: broaden Parking to include bike, scooter, accessible, and EV spots
+        final baseSearch = EsriMapSearchService.queryPOIsByClass(category.poiClassValue);
+        final extraSearches = <Future<List<MapSearchResult>>>[
+          _studyLeg(EsriMapSearchService.queryPOIs('bike')),
+          _studyLeg(EsriMapSearchService.queryPOIs('bicycle')),
+          _studyLeg(EsriMapSearchService.queryPOIs('scooter')),
+          _studyLeg(EsriMapSearchService.queryPOIs('accessible')),
+          _studyLeg(EsriMapSearchService.queryPOIs('EV charging')),
+        ];
+
+        final baseResults = await baseSearch;
+        final extraResultsLists = await Future.wait(extraSearches);
+
+        // Keep only extras from the Mobility category (EV charging, bike hubs, etc.)
+        final validExtraResults = extraResultsLists
+            .expand((r) => r)
+            .where((r) => r.subtitle.startsWith('Mobility'));
 
         allResults = [...baseResults, ...validExtraResults];
       } else {
