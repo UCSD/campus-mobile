@@ -3,6 +3,7 @@ import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/core/models/dining.dart';
 import 'package:campus_mobile_experimental/core/models/location.dart';
 import 'package:campus_mobile_experimental/core/services/dining.dart';
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter/material.dart';
 
 enum Meal { breakfast, lunch, dinner }
@@ -94,12 +95,7 @@ class DiningDataProvider extends ChangeNotifier {
   List<DiningModel> reorderLocations() {
     if (_coordinates == null) return _diningModels.values.toList();
     List<DiningModel> orderedListOfLots = _diningModels.values.toList();
-    orderedListOfLots.sort((DiningModel a, DiningModel b) {
-      final bool aHasDistance = a.distance != null;
-      final bool bHasDistance = b.distance != null;
-      if (aHasDistance && bHasDistance) return a.distance!.compareTo(b.distance!);
-      return 0;
-    });
+    orderedListOfLots.sort(compareDiningByDistance);
     return orderedListOfLots;
   }
 
@@ -107,19 +103,22 @@ class DiningDataProvider extends ChangeNotifier {
     final userLat = _coordinates?.lat;
     final userLon = _coordinates?.lon;
     for (final model in _diningModels.values) {
-      final lat = model.coordinates?.lat;
-      final lon = model.coordinates?.lon;
-      if (lat == null || lon == null) {
-        // Uncomment this print to see which dining locations have null coordinates.
-        // print(
-        //   'DiningDataProvider: Missing coordinates for "${model.name}" '
-        //   '(id: ${model.id}, lat: $lat, lon: $lon).',
-        // );
+      final Coordinates? coordinates = model.coordinates;
+      if (coordinates == null || !coordinates.isUsable) {
+        // MA-772: the dining API returns a few locations with no coords, null
+        // lat/lon, or the 0.0/0.0 sentinel. Surface them in debug builds so a
+        // future data gap stays visible instead of silently unranked.
+        if (kDebugMode) {
+          debugPrint(
+            'DiningDataProvider: unusable coordinates for "${model.name}" '
+            '(id: ${model.id}, lat: ${coordinates?.lat}, lon: ${coordinates?.lon}).',
+          );
+        }
         model.distance = null;
         continue;
       }
       model.distance = userLat != null && userLon != null
-          ? calculateDistance(userLat, userLon, lat, lon).toDouble()
+          ? calculateDistance(userLat, userLon, coordinates.lat!, coordinates.lon!).toDouble()
           : null;
     }
   }
@@ -158,4 +157,21 @@ class DiningDataProvider extends ChangeNotifier {
   get lastUpdated => _lastUpdated;
   // Used in dining_filter_view.dart to show the "on/off" state of each filter type's UI.
   Map<String, bool> get diningFilterTypeStates => _diningFilterTypeStates;
+}
+
+/// Orders dining locations by distance from the user.
+///
+/// Locations without usable coordinates carry a null distance, and the previous
+/// comparator reported them as "equal" to every ranked location. That made the
+/// ordering non-transitive, so those entries could shuffle between rebuilds.
+/// They now sort last, with the name as a stable tie-breaker.
+int compareDiningByDistance(DiningModel a, DiningModel b) {
+  final double? aDistance = a.distance;
+  final double? bDistance = b.distance;
+  if (aDistance != null && bDistance != null) {
+    final int byDistance = aDistance.compareTo(bDistance);
+    return byDistance != 0 ? byDistance : a.name.compareTo(b.name);
+  }
+  if (aDistance == null && bDistance == null) return a.name.compareTo(b.name);
+  return aDistance == null ? 1 : -1;
 }
