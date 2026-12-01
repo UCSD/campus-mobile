@@ -172,6 +172,71 @@ class EsriMapSearchService {
     return [...libraryBuildings, ...lounges, ...labs, ...exceptions].where((r) => uniqueNames.add(r.name)).toList();
   }
 
+  /// POI class used by the Dining chip; Food display/search logic overlays it.
+  static const String DINING_AND_BEVERAGE_CLASS = 'Dining and Beverage';
+
+  /// Fetches Food results by combining the curated Dining and Beverage class
+  /// with the backend legs needed for dining halls, vending machines, markets,
+  /// and the food pantry. Individual leg failures degrade to partial results.
+  static Future<List<MapSearchResult>> fetchFoodResults() async {
+    final legs = await Future.wait([
+      _foodLeg(queryPOIsByClass(DINING_AND_BEVERAGE_CLASS)),
+      _foodLeg(queryBuildings('dining')),
+      _foodLeg(queryPOIs('vending')),
+      _foodLeg(queryPOIs('market')),
+      _foodLeg(queryPOIs('pantry')),
+    ]);
+
+    return mergeFoodResults(
+      diningAndBeverage: legs[0],
+      diningBuildings: legs[1],
+      vendingMachines: legs[2],
+      markets: legs[3],
+      foodPantries: legs[4],
+    );
+  }
+
+  /// Merges Food aggregation legs into a single deduplicated result list.
+  ///
+  /// The Dining and Beverage leg is already curated by the backend. Extra
+  /// keyword legs are validated by subtitle so matches such as "Park & Market"
+  /// or hydration locations do not leak into Food results.
+  static List<MapSearchResult> mergeFoodResults({
+    required List<MapSearchResult> diningAndBeverage,
+    required List<MapSearchResult> diningBuildings,
+    required List<MapSearchResult> vendingMachines,
+    required List<MapSearchResult> markets,
+    List<MapSearchResult> foodPantries = const [],
+  }) {
+    final scopedDiningBuildings = diningBuildings.where(
+      (r) => '${r.name} ${r.subtitle} ${r.description}'.toLowerCase().contains('dining'),
+    );
+    final scopedVendingMachines = vendingMachines.where(
+      (r) => '${r.name} ${r.subtitle} ${r.description}'.toLowerCase().contains('vending'),
+    );
+    final scopedMarkets = markets.where((r) => r.subtitle.toLowerCase().contains('market'));
+    final scopedFoodPantries = foodPantries.where((r) => r.name.toLowerCase().contains('food pantry'));
+
+    final uniqueKeys = <String>{};
+    return [
+      ...diningAndBeverage,
+      ...scopedDiningBuildings,
+      ...scopedVendingMachines,
+      ...scopedMarkets,
+      ...scopedFoodPantries,
+    ].where((r) => uniqueKeys.add('${r.name}|${r.latitude}|${r.longitude}')).toList();
+  }
+
+  /// Runs one Food aggregation leg, degrading to an empty list on failure.
+  static Future<List<MapSearchResult>> _foodLeg(Future<List<MapSearchResult>> leg) async {
+    try {
+      return await leg;
+    } catch (e) {
+      debugPrint('Food search leg failed: $e');
+      return const <MapSearchResult>[];
+    }
+  }
+
   /// Fetches the hand-audited Study exception entries in parallel, keeping
   /// only results whose names match an entry exactly. Each entry is guarded
   /// so one failed request does not drop the others.

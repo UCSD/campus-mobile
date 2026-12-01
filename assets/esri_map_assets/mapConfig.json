@@ -155,7 +155,7 @@
 
   "searchCategories": [
     {
-      "label": "Dining",
+      "label": "Food",
       "poiClass": "Dining and Beverage",
       "icon": "restaurant",
       "color": "#00C6D7"
