@@ -300,8 +300,13 @@ class _DiningListState extends State<DiningList> {
       child: TextButton(
         style: TextButton.styleFrom(foregroundColor: linkColorLight),
         onPressed: () async {
+          final coordinates = data.coordinates;
+          // MA-772: a few dining locations carry no usable coordinates. Without
+          // this guard the call throws inside the catch block and the button
+          // silently does nothing when tapped.
+          if (coordinates == null || !coordinates.isUsable) return;
           try {
-            await DirectionsHelper.openDirections(data.coordinates!.lat!, data.coordinates!.lon!);
+            await DirectionsHelper.openDirections(coordinates.lat!, coordinates.lon!);
           } catch (e) {
             // an error occurred, do nothing
           }

@@ -1,14 +1,38 @@
-// TODO: verify lat and lon are never null. It doesn't make rational sense why they could be... - December 2025
+/// Geospatial coordinates returned by campus APIs.
+///
+/// The dining API is inconsistent: most locations send `lat`/`lon` as strings,
+/// some omit `coords` entirely, one sends nulls, and one sends the `0.0/0.0`
+/// sentinel for an un-geocoded entry. Parsing therefore has to be total - a bad
+/// pair should degrade to "location unknown", never throw and take the whole
+/// payload down with it.
 class Coordinates {
   double? lat;
   double? lon;
 
   Coordinates({this.lat, this.lon});
 
-  factory Coordinates.fromJson(Map<String, dynamic> json) => Coordinates(
-    lat: json["lat"] == null ? null : double.parse(json["lat"]),
-    lon: json["lon"] == null ? null : double.parse(json["lon"]),
-  );
+  factory Coordinates.fromJson(Map<String, dynamic> json) =>
+      Coordinates(lat: _parseCoordinate(json["lat"]), lon: _parseCoordinate(json["lon"]));
+
+  /// Reads one coordinate that may be a JSON number, a numeric string, an
+  /// empty string, or null. Returns null when no number can be recovered.
+  static double? _parseCoordinate(dynamic value) {
+    if (value is num) return value.toDouble();
+    if (value is! String) return null;
+    return double.tryParse(value.trim());
+  }
+
+  /// Whether this pair can place a point on the campus map.
+  ///
+  /// `(0, 0)` counts as unusable: the dining API uses it for locations that
+  /// were never geocoded, and treating it as real drops the marker in the Gulf
+  /// of Guinea and makes distance sorting nonsense.
+  bool get isUsable {
+    final double? lat = this.lat;
+    final double? lon = this.lon;
+    if (lat == null || lon == null) return false;
+    return !(lat == 0 && lon == 0);
+  }
 
   Map<String, dynamic> toJson() => {"lat": lat == null ? null : lat, "lon": lon == null ? null : lon};
 }
