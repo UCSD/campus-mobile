@@ -2391,9 +2391,7 @@ class _EsriMapState extends State<EsriMap>
         final extraResultsLists = await Future.wait(extraSearches);
 
         // Keep only extras from the Mobility category (EV charging, bike hubs, etc.)
-        final validExtraResults = extraResultsLists
-            .expand((r) => r)
-            .where((r) => r.subtitle.startsWith('Mobility'));
+        final validExtraResults = extraResultsLists.expand((r) => r).where((r) => r.subtitle.startsWith('Mobility'));
 
         allResults = [...baseResults, ...validExtraResults];
       } else {
