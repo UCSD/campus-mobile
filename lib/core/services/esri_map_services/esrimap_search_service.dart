@@ -117,6 +117,11 @@ class EsriMapSearchService {
 
   /// Resolves one configured map-point source into map results.
   static Future<List<MapSearchResult>> loadMapPointResults(MapPointSource source) async {
+    final results = await _loadMapPointResults(source);
+    return filterMapPointResults(results, source);
+  }
+
+  static Future<List<MapSearchResult>> _loadMapPointResults(MapPointSource source) async {
     switch (source.kind) {
       case 'asset':
         return loadMapPointAsset(source.value!);
@@ -131,6 +136,15 @@ class EsriMapSearchService {
       default:
         throw ArgumentError.value(source.kind, 'kind', 'Unsupported map point source');
     }
+  }
+
+  /// Keeps rows whose subtitle contains the configured substring.
+  static List<MapSearchResult> filterMapPointResults(List<MapSearchResult> results, MapPointSource source) {
+    final filter = source.subtitleContains;
+    if (filter == null || filter.isEmpty) return results;
+
+    final needle = filter.toLowerCase();
+    return results.where((result) => result.subtitle.toLowerCase().contains(needle)).toList();
   }
 
   /// Fetches all available POI class strings from the backend.

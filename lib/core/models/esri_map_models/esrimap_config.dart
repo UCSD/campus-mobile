@@ -212,6 +212,9 @@ class MapPointSource {
   /// Maximum results per request.
   final int limit;
 
+  /// Optional case-insensitive substring used to filter results by subtitle.
+  final String? subtitleContains;
+
   /// Constructs a [MapPointSource] instance.
   const MapPointSource({
     required this.kind,
@@ -219,6 +222,7 @@ class MapPointSource {
     this.values = const [],
     this.sources = const [],
     this.limit = 500,
+    this.subtitleContains,
   });
 
   /// Factory constructor to deserialize [MapPointSource] from a JSON map.
@@ -237,6 +241,7 @@ class MapPointSource {
                 .toList()
           : const <MapPointSource>[],
       limit: limit,
+      subtitleContains: json['subtitleContains']?.toString().trim(),
     );
   }
 
