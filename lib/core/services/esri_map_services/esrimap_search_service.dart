@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:arcgis_maps/arcgis_maps.dart';
+import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_config.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_study_exceptions.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/map_search_result.dart';
 import 'package:flutter/material.dart';
@@ -31,7 +32,7 @@ class EsriMapSearchService {
 
   static List<MapSearchResult> _searches = [];
   static List<MapSearchResult> _cachedBuildings = [];
-  static List<MapSearchResult>? _pointsOfInterestCache;
+  static final Map<String, List<MapSearchResult>> _assetCache = {};
 
   /// Maximum number of recent searches retained.
   static const int MAX_RECENT_SEARCHES = 5;
@@ -84,11 +85,14 @@ class EsriMapSearchService {
   }
 
   /// Loads and caches the app-managed Points of Interest locations.
-  static Future<List<MapSearchResult>> loadPointsOfInterest() async {
-    final cached = _pointsOfInterestCache;
+  static Future<List<MapSearchResult>> loadPointsOfInterest() => loadMapPointAsset(POINTS_OF_INTEREST_ASSET_PATH);
+
+  /// Loads and caches a map-point detail asset at [path].
+  static Future<List<MapSearchResult>> loadMapPointAsset(String path) async {
+    final cached = _assetCache[path];
     if (cached != null) return cached;
 
-    final raw = await rootBundle.loadString(POINTS_OF_INTEREST_ASSET_PATH);
+    final raw = await rootBundle.loadString(path);
     final data = jsonDecode(raw) as Map<String, dynamic>;
     final results = (data['results'] as List<dynamic>? ?? [])
         .map<MapSearchResult>((entry) {
@@ -107,8 +111,26 @@ class EsriMapSearchService {
         .where((result) => result.latitude != 0.0 && result.longitude != 0.0)
         .toList(growable: false);
 
-    _pointsOfInterestCache = results;
+    _assetCache[path] = results;
     return results;
+  }
+
+  /// Resolves one configured map-point source into map results.
+  static Future<List<MapSearchResult>> loadMapPointResults(MapPointSource source) async {
+    switch (source.kind) {
+      case 'asset':
+        return loadMapPointAsset(source.value!);
+      case 'poiClass':
+        return queryPOIsByClass(source.value!, limit: source.limit);
+      case 'poiQuery':
+        return queryPOIs(source.value!, limit: source.limit);
+      case 'poiClasses':
+        return loadPoiClasses(source.values, limit: source.limit);
+      case 'sources':
+        return loadCompositeResults(source.sources);
+      default:
+        throw ArgumentError.value(source.kind, 'kind', 'Unsupported map point source');
+    }
   }
 
   /// Fetches all available POI class strings from the backend.
@@ -133,6 +155,27 @@ class EsriMapSearchService {
   static Future<List<MapSearchResult>> queryPOIsByClass(String classValue, {int limit = 500}) async {
     final data = await apiGet('poi', {'class': classValue, 'limit': '$limit'});
     return parsePOIResults(data);
+  }
+
+  /// Queries several POI classes in parallel and deduplicates the results.
+  static Future<List<MapSearchResult>> loadPoiClasses(List<String> classes, {required int limit}) async {
+    final lists = await Future.wait(classes.map((value) => queryPOIsByClass(value, limit: limit)));
+    return dedupeMapPointResults(lists.expand((list) => list));
+  }
+
+  /// Loads every nested source in configured order and deduplicates the results.
+  static Future<List<MapSearchResult>> loadCompositeResults(List<MapPointSource> sources) async {
+    final lists = await Future.wait(sources.map(loadMapPointResults));
+    return dedupeMapPointResults(lists.expand((list) => list));
+  }
+
+  /// Drops rows that share a name and coordinates.
+  static List<MapSearchResult> dedupeMapPointResults(Iterable<MapSearchResult> results) {
+    final seen = <String>{};
+    return [
+      for (final result in results)
+        if (seen.add('${result.name}|${result.latitude}|${result.longitude}')) result,
+    ];
   }
 
   /// Parses raw JSON response maps into a list of [MapSearchResult] objects.

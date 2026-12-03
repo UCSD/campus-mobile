@@ -135,6 +135,15 @@ class LayerEntry {
   /// Optional list of sublayers if this is a composite layer.
   final List<SublayerEntry>? sublayers;
 
+  /// Hexadecimal (#RRGGBB) color for this layer's map pins.
+  final String? color;
+
+  /// Icon name key mapped via [iconDataForName] for this layer's list header.
+  final String? icon;
+
+  /// Optional data source for a map-point detail layer.
+  final MapPointSource? dataSource;
+
   /// Constructs a [LayerEntry] instance.
   const LayerEntry({
     required this.label,
@@ -147,6 +156,9 @@ class LayerEntry {
     this.popup = false,
     this.popupTemplate,
     this.sublayers,
+    this.color,
+    this.icon,
+    this.dataSource,
   });
 
   /// Returns true if sublayers list is non-null and not empty.
@@ -154,6 +166,9 @@ class LayerEntry {
     final hasSub = sublayers != null && sublayers!.isNotEmpty;
     return hasSub;
   }
+
+  /// Returns true if this layer is a reusable map-point detail.
+  bool get isMapPointDetail => source == 'mapPointDetail';
 
   /// Factory constructor to deserialize [LayerEntry] from a JSON map.
   factory LayerEntry.fromJson(Map<String, dynamic> json) {
@@ -173,7 +188,66 @@ class LayerEntry {
       sublayers: hasSublayersJson
           ? (sublayersJson as List).map((e) => SublayerEntry.fromJson(e as Map<String, dynamic>)).toList()
           : null,
+      color: json['color'] as String?,
+      icon: json['icon'] as String?,
+      dataSource: MapPointSource.maybeFromJson(json['dataSource']),
     );
+  }
+}
+
+/// Data source describing how a map-point detail layer loads its results.
+class MapPointSource {
+  /// Source kind: 'asset', 'poiClass', 'poiQuery', 'poiClasses', or 'sources'.
+  final String kind;
+
+  /// Single value for 'poiClass', 'poiQuery', or 'asset'.
+  final String? value;
+
+  /// Class list for 'poiClasses'.
+  final List<String> values;
+
+  /// Nested sources for 'sources'.
+  final List<MapPointSource> sources;
+
+  /// Maximum results per request.
+  final int limit;
+
+  /// Constructs a [MapPointSource] instance.
+  const MapPointSource({
+    required this.kind,
+    this.value,
+    this.values = const [],
+    this.sources = const [],
+    this.limit = 500,
+  });
+
+  /// Factory constructor to deserialize [MapPointSource] from a JSON map.
+  factory MapPointSource.fromJson(Map<String, dynamic> json, {int fallbackLimit = 500}) {
+    final limit = int.tryParse('${json['limit'] ?? ''}') ?? fallbackLimit;
+    final valuesJson = json['values'];
+    final sourcesJson = json['sources'];
+    return MapPointSource(
+      kind: json['kind']?.toString() ?? '',
+      value: json['value']?.toString(),
+      values: valuesJson is List ? valuesJson.map((value) => value.toString()).toList() : const <String>[],
+      sources: sourcesJson is List
+          ? sourcesJson
+                .whereType<Map<String, dynamic>>()
+                .map((source) => MapPointSource.fromJson(source, fallbackLimit: limit))
+                .toList()
+          : const <MapPointSource>[],
+      limit: limit,
+    );
+  }
+
+  /// Accepts one source object or a list of them. A non-empty list normalizes
+  /// to `kind: 'sources'`, so callers only ever handle one source.
+  static MapPointSource? maybeFromJson(dynamic json) {
+    if (json is Map<String, dynamic>) return MapPointSource.fromJson(json);
+    final parts = json is List
+        ? json.whereType<Map<String, dynamic>>().map((part) => MapPointSource.fromJson(part)).toList()
+        : const <MapPointSource>[];
+    return parts.isEmpty ? null : MapPointSource(kind: 'sources', sources: parts);
   }
 }
 

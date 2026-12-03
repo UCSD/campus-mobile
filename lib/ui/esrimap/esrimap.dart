@@ -1006,11 +1006,6 @@ class _EsriMapState extends State<EsriMap>
 
   // Search State
   static const _MINIMUM_SEARCH_LOADING_DURATION = Duration(milliseconds: 400);
-  static const EsriSearchCategory _pointsOfInterestCategory = EsriSearchCategory(
-    label: 'Points of Interest',
-    icon: Icons.place,
-    poiClassValue: 'pointsOfInterest',
-  );
   List<MapSearchResult> _searchResults = [];
   List<String> _allPoiClasses = [];
   List<String> _matchingPoiClasses = [];
@@ -1036,9 +1031,28 @@ class _EsriMapState extends State<EsriMap>
   bool _showCategoryList = false;
   EsriSearchCategory? _activeCategory;
 
-  // Points of Interest layer state
-  List<MapSearchResult> _poiResults = [];
+  // Map-point detail layer state
+  final Map<String, List<MapSearchResult>> _mapPointResults = {};
+  final Map<String, int> _mapPointLoadIds = {};
+  String? _activeMapPointLayerKey;
   bool _showPoiSheet = false;
+
+  List<MapSearchResult> get _poiResults => _mapPointResults[_activeMapPointLayerKey] ?? const [];
+
+  LayerEntry? get _activeMapPointEntry {
+    final key = _activeMapPointLayerKey;
+    return key == null ? null : _config?.layers[key];
+  }
+
+  EsriSearchCategory get _pointsOfInterestCategory {
+    final entry = _activeMapPointEntry;
+    return EsriSearchCategory(
+      label: entry?.label ?? 'Points of Interest',
+      icon: iconDataForName(entry?.icon ?? 'place'),
+      poiClassValue: _activeMapPointLayerKey ?? 'pointsOfInterest',
+      color: colorFromHex(entry?.color),
+    );
+  }
 
   // FAB & Viewpoint State
   // FAB & Viewpoint State
@@ -1679,9 +1693,8 @@ class _EsriMapState extends State<EsriMap>
     final isEntryNull = entry == null;
     if (isEntryNull) return;
 
-    final isPointsOfInterest = entry.source == 'poiList';
-    if (isPointsOfInterest) {
-      await _togglePointsOfInterest(key);
+    if (entry.isMapPointDetail) {
+      await _toggleMapPointDetail(key);
       return;
     }
 
@@ -1718,49 +1731,62 @@ class _EsriMapState extends State<EsriMap>
     }
   }
 
-  Future<void> _togglePointsOfInterest(String key) async {
+  Future<void> _toggleMapPointDetail(String key) async {
     if (!canPerformMapActions) return;
     if (_layerLoading[key] == true) return;
     if (_layerVisible[key] == true) {
-      _turnOffPointsOfInterest(key);
+      _turnOffMapPointDetail(key);
       return;
     }
 
+    final source = _config?.layers[key]?.dataSource;
+    if (source == null) return;
+
+    final loadId = (_mapPointLoadIds[key] ?? 0) + 1;
+    _mapPointLoadIds[key] = loadId;
     setState(() => _layerLoading[key] = true);
 
     try {
-      final results = await EsriMapSearchService.loadPointsOfInterest();
-      if (!canPerformMapActions) return;
+      final results = await EsriMapSearchService.loadMapPointResults(source);
+      if (!canPerformMapActions || _mapPointLoadIds[key] != loadId) return;
 
       setState(() {
-        _poiResults = results;
-        _showPoiSheet = false;
+        _mapPointResults[key] = results;
+        if (results.isNotEmpty) _activeMapPointLayerKey = key;
         _layerVisible[key] = results.isNotEmpty;
         _layerLoading[key] = false;
       });
-      _plotPoiResultsOnMap();
+      _plotMapPointResults();
       _zoomToResults(results);
-    } catch (e) {
-      debugPrint('Failed to load points of interest: $e');
-      if (!canPerformMapActions) return;
+    } catch (error) {
+      debugPrint('Failed to load map point detail $key: $error');
+      if (!canPerformMapActions || _mapPointLoadIds[key] != loadId) return;
       setState(() {
         _layerVisible[key] = false;
         _layerLoading[key] = false;
       });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text("Couldn't load ${_config?.layers[key]?.label ?? key}.")));
     }
   }
 
-  void _turnOffPointsOfInterest(String key) {
-    if (!canPerformMapActions) return;
-    _closePoiSheet();
-    final detailShowsPoi = _poiResults.contains(_selectedResult);
-    _poiGraphicsOverlay.graphics.clear();
+  void _turnOffMapPointDetail(String key) {
+    _mapPointLoadIds[key] = (_mapPointLoadIds[key] ?? 0) + 1;
+    final wasSelected = _mapPointResults[key]?.contains(_selectedResult) ?? false;
+    if (_activeMapPointLayerKey == key) _closePoiSheet();
+
     setState(() {
-      _poiResults = [];
+      _mapPointResults.remove(key);
       _layerVisible[key] = false;
       _layerLoading[key] = false;
-      if (detailShowsPoi) _selectedResult = null;
+      final remaining = _mapPointResults.keys.where((candidate) => _layerVisible[candidate] == true).toList();
+      if (_activeMapPointLayerKey == key) {
+        _activeMapPointLayerKey = remaining.isEmpty ? null : remaining.last;
+      }
+      if (wasSelected) _selectedResult = null;
     });
+    _plotMapPointResults();
   }
 
   void _toggleTransitRoute(String routeName, bool isVisible) {
@@ -2512,18 +2538,25 @@ class _EsriMapState extends State<EsriMap>
     }
   }
 
-  void _plotPoiResultsOnMap() {
+  void _plotMapPointResults() {
     if (!canPerformMapActions) return;
+    _dismissCallout();
     _poiGraphicsOverlay.graphics.clear();
-    for (int i = 0; i < _poiResults.length; i++) {
-      final result = _poiResults[i];
-      final point = ArcGISPoint(x: result.longitude, y: result.latitude, spatialReference: SpatialReference.wgs84);
-      final graphic = Graphic(
-        geometry: point,
-        symbol: SimpleMarkerSymbol(style: SimpleMarkerSymbolStyle.circle, color: Colors.purple, size: 14),
-      );
-      graphic.attributes['resultIndex'] = i;
-      _poiGraphicsOverlay.graphics.add(graphic);
+    for (final entry in _mapPointResults.entries) {
+      if (_layerVisible[entry.key] != true) continue;
+      final color = colorFromHex(_config?.layers[entry.key]?.color);
+
+      for (int i = 0; i < entry.value.length; i++) {
+        final result = entry.value[i];
+        final point = ArcGISPoint(x: result.longitude, y: result.latitude, spatialReference: SpatialReference.wgs84);
+        final graphic = Graphic(
+          geometry: point,
+          symbol: SimpleMarkerSymbol(style: SimpleMarkerSymbolStyle.circle, color: color, size: 14),
+        );
+        graphic.attributes['resultIndex'] = i;
+        graphic.attributes['layerKey'] = entry.key;
+        _poiGraphicsOverlay.graphics.add(graphic);
+      }
     }
   }
 
@@ -2713,9 +2746,11 @@ class _EsriMapState extends State<EsriMap>
             _loadingLocation = null;
           });
         final tappedGraphic = poiIdentifyResult.graphics.first;
+        final layerKey = tappedGraphic.attributes['layerKey'] as String?;
         final index = tappedGraphic.attributes['resultIndex'] as int?;
-        final isValidResultIndex = index != null && index >= 0 && index < _poiResults.length;
-        if (isValidResultIndex) _handlePoiPinTap(_poiResults[index], tappedGraphic);
+        final results = layerKey == null ? null : _mapPointResults[layerKey];
+        final isValidResultIndex = results != null && index != null && index >= 0 && index < results.length;
+        if (isValidResultIndex) _handleMapPointPinTap(layerKey!, results[index], tappedGraphic);
         return;
       }
     } catch (e) {
@@ -2809,7 +2844,7 @@ class _EsriMapState extends State<EsriMap>
     _selectResultFromPin(result, updateSearchText: false);
   }
 
-  void _handlePoiPinTap(MapSearchResult result, Graphic graphic) {
+  void _handleMapPointPinTap(String layerKey, MapSearchResult result, Graphic graphic) {
     if (!canPerformMapActions) return;
     if (_showRouteFields) {
       _handlePinTap(result, graphic);
@@ -2818,10 +2853,16 @@ class _EsriMapState extends State<EsriMap>
 
     _showCalloutForGraphic(result, graphic);
     setState(() {
+      _activeMapPointLayerKey = layerKey;
       _selectedResult = result;
       _showCategoryList = false;
       _showPoiSheet = true;
     });
+  }
+
+  void _handleMapPointPinTapFromGraphic(MapSearchResult result, Graphic graphic) {
+    final layerKey = graphic.attributes['layerKey'] as String?;
+    if (layerKey != null) _handleMapPointPinTap(layerKey, result, graphic);
   }
 
   void _closePoiSheet() {
@@ -2842,13 +2883,29 @@ class _EsriMapState extends State<EsriMap>
 
   void _selectResultFromPoiList(MapSearchResult result) {
     if (!canPerformMapActions) return;
+    final layerKey = _activeMapPointLayerKey;
     final index = _poiResults.indexOf(result);
-    final isOutOfBounds = index < 0 || index >= _poiGraphicsOverlay.graphics.length;
-    if (isOutOfBounds) {
+    if (layerKey == null || index < 0) {
       _selectResultFromPin(result);
       return;
     }
-    _handlePinTap(result, _poiGraphicsOverlay.graphics[index]);
+
+    for (final graphic in _poiGraphicsOverlay.graphics) {
+      final isMatch = graphic.attributes['layerKey'] == layerKey && graphic.attributes['resultIndex'] == index;
+      if (isMatch) {
+        _handlePinTap(result, graphic);
+        return;
+      }
+    }
+    _selectResultFromPin(result);
+  }
+
+  String? _mapPointLayerForResult(MapSearchResult? result) {
+    if (result == null) return null;
+    for (final entry in _mapPointResults.entries) {
+      if (entry.value.contains(result)) return entry.key;
+    }
+    return null;
   }
 
   void _selectResultFromList(MapSearchResult result) {
@@ -2922,8 +2979,10 @@ class _EsriMapState extends State<EsriMap>
     if (!canPerformMapActions) return;
     _dismissCallout();
     final canReopenList = !_showRouteFields && !_hasRoute && !_routeFailed;
-    if (canReopenList && _poiResults.contains(_selectedResult)) {
+    final owner = _mapPointLayerForResult(_selectedResult);
+    if (canReopenList && owner != null) {
       setState(() {
+        _activeMapPointLayerKey = owner;
         _selectedResult = null;
         _showPoiSheet = true;
       });
@@ -3720,7 +3779,11 @@ class _EsriMapState extends State<EsriMap>
     final isBottomChromeVisible = isFabVisible && !shouldShowPoiListPanel;
     final isLayersPanelVisible = actionsEnabled && _showLayersPanel && _config != null;
     final isSearchEnabledAndDefault = FeatureFlags.MAP_SEARCH_ENABLED && isDefaultScene && _startupError == null;
-    final hasMappableResults = actionsEnabled && (_mappedResults.isNotEmpty || _poiResults.isNotEmpty);
+    final visibleMapPointResults = [
+      for (final entry in _mapPointResults.entries)
+        if (_layerVisible[entry.key] == true) ...entry.value,
+    ];
+    final hasMappableResults = actionsEnabled && (_mappedResults.isNotEmpty || visibleMapPointResults.isNotEmpty);
     final isActiveTab = context.select<BottomNavigationBarProvider, bool>(
       (navigation) => navigation.currentIndex == NavigatorConstants.MAP_TAB,
     );
@@ -3758,7 +3821,12 @@ class _EsriMapState extends State<EsriMap>
                     child: Stack(
                       children: [
                         ..._buildPinSemanticsNodes(_mappedResults, _graphicsOverlay, _handlePinTap, constraints),
-                        ..._buildPinSemanticsNodes(_poiResults, _poiGraphicsOverlay, _handlePoiPinTap, constraints),
+                        ..._buildPinSemanticsNodes(
+                          visibleMapPointResults,
+                          _poiGraphicsOverlay,
+                          _handleMapPointPinTapFromGraphic,
+                          constraints,
+                        ),
                       ],
                     ),
                   ),
