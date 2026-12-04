@@ -122,13 +122,66 @@
     },
     "pointsOfInterest": {
       "label":           "POIs",
-      "thumbnailAsset":  "https://dvsbke0idzv4u.cloudfront.net/thumbnails/default-thumbnail.png",
+      "thumbnailAsset":  "assets/esri_map_assets/poi-thumbnail.png",
       "source":          "mapPointDetail",
       "dataSource": {
         "kind":  "asset",
         "value": "assets/esri_map_assets/pointsOfInterest.json"
       },
       "color":           "#9C27B0",
+      "icon":            "place",
+      "refreshInterval": 0,
+      "popup":           false
+    },
+    "usefulPoints": {
+      "label":           "Useful Points",
+      "thumbnailAsset":  "assets/esri_map_assets/useful-thumbnail.png",
+      "source":          "mapPointDetail",
+      "dataSource": [
+        {
+          "kind":  "poiClass",
+          "value": "Restrooms",
+          "limit": 500,
+          "subtitleContains": "Restrooms - Gender Inclusive"
+        },
+        {
+          "kind":             "poiClass",
+          "value":            "Dining and Beverage",
+          "limit":            500,
+          "subtitleContains": "Dining and Beverage - Coffee"
+        },
+        {
+          "kind":             "poiQuery",
+          "value":            "Starbucks",
+          "limit":            50,
+          "subtitleContains": "Dining and Beverage - Cafes and Restaurants"
+        },
+        {
+          "kind":             "poiQuery",
+          "value":            "vending",
+          "limit":            500,
+          "subtitleContains": "Services - Vending Machines"
+        },
+        {
+          "kind":             "poiQuery",
+          "value":            "ATM",
+          "limit":            500,
+          "subtitleContains": "Services - ATMs"
+        },
+        {
+          "kind":             "poiQuery",
+          "value":            "hydration",
+          "limit":            500,
+          "subtitleContains": "Services - Hydration"
+        },
+        {
+          "kind":             "poiQuery",
+          "value":            "call box",
+          "limit":            500,
+          "subtitleContains": "Emergency - Call Boxes"
+        }
+      ],
+      "color":           "#00796B",
       "icon":            "place",
       "refreshInterval": 0,
       "popup":           false
