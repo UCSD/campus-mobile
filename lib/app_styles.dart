@@ -1,3 +1,4 @@
+import 'package:campus_mobile_experimental/ui/common/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 
 /* Campus Mobile Style Guide (WIP)
@@ -304,7 +305,7 @@ const IconThemeData darkIconTheme = IconThemeData(color: darkPrimaryColor2);
 
 // Unselected / inactive colors
 const Color unselectedIconLightColor = Color(0xFF6A6B6D);
-const Color unselectedIconDarkColor = Color(0xFF6A6B6D);
+const Color unselectedIconDarkColor = Color(0xFF909193);
 const noArrivalsFoundColor = "#747678";
 
 // Colors for text on buttons using light theme
@@ -351,7 +352,7 @@ const Color c3 = Color.fromARGB(255, 0, 0, 255);
 
 // List Tile Theme Data
 const lightListTileTheme = ListTileThemeData(selectedColor: const Color(0xFF00629B));
-const darkListTileTheme = ListTileThemeData(selectedColor: const Color(0xFF00C6D7));
+const darkListTileTheme = ListTileThemeData(selectedColor: secondaryColorDark);
 
 // New Onboarding Screen Colors
 const lightOnboardingScreen = Color.fromARGB(255, 245, 240, 228);
@@ -367,3 +368,86 @@ const List<double> grayscaleInvertMatrix = [
 // Dining logo border and shadow colors for dark mode
 const Color darkLogoBorderColor = Color(0xFF444444); // subtle dark border
 const Color darkLogoShadowColor = Colors.white; // use white for shadow in dark mode
+
+// Blueprint basemap overlay UI colors (Map Type: Blueprint).
+const Color blueprintAccentColor = Color(0xFF1E5AA8);
+const Color blueprintSurfaceColor = Color(0xFFE8F0FB);
+
+/// Light blueprint-tinted copy of [base] used by map overlay widgets while the
+/// Blueprint basemap is active.
+ThemeData blueprintMapOverlayTheme(ThemeData base) => base.copyWith(
+  scaffoldBackgroundColor: blueprintSurfaceColor,
+  colorScheme: base.colorScheme.copyWith(
+    primary: blueprintAccentColor,
+    secondary: blueprintAccentColor,
+    brightness: Brightness.light,
+  ),
+);
+
+/// Shared app themes. Defined here (rather than in main.dart) so feature
+/// surfaces like the ESRI map can re-theme their subtree locally, e.g. when
+/// the dark basemap is active (MA-728).
+final ThemeData campusMobileLightTheme = _baseLightTheme.copyWith(
+  colorScheme: _baseLightTheme.colorScheme.copyWith(secondary: darkAccentColor),
+);
+
+final ThemeData campusMobileDarkTheme = _baseDarkTheme.copyWith(
+  colorScheme: _baseDarkTheme.colorScheme.copyWith(secondary: lightAccentColor),
+);
+
+final ThemeData _baseLightTheme = ThemeData(
+  useMaterial3: false,
+  snackBarTheme: AppSnackBar.theme,
+  primaryColor: lightPrimaryColor,
+  textTheme: lightThemeText.copyWith(
+    titleLarge: cardTitleStyleLight,
+    titleMedium: titleMediumLight,
+    titleSmall: titleSmallLight,
+    bodyLarge: heading2StyleLight,
+    bodyMedium: bodyMediumLight,
+    bodySmall: descriptiveTextSmallLight,
+    labelLarge: labelLargeStyleLight,
+    labelMedium: labelMediumStyleLight,
+    headlineMedium: headlineMediumLight,
+  ),
+  iconTheme: lightIconTheme,
+  appBarTheme: lightAppBarTheme,
+  listTileTheme: lightListTileTheme,
+  colorScheme: ColorScheme.fromSwatch(
+    primarySwatch: ColorPrimary,
+  ).copyWith(surface: lightButtonColor, brightness: Brightness.light),
+  bottomNavigationBarTheme: BottomNavigationBarThemeData(
+    unselectedItemColor: unselectedIconLightColor,
+    selectedItemColor: Colors.white,
+    backgroundColor: bottomTabBarColorLight,
+  ),
+);
+
+final ThemeData _baseDarkTheme = ThemeData(
+  useMaterial3: false,
+  snackBarTheme: AppSnackBar.theme,
+  primaryColor: darkPrimaryColor,
+  textTheme: darkThemeText.copyWith(
+    titleLarge: cardTitleStyleDark,
+    titleMedium: titleMediumDark,
+    titleSmall: titleSmallDark,
+    bodyLarge: heading2StyleDark,
+    bodyMedium: bodyMediumDark,
+    bodySmall: descriptiveTextSmallDark,
+    labelLarge: labelLargeStyleDark,
+    labelMedium: labelMediumStyleDark,
+    headlineMedium: headlineMediumDark,
+  ),
+  iconTheme: darkIconTheme,
+  appBarTheme: darkAppBarTheme,
+  unselectedWidgetColor: darkAccentColor,
+  listTileTheme: darkListTileTheme,
+  colorScheme: ColorScheme.fromSwatch(
+    primarySwatch: ColorPrimary,
+  ).copyWith(surface: darkButtonColor, brightness: Brightness.dark),
+  bottomNavigationBarTheme: BottomNavigationBarThemeData(
+    unselectedItemColor: unselectedIconDarkColor,
+    selectedItemColor: Colors.white,
+    backgroundColor: bottomTabBarColorDark,
+  ),
+);
