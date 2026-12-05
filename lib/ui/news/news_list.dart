@@ -16,10 +16,10 @@ class NewsList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (Provider.of<NewsDataProvider>(context).isLoading) {
-      return Center(child: CircularProgressIndicator(color: Theme.of(context).colorScheme.secondary));
-    }
-    return buildNewsList(context, Provider.of<NewsDataProvider>(context).newsModels);
+    final provider = Provider.of<NewsDataProvider>(context);
+    return provider.isLoading && !provider.hasData
+        ? Center(child: CircularProgressIndicator(color: Theme.of(context).colorScheme.secondary))
+        : buildNewsList(context, provider.newsModels);
   }
 
   Widget buildNewsList(BuildContext context, NewsModel data) {
@@ -29,6 +29,10 @@ class NewsList extends StatelessWidget {
     /// Check to see if we want to display only a limited number of elements.
     /// If no constraint is given on the size of the list, then all elements are rendered.
     var size = listSize ?? listOfNews.length;
+
+    /// never index past the available items when a fixed size is requested
+    if (size > listOfNews.length) size = listOfNews.length;
+
     for (var i = 0; i < size; i++) {
       final Item item = listOfNews[i];
       final tile = buildNewsTile(item, context);
@@ -53,15 +57,17 @@ class NewsList extends StatelessWidget {
         : ContainerView(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8.0),
-              child: ListView(
-                children: ListTile.divideTiles(
-                  tiles: newsTiles,
-                  context: context,
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? listTileDividerColorDark
-                      : listTileDividerColorLight,
-                ).toList(),
-              ),
+              child: listOfNews.isEmpty
+                  ? Center(child: Text('No articles found.'))
+                  : ListView(
+                      children: ListTile.divideTiles(
+                        tiles: newsTiles,
+                        context: context,
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? listTileDividerColorDark
+                            : listTileDividerColorLight,
+                      ).toList(),
+                    ),
             ),
           );
   }
