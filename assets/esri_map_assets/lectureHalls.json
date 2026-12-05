@@ -1,0 +1,428 @@
+{
+  "results": [
+    {
+      "name": "Ridge Walk Academic Building",
+      "subtitle": "Ridge Walk Academic Building | NTPLL - Ridge Walk | Arts and Humanities | Ridgewalk | RWAC | Social Sciences Public Engagement",
+      "address": "9625 Scholars Drive North, La Jolla, 92093",
+      "latitude": 32.88041682,
+      "longitude": -117.24094578,
+      "source": "building"
+    },
+    {
+      "name": "The Jeannie",
+      "subtitle": "The Jeannie | Jeannie P. Rivkin Auditorium | General Academic Auditorium | NTPLL - General Academic Auditorium | NTPLL 6 | Rivkin Auditorium | JEANN",
+      "address": "9615 Scholars Drive North, La Jolla, 92093",
+      "latitude": 32.87991137,
+      "longitude": -117.24122337,
+      "source": "building"
+    },
+    {
+      "name": "Mosaic",
+      "subtitle": "Mosaic | NTPLL - Mosaic | MOS",
+      "address": "9605 Scholars Drive North, La Jolla, 92093",
+      "latitude": 32.87993535,
+      "longitude": -117.24187474,
+      "source": "building"
+    },
+    {
+      "name": "Galbraith Hall",
+      "subtitle": "Galbraith Hall | GH | Library - Galbraith",
+      "address": "2980 Theatre District Drive, La Jolla, 92093",
+      "latitude": 32.87382905,
+      "longitude": -117.24092246,
+      "source": "building"
+    },
+    {
+      "name": "Brian C. Malk Hall",
+      "subtitle": "Brian C. Malk Hall | Malk Hall | MALK",
+      "address": "3005 Voigt Drive, La Jolla, 92093",
+      "latitude": 32.88310731,
+      "longitude": -117.24033157,
+      "source": "building"
+    },
+    {
+      "name": "Catalyst",
+      "subtitle": "Catalyst | NTPLL - Catalyst | CTL",
+      "address": "9685 Scholars Drive North, La Jolla, 92093",
+      "latitude": 32.88071341,
+      "longitude": -117.24162136,
+      "source": "building"
+    },
+    {
+      "name": "Biomedical Sciences Building",
+      "subtitle": "Biomedical Sciences Building | BSB | Basic Sciences Building | Biomedical Library Building, Biomedical Sciences and | Biomedical Sciences and Library Building | Library Building, Biomedical Sciences and",
+      "address": "3120 Biomedical Sciences Way, La Jolla, 92093",
+      "latitude": 32.87565391,
+      "longitude": -117.23615812,
+      "source": "building"
+    },
+    {
+      "name": "Peterson Hall",
+      "subtitle": "Peterson Hall | Robert O. Peterson Hall | PETER",
+      "address": "3000 Muir Lane, La Jolla, 92093",
+      "latitude": 32.87996903,
+      "longitude": -117.24022413,
+      "source": "building"
+    },
+    {
+      "name": "Podemos",
+      "subtitle": "Podemos | TDLL Building 5 | PODEM",
+      "address": "9185 Scholars Drive South, La Jolla, 92093",
+      "latitude": 32.87323102,
+      "longitude": -117.24172904,
+      "source": "building"
+    },
+    {
+      "name": "Copley International Conference Center",
+      "subtitle": "Copley International Conference Center | Copley International Conf Cent | CICC | Conference Center, Copley International | Institute of the Americas, Copley International Conference Center",
+      "address": "9875 International Lane, La Jolla, 92093",
+      "latitude": 32.88501301,
+      "longitude": -117.24133512,
+      "source": "building"
+    },
+    {
+      "name": "Powell-Focht Bioengineering Hall",
+      "subtitle": "Powell-Focht Bioengineering Hall | Powell-Focht Bioengineering | Bioengineering Hall, Powell-Focht | EBU-3A | EBU3A | Engineering Building Unit III-A | PFBH",
+      "address": "3223 Voigt Drive, La Jolla, 92093",
+      "latitude": 32.88161991,
+      "longitude": -117.2343561,
+      "source": "building"
+    },
+    {
+      "name": "Communication Building",
+      "subtitle": "Communication Building | Communication | MCC (Media Center and Communication) | Media Center and Communication",
+      "address": "3010 Exploration Drive, La Jolla, 92093",
+      "latitude": 32.88148147,
+      "longitude": -117.24024496,
+      "source": "building"
+    },
+    {
+      "name": "Robinson Building 2 - Auditorium",
+      "subtitle": "Robinson Building 2 - Auditorium | Auditorium | Robinson 2 | Int'l Relations and Pacific Studies - Auditorium | IRPS Auditorium | RBC",
+      "address": "9825 International Lane, La Jolla, 92093",
+      "latitude": 32.8842717,
+      "longitude": -117.24087595,
+      "source": "building"
+    },
+    {
+      "name": "Thomas Wayland Vaughan Hall",
+      "subtitle": "Thomas Wayland Vaughan Hall | Vaughan | 8675 Discovery Way | Discovery Way, 8675 | Endurance Hall | New Ritter | Ritter Replacement Facility | Vaughan Hall, T. Wayland",
+      "address": "8650 Naga Lane, La Jolla, 92037",
+      "latitude": 32.86527354,
+      "longitude": -117.25297037,
+      "source": "building"
+    },
+    {
+      "name": "Nierenberg Hall",
+      "subtitle": "Nierenberg Hall",
+      "address": "8810 Shellback Way, La Jolla, 92093",
+      "latitude": 32.86848415,
+      "longitude": -117.25119683,
+      "source": "building"
+    },
+    {
+      "name": "McGill Hall",
+      "subtitle": "McGill Hall | MCGIL",
+      "address": "2947 Muir Lane, La Jolla, 92093",
+      "latitude": 32.87901248,
+      "longitude": -117.24204655,
+      "source": "building"
+    },
+    {
+      "name": "Mandler Hall",
+      "subtitle": "Mandler Hall | McGill Annex | MNDLR",
+      "address": "2941 Muir Lane, La Jolla, 92093",
+      "latitude": 32.87929702,
+      "longitude": -117.24212879,
+      "source": "building"
+    },
+    {
+      "name": "Hubbs Hall",
+      "subtitle": "Hubbs Hall | Marine Biology Building",
+      "address": "8750 Biological Grade, La Jolla, 92093",
+      "latitude": 32.86742937,
+      "longitude": -117.25339921,
+      "source": "building"
+    },
+    {
+      "name": "Coalition",
+      "subtitle": "Coalition | COA",
+      "address": "3015 Voigt Drive, La Jolla, 92093",
+      "latitude": 32.8820958,
+      "longitude": -117.23993366,
+      "source": "building"
+    },
+    {
+      "name": "Applied Physics and Mathematics",
+      "subtitle": "Applied Physics and Mathematics | APM | AP&M",
+      "address": "2985 Muir Lane, La Jolla, 92093",
+      "latitude": 32.87900841,
+      "longitude": -117.24134634,
+      "source": "building"
+    },
+    {
+      "name": "Otterson Hall",
+      "subtitle": "Otterson Hall | Management 1, Rady School of | Rady School of Management Building One | School of Management 1, Rady | OTRSN",
+      "address": "10057 Scholars Drive North, La Jolla, 92093",
+      "latitude": 32.8865712,
+      "longitude": -117.24123511,
+      "source": "building"
+    },
+    {
+      "name": "Wells Fargo Hall",
+      "subtitle": "Wells Fargo Hall |  School of Management 2, Rady | Management 2, Rady School of | Rady School of Management Building Two | WFH",
+      "address": "10065 Scholars Drive North, La Jolla, 92093",
+      "latitude": 32.88695466,
+      "longitude": -117.24174274,
+      "source": "building"
+    },
+    {
+      "name": "Engineering Building Unit II",
+      "subtitle": "Engineering Building Unit II | EBU2 | EBU-2",
+      "address": "3245 Voigt Drive, La Jolla, 92093",
+      "latitude": 32.8811607,
+      "longitude": -117.23302272,
+      "source": "building"
+    },
+    {
+      "name": "T. Denny Sanford Medical Education and Telemedicine Center",
+      "subtitle": "T. Denny Sanford Medical Education and Telemedicine Center | Medical Education and Telemedicine | Education Facility, Telemedicine and PRIME-HEq | Med Ed | Medical Education and Telemedicine, T. Denny Sanford | MET | PRIME-HEq and Telemedicine Educati ...",
+      "address": "3160 Biomedical Sciences Way, La Jolla, 92093",
+      "latitude": 32.87532061,
+      "longitude": -117.23474027,
+      "source": "building"
+    },
+    {
+      "name": "Fred N. Spiess Hall",
+      "subtitle": "Fred N. Spiess Hall | Spiess Hall | Nierenberg Annex (now Spiess Hall) | NTV (now Spiess Hall) | Spiess Hall, Fred N.",
+      "address": "8820 Shellback Way, La Jolla, 92093",
+      "latitude": 32.86907392,
+      "longitude": -117.25098297,
+      "source": "building"
+    },
+    {
+      "name": "Franklin Antonio Hall",
+      "subtitle": "Franklin Antonio Hall | Engineering Building, Interdisciplinary | Interdisciplinary Engineering Building | FAH",
+      "address": "3180 Voigt Drive, La Jolla, 92093",
+      "latitude": 32.88350079,
+      "longitude": -117.23482442,
+      "source": "building"
+    },
+    {
+      "name": "Mandeville Center",
+      "subtitle": "Mandeville Center | MANDE | University Art Gallery",
+      "address": "9390 Mandeville Lane, La Jolla, 92093",
+      "latitude": 32.87778757,
+      "longitude": -117.23996688,
+      "source": "building"
+    },
+    {
+      "name": "Cognitive Science Building",
+      "subtitle": "Cognitive Science Building | Cognitive Science | CSB",
+      "address": "3047 Exploration Drive, La Jolla, 92093",
+      "latitude": 32.88047849,
+      "longitude": -117.23959748,
+      "source": "building"
+    },
+    {
+      "name": "Humanities and Social Sciences",
+      "subtitle": "Humanities and Social Sciences | HSS | LEDDN",
+      "address": "2970 Scholars Lane, La Jolla, 92093",
+      "latitude": 32.87850947,
+      "longitude": -117.24166652,
+      "source": "building"
+    },
+    {
+      "name": "Pacific Hall",
+      "subtitle": "Pacific Hall | PACIF",
+      "address": "9301 Scholars Drive South, La Jolla, 92093",
+      "latitude": 32.875945,
+      "longitude": -117.2421166,
+      "source": "building"
+    },
+    {
+      "name": "Computer Science and Engineering Building",
+      "subtitle": "Computer Science and Engineering Building | CSE | CSE Building | EBU-3B | EBU3B | Engineering Building Unit III-B",
+      "address": "3235 Voigt Drive, La Jolla, 92093",
+      "latitude": 32.88187245,
+      "longitude": -117.23347656,
+      "source": "building"
+    },
+    {
+      "name": "School of Medicine Building 2",
+      "subtitle": "School of Medicine Building 2 | Building 2 | SoM - 2 | Building 2, School of Medicine | IMG | Internal Medical Group",
+      "address": "3182 Biomedical Sciences Way, La Jolla, 92093",
+      "latitude": 32.87538391,
+      "longitude": -117.23409213,
+      "source": "building"
+    },
+    {
+      "name": "School of Medicine Building 1",
+      "subtitle": "School of Medicine Building 1 | Building 1 | SoM - 1 | Building 1, School of Medicine | IMG Expansion | Internal Medical Group Expansion",
+      "address": "3180 Biomedical Sciences Way, La Jolla, 92093",
+      "latitude": 32.8750428,
+      "longitude": -117.23415497,
+      "source": "building"
+    },
+    {
+      "name": "MarFac Building 3",
+      "subtitle": "MarFac Building 3 | Marine Facility Electronics | Nimitz Marine Facility Electronics",
+      "address": "297-3 Rosecrans Street, San Diego, 92152",
+      "latitude": 32.7078182,
+      "longitude": -117.2389644,
+      "source": "building"
+    },
+    {
+      "name": "Multipurpose Facility",
+      "subtitle": "Multipurpose Facility | Multipurpose | 402 Dickinson Street | Dickinson Street, 402 | MPF | Multipurpose Facility, Hillcrest Medical Center",
+      "address": "402 Dickinson Street, San Diego, 92103",
+      "latitude": 32.755338,
+      "longitude": -117.167276,
+      "source": "building"
+    },
+    {
+      "name": "Old Scripps",
+      "subtitle": "Old Scripps | 8620 Discovery Way | Discovery Way, 8620 | Scripps Building",
+      "address": "8630 Kennel Way, La Jolla, 92093",
+      "latitude": 32.86503704,
+      "longitude": -117.2540857,
+      "source": "building"
+    },
+    {
+      "name": "Scripps Pier Laboratory",
+      "subtitle": "Scripps Pier Laboratory | Pier Laboratory, Scripps",
+      "address": "2000 Naga Way, La Jolla, 92093",
+      "latitude": 32.86694492,
+      "longitude": -117.25709539,
+      "source": "building"
+    },
+    {
+      "name": "Pepper Canyon Hall",
+      "subtitle": "Pepper Canyon Hall | Multipurpose Building, Main Campus | PCH | PCYNH",
+      "address": "9435 Russell Lane, La Jolla, 92093",
+      "latitude": 32.87834905,
+      "longitude": -117.23373781,
+      "source": "building"
+    },
+    {
+      "name": "Jacobs Hall",
+      "subtitle": "Jacobs Hall | Irwin Mark and Joan Klein Jacobs Engineering Hall | EBU-1 | EBU1 | Engineering Building Unit I",
+      "address": "9736 Engineers Lane, La Jolla, 92093",
+      "latitude": 32.88165733,
+      "longitude": -117.2352757,
+      "source": "building"
+    },
+    {
+      "name": "Warren Lecture Hall",
+      "subtitle": "Warren Lecture Hall | Instruction and Research Facility 2000 (WLH) | WLH",
+      "address": "3224 Matthews Lane, La Jolla, 92093",
+      "latitude": 32.88057161,
+      "longitude": -117.23434527,
+      "source": "building"
+    },
+    {
+      "name": "Structural and Materials Engineering Building",
+      "subtitle": "Structural and Materials Engineering Building | SME | Structural and Materials Science Engineering Building",
+      "address": "3291 Voigt Drive, La Jolla, 92093",
+      "latitude": 32.87982385,
+      "longitude": -117.23302724,
+      "source": "building"
+    },
+    {
+      "name": "Design and Innovation Building",
+      "subtitle": "Design and Innovation Building | Engineering 2, Structural Materials and | Materials and Engineering 2, Structural | SME2 | Structural Materials and Engineering 2 | DIB",
+      "address": "9510 Innovation Lane, La Jolla, 92093",
+      "latitude": 32.87938291,
+      "longitude": -117.2322929,
+      "source": "building"
+    },
+    {
+      "name": "Mayer Hall Addition",
+      "subtitle": "Mayer Hall Addition | Mayer Annex | MYR-A",
+      "address": "9280 Eucalyptus Grove Lane, La Jolla, 92093",
+      "latitude": 32.87539679,
+      "longitude": -117.239745,
+      "source": "building"
+    },
+    {
+      "name": "Medical Teaching Facility",
+      "subtitle": "Medical Teaching Facility | MTF | Teaching Facility, Medical",
+      "address": "9515 Gilman Drive, La Jolla, 92093",
+      "latitude": 32.87593702,
+      "longitude": -117.23542521,
+      "source": "building"
+    },
+    {
+      "name": "Social Sciences Building",
+      "subtitle": "Social Sciences Building | SSB",
+      "address": "3000 Voigt Drive, La Jolla, 92093",
+      "latitude": 32.8840375,
+      "longitude": -117.24045607,
+      "source": "building"
+    },
+    {
+      "name": "Sverdrup Hall",
+      "subtitle": "Sverdrup Hall | Sverdrup | 8615 Discovery Way | Discovery Way, 8615",
+      "address": "8615 Kennel Way, La Jolla, 92093",
+      "latitude": 32.86442097,
+      "longitude": -117.25317453,
+      "source": "building"
+    },
+    {
+      "name": "Price Center West",
+      "subtitle": "Price Center West | Price West | University Center - Price Center West | PRICE",
+      "address": "3135 Matthews Lane, La Jolla, 92093",
+      "latitude": 32.87941051,
+      "longitude": -117.23683532,
+      "source": "building"
+    },
+    {
+      "name": "Shiley Eye Expansion",
+      "subtitle": "Shiley Eye Expansion | Shiley Expansion",
+      "address": "9415 Campus Point Drive, La Jolla, 92037",
+      "latitude": 32.87946027,
+      "longitude": -117.22267183,
+      "source": "building"
+    },
+    {
+      "name": "Mayer Hall",
+      "subtitle": "Mayer Hall | MAYER",
+      "address": "9280 Eucalyptus Grove Lane, La Jolla, 92093",
+      "latitude": 32.87533514,
+      "longitude": -117.24023617,
+      "source": "building"
+    },
+    {
+      "name": "Center Hall",
+      "subtitle": "Center Hall | CENTR",
+      "address": "9448 Gilman Drive, La Jolla, 92093",
+      "latitude": 32.87800386,
+      "longitude": -117.23718214,
+      "source": "building"
+    },
+    {
+      "name": "Solis Hall",
+      "subtitle": "Solis Hall | SOLIS",
+      "address": "3031 Exploration Drive, La Jolla, 92093",
+      "latitude": 32.8809416,
+      "longitude": -117.23963599,
+      "source": "building"
+    },
+    {
+      "name": "York Hall",
+      "subtitle": "York Hall | Undergraduate Sciences Building | YORK",
+      "address": "9240 Herbert York Lane, La Jolla, 92093",
+      "latitude": 32.87451452,
+      "longitude": -117.23999987,
+      "source": "building"
+    },
+    {
+      "name": "Geisel Library",
+      "subtitle": "Geisel Library | Library - Geisel",
+      "address": "9701 Hopkins Drive, La Jolla, 92093",
+      "latitude": 32.88117324,
+      "longitude": -117.23758039,
+      "source": "building"
+    }
+  ]
+}
