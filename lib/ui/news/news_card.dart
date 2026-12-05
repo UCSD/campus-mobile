@@ -10,7 +10,21 @@ import 'package:provider/provider.dart';
 
 const cardId = 'news';
 
-class NewsCard extends StatelessWidget {
+class NewsCard extends StatefulWidget {
+  @override
+  State<NewsCard> createState() => _NewsCardState();
+}
+
+class _NewsCardState extends State<NewsCard> {
+  @override
+  void initState() {
+    super.initState();
+
+    /// Render path: hydrate from the local cache immediately.
+    /// The silent refresh is owned by the provider's create-time fetch.
+    context.read<NewsDataProvider>().loadFromCache();
+  }
+
   Widget buildNewsCard() {
     try {
       return NewsList(listSize: 3);
@@ -44,8 +58,10 @@ class NewsCard extends StatelessWidget {
       // TODO: need to hook up hidden to state using provider - December 2025
       active: context.select((CardsDataProvider p) => p.cardStates[cardId] ?? false),
       hide: () => Provider.of<CardsDataProvider>(context, listen: false).toggleCard(cardId),
-      reload: () => Provider.of<NewsDataProvider>(context, listen: false).fetchNews(),
-      isLoading: Provider.of<NewsDataProvider>(context).isLoading,
+      reload: () => Provider.of<NewsDataProvider>(context, listen: false).reload(cardId),
+      isLoading:
+          Provider.of<NewsDataProvider>(context).isRefreshing(cardId) ||
+          (Provider.of<NewsDataProvider>(context).isLoading && !Provider.of<NewsDataProvider>(context).hasData),
       titleText: CardTitleConstants.TITLE_MAP[cardId]!,
       errorText: Provider.of<NewsDataProvider>(context).error,
       child: () => buildNewsCard(),
