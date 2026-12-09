@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/providers/user.dart';
+import 'package:campus_mobile_experimental/core/services/remembered_username.dart';
 import 'package:campus_mobile_experimental/ui/common/alert_dialog_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -16,6 +17,8 @@ class OnboardingLogin extends StatefulWidget {
 class _OnboardingLoginState extends State<OnboardingLogin> {
   /// STATES
   var _passwordObscured = true;
+  bool _rememberUsername = false;
+  bool _emailFieldTouched = false;
 
   /// PROVIDERS
   late UserDataProvider _userDataProvider;
@@ -45,6 +48,40 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
         : 680.0;
     return math.min(width, math.min(usableHeight / 1.6, cap));
   }
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreRememberedUsername();
+  }
+
+  /// Prefills the last remembered email, without ever overwriting input the
+  /// user already started typing while the preferences read resolved.
+  Future<void> _restoreRememberedUsername() async {
+    final remembered = await RememberedUsername.read();
+    if (!mounted) return;
+    setState(() {
+      _rememberUsername = remembered != null;
+      if (remembered != null && !_emailFieldTouched && _emailTextFieldController.text.isEmpty) {
+        _emailTextFieldController.value = TextEditingValue(
+          text: remembered,
+          selection: TextSelection.collapsed(offset: remembered.length),
+        );
+      }
+    });
+  }
+
+  /// Unchecking forgets the email immediately, so "unchecked" always means
+  /// nothing is stored rather than waiting for the next submit.
+  Future<void> _setRememberUsername(bool value) async {
+    setState(() => _rememberUsername = value);
+    if (!value) await RememberedUsername.clear();
+  }
+
+  /// Runs on submit so a wrong password does not cost the user the email
+  /// they just typed.
+  Future<void> _persistRememberedUsername() =>
+      _rememberUsername ? RememberedUsername.save(_emailTextFieldController.text) : RememberedUsername.clear();
 
   @override
   void didChangeDependencies() {
@@ -166,7 +203,11 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
 
         // Password Input
         _buildPasswordField(u),
-        SizedBox(height: math.max(20.0, 0.0446 * u)),
+        SizedBox(height: math.max(10.0, 0.0223 * u)),
+
+        // Remember Username
+        _buildRememberUsername(u),
+        SizedBox(height: math.max(10.0, 0.0223 * u)),
 
         // SIGN IN and Forgot Password?
         Row(
@@ -202,7 +243,8 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
                 ),
                 onPressed: _userDataProvider.isLoading
                     ? null
-                    : () {
+                    : () async {
+                        await _persistRememberedUsername();
                         _userDataProvider
                             .manualLogin(_emailTextFieldController.text, _passwordTextFieldController.text)
                             .then((isLoggedIn) async {
@@ -295,6 +337,7 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
     required double u,
     TextInputType? keyboardType,
     bool obscureText = false,
+    ValueChanged<String>? onChanged,
   }) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 10.0),
     child: Container(
@@ -320,6 +363,7 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
           keyboardType: keyboardType,
           controller: controller,
           obscureText: obscureText,
+          onChanged: onChanged,
         ),
       ),
     ),
@@ -349,6 +393,7 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
     _emailTextFieldController,
     u: u,
     keyboardType: TextInputType.emailAddress,
+    onChanged: (_) => _emailFieldTouched = true,
   );
 
   Widget _buildPasswordField(double u) => _buildInputField(
@@ -375,6 +420,45 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
     _passwordTextFieldController,
     u: u,
     obscureText: _passwordObscured,
+  );
+
+  /// Mirrors the profile login screen, but sized with this screen's layout
+  /// unit so it holds up on small phones.
+  Widget _buildRememberUsername(double u) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 10.0),
+    child: FractionallySizedBox(
+      widthFactor: _CONTENT_WIDTH_FACTOR,
+      child: Row(
+        children: <Widget>[
+          SizedBox(
+            width: math.max(26.0, 0.054 * u),
+            height: math.max(26.0, 0.054 * u),
+            child: Checkbox(
+              value: _rememberUsername,
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              onChanged: (value) => _setRememberUsername(value ?? false),
+            ),
+          ),
+          SizedBox(width: math.max(6.0, 0.0125 * u)),
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _setRememberUsername(!_rememberUsername),
+              child: Text(
+                'Remember username',
+                style: TextStyle(
+                  fontFamily: 'Brix Sans',
+                  fontSize: math.max(_BODY_FONT_FLOOR, _BODY_FONT_FACTOR * u),
+                  height: 1.195,
+                  color: const Color(0xFF182B49), // Subheading color
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
   );
 
   // Toggles the password show status
