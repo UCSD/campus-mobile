@@ -4,10 +4,6 @@ import 'package:campus_mobile_experimental/core/models/parking.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class ParkingService {
-  ParkingService() {
-    fetchParkingLotData();
-  }
-
   /// STATES
   bool _isLoading = false;
   DateTime? _lastUpdated;
