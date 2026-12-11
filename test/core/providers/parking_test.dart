@@ -1,0 +1,268 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:campus_mobile_experimental/core/providers/parking.dart';
+import 'package:campus_mobile_experimental/core/providers/user.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('full load fetches lots and spot types once and applies defaults', () async {
+    await _withParking((fixture) async {
+      await fixture.fetch();
+
+      expect(fixture.statusRequestCount, 1);
+      expect(fixture.spotRequestCount, 1);
+      expect(fixture.provider.error, isNull);
+      expect(fixture.provider.refreshFailed, isFalse);
+      expect(fixture.provider.isLoading, isFalse);
+      expect(fixture.provider.lastUpdated, isNotNull);
+      expect(fixture.provider.parkingModels.map((model) => model.locationName), ['Athena', 'Scholars']);
+      expect(fixture.provider.parkingViewState, {'Athena': true, 'Scholars': false});
+      expect(fixture.provider.selectedLots, 1);
+      expect(fixture.provider.spotTypesState, {'A': true, 'B': true, 'S': true});
+      expect(fixture.provider.spotTypeMap.keys, unorderedEquals(['A', 'B', 'S']));
+      expect(fixture.provider.selectedSpots, 3);
+    });
+  });
+
+  test('silent refresh updates numbers without resetting selections or spot filters', () async {
+    await _withParking((fixture) async {
+      await fixture.fetch();
+      final lastUpdated = fixture.provider.lastUpdated;
+
+      // A poll must not re-apply stored preferences; it only keeps the live state.
+      fixture.user.userProfileModel.selectedParkingLots = {'Athena': false, 'Scholars': true};
+      fixture.lots.first.open = 55;
+
+      await fixture.refresh(silent: true);
+
+      expect(fixture.statusRequestCount, 2);
+      expect(fixture.spotRequestCount, 1, reason: 'occupancy refreshes never refetch spot types');
+      expect(fixture.provider.parkingViewState, {'Athena': true, 'Scholars': false});
+      expect(fixture.provider.selectedLots, 1);
+      expect(fixture.provider.spotTypesState, {'A': true, 'B': true, 'S': true});
+      expect(fixture.provider.selectedSpots, 3);
+      expect(fixture.provider.getApproxNumOfOpenSpots('Athena')['Open'], 165, reason: '55 open per spot type');
+      expect(fixture.provider.lastUpdated!.isAfter(lastUpdated!), isTrue);
+    });
+  });
+
+  test('manual reload reapplies saved lot and spot selections', () async {
+    await _withParking((fixture) async {
+      await fixture.fetch();
+      fixture.user.userProfileModel.selectedParkingLots = {'Scholars': true};
+      fixture.user.userProfileModel.selectedParkingSpots = {'A': true, 'S': false};
+
+      await fixture.fetch();
+
+      expect(fixture.provider.parkingViewState, {'Athena': false, 'Scholars': true});
+      expect(fixture.provider.selectedLots, 1);
+      expect(fixture.provider.spotTypesState, {'A': true, 'B': false, 'S': false});
+      expect(fixture.provider.selectedSpots, 1);
+    });
+  });
+
+  test('failed silent refresh keeps the last good data and reports a soft failure until recovery', () async {
+    await _withParking((fixture) async {
+      await fixture.fetch();
+      final firstModel = fixture.provider.parkingModels.first;
+      final lastUpdated = fixture.provider.lastUpdated;
+
+      fixture.statusCode = 503;
+      await fixture.refresh(silent: true);
+
+      expect(fixture.provider.refreshFailed, isTrue);
+      expect(fixture.provider.error, isNull);
+      expect(fixture.provider.isLoading, isFalse);
+      expect(fixture.provider.parkingModels.first, same(firstModel));
+      expect(fixture.provider.lastUpdated, same(lastUpdated));
+      expect(fixture.provider.selectedLots, 1);
+
+      fixture.statusCode = 200;
+      await fixture.refresh(silent: true);
+      expect(fixture.provider.refreshFailed, isFalse);
+      expect(fixture.provider.lastUpdated!.isAfter(lastUpdated!), isTrue);
+    });
+  });
+
+  test('failed manual refresh surfaces the error instead of dropping cached lots', () async {
+    await _withParking((fixture) async {
+      await fixture.fetch();
+      fixture.statusCode = 503;
+
+      await fixture.refresh();
+
+      expect(fixture.provider.error, isNotNull);
+      expect(fixture.provider.refreshFailed, isTrue);
+      expect(fixture.provider.isLoading, isFalse);
+      expect(fixture.provider.parkingModels.map((model) => model.locationName), ['Athena', 'Scholars']);
+    });
+  });
+
+  test('initial failure reports an error and leaves no timestamps behind', () async {
+    await _withParking((fixture) async {
+      fixture.statusCode = 503;
+
+      await fixture.fetch();
+
+      expect(fixture.provider.error, isNotNull);
+      expect(fixture.provider.refreshFailed, isTrue);
+      expect(fixture.provider.lastUpdated, isNull);
+      expect(fixture.provider.parkingModels, isEmpty);
+      expect(fixture.provider.selectedLots, 0);
+      expect(fixture.provider.isLoading, isFalse);
+    });
+  });
+
+  test('refreshes drop lots the API stops returning and add new lots unselected', () async {
+    await _withParking((fixture) async {
+      await fixture.fetch();
+      fixture.lots = [_Lot('Athena', 'Athena'), _Lot('Gilman', 'Gilman')];
+
+      await fixture.refresh(silent: true);
+
+      expect(fixture.provider.parkingViewState, {'Athena': true, 'Gilman': false});
+      expect(fixture.provider.selectedLots, 1);
+      expect(fixture.provider.parkingModels.map((model) => model.locationName), ['Athena', 'Gilman']);
+    });
+  });
+
+  for (final firstSilent in [false, true]) {
+    for (final secondSilent in [false, true]) {
+      test(
+        'overlapping ${firstSilent ? 'silent' : 'manual'} and ${secondSilent ? 'silent' : 'manual'} refreshes use one request',
+        () async {
+          await _withParking((fixture) async {
+            await fixture.fetch();
+
+            fixture.requestStarted = Completer<void>();
+            fixture.responseGate = Completer<void>();
+            final first = fixture.refresh(silent: firstSilent);
+            await fixture.requestStarted!.future.timeout(const Duration(seconds: 5));
+
+            final second = fixture.refresh(silent: secondSilent);
+            final loadingBeforeResponse = fixture.provider.isLoading;
+            fixture.responseGate!.complete();
+            await Future.wait([first, second]);
+
+            expect(fixture.statusRequestCount, 2);
+            expect(loadingBeforeResponse, !firstSilent);
+            expect(fixture.provider.isLoading, isFalse);
+            expect(fixture.provider.parkingViewState, {'Athena': true, 'Scholars': false});
+
+            // Once the active request finishes, a new refresh must be accepted.
+            fixture.lots.first.open = 44;
+            await fixture.refresh(silent: secondSilent);
+            expect(fixture.statusRequestCount, 3);
+            expect(fixture.provider.getApproxNumOfOpenSpots('Athena')['Open'], 132);
+          });
+        },
+      );
+    }
+  }
+}
+
+// Use loopback HTTP to exercise the real services without production endpoints.
+// Flutter otherwise blocks test HTTP.
+class _LocalHttpOverrides extends HttpOverrides {}
+
+Future<void> _withParking(Future<void> Function(_ParkingFixture) verify) => HttpOverrides.runZoned(() async {
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  dotenv.testLoad(
+    fileInput:
+        'DEFAULT_TIMEOUT=5000\n'
+        'PARKING_SERVICE_API_ENDPOINT=http://127.0.0.1:${server.port}/parking\n'
+        'SPOT_TYPES_ENDPOINT=http://127.0.0.1:${server.port}/spots',
+  );
+  final user = UserDataProvider();
+  final fixture = _ParkingFixture(ParkingDataProvider()..userDataProvider = user, user);
+  server.listen((request) async {
+    final path = request.uri.path;
+    if (path == '/parking/status') {
+      fixture.statusRequestCount++;
+      final started = fixture.requestStarted;
+      if (started != null && !started.isCompleted) started.complete();
+      await fixture.responseGate?.future;
+      request.response.statusCode = fixture.statusCode;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(
+        fixture.statusCode == 200
+            ? jsonEncode(fixture.lots.map((lot) => lot.toJson()).toList())
+            : jsonEncode({'error': 'unavailable'}),
+      );
+    } else if (path == '/spots') {
+      fixture.spotRequestCount++;
+      request.response.statusCode = fixture.spotStatusCode;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(
+        jsonEncode({
+          'spots': [
+            for (final key in ['A', 'B', 'S'])
+              {
+                'key': key,
+                'name': 'Spot $key',
+                'logo_background_color': '#000000',
+                'logo_text': key,
+                'logo_text_color': '#FFFFFF',
+              },
+          ],
+        }),
+      );
+    } else {
+      request.response.statusCode = 404;
+    }
+    await request.response.close();
+  });
+  try {
+    await verify(fixture);
+  } finally {
+    fixture.provider.dispose();
+    user.dispose();
+    await server.close(force: true);
+    dotenv.clean();
+  }
+}, createHttpClient: (context) => _LocalHttpOverrides().createHttpClient(context));
+
+class _ParkingFixture {
+  _ParkingFixture(this.provider, this.user);
+
+  final ParkingDataProvider provider;
+  final UserDataProvider user;
+  int statusCode = 200;
+  int spotStatusCode = 200;
+  int statusRequestCount = 0;
+  int spotRequestCount = 0;
+  List<_Lot> lots = [_Lot('Athena', 'Athena'), _Lot('Scholars', 'Scholars')];
+  Completer<void>? requestStarted;
+  Completer<void>? responseGate;
+
+  Future<void> fetch() => provider.fetchParkingData().timeout(const Duration(seconds: 5));
+
+  Future<void> refresh({bool silent = false}) =>
+      provider.refreshParkingLots(silent: silent).timeout(const Duration(seconds: 5));
+}
+
+class _Lot {
+  _Lot(this.locationId, this.locationName);
+
+  final String locationId;
+  final String locationName;
+  int open = 10;
+  int total = 100;
+
+  Map<String, dynamic> toJson() => {
+    'LocationId': locationId,
+    'LocationName': locationName,
+    'LocationContext': 'Test Context',
+    'LocationProvider': 'Indect',
+    'neighborhood': 'Test Neighborhood',
+    'isStructure': true,
+    'Availability': {
+      for (final spot in ['A', 'B', 'S']) spot: {'Open': open, 'Total': total},
+    },
+  };
+}

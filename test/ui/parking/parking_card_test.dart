@@ -1,0 +1,338 @@
+import 'package:campus_mobile_experimental/app_constants.dart';
+import 'package:campus_mobile_experimental/app_styles.dart';
+import 'package:campus_mobile_experimental/core/models/parking.dart';
+import 'package:campus_mobile_experimental/core/models/spot_types.dart';
+import 'package:campus_mobile_experimental/core/providers/bottom_nav.dart';
+import 'package:campus_mobile_experimental/core/providers/cards.dart';
+import 'package:campus_mobile_experimental/core/providers/parking.dart';
+import 'package:campus_mobile_experimental/ui/common/last_updated_widget.dart';
+import 'package:campus_mobile_experimental/ui/parking/parking_card.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() => TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+
+  setUpAll(() async {
+    // Use the app's actual fonts so narrow-screen measurements are realistic.
+    final bodyFonts = FontLoader('Brix Sans')
+      ..addFont(rootBundle.load('assets/fonts/HVD Fonts - BrixSansMedium.otf'))
+      ..addFont(rootBundle.load('assets/fonts/HVD Fonts - BrixSansMedium-Italic.otf'))
+      ..addFont(rootBundle.load('assets/fonts/HVD Fonts - BrixSansBold.otf'));
+    final headingFonts = FontLoader('Refrigerator Deluxe')
+      ..addFont(rootBundle.load('assets/fonts/Refrigerator Deluxe Bold.otf'));
+    await bodyFonts.load();
+    await headingFonts.load();
+  });
+
+  testWidgets('does not show a timestamp before the first successful update', (tester) async {
+    await _showCard(tester, provider: _ParkingProvider(null));
+
+    expect(find.byType(LastUpdatedWidget), findsNothing);
+    expect(find.textContaining('Last Updated'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('footer shows the timestamp and a failure note until recovery', (tester) async {
+    final lastUpdated = DateTime.now().subtract(const Duration(minutes: 5));
+    final parking = _ParkingProvider(lastUpdated);
+    await _showCard(tester, provider: parking);
+    const failureNote = 'Unable to refresh. Showing last available data.';
+
+    expect(find.text('Last Updated: ${LastUpdatedWidget.determineText(lastUpdated)}'), findsOneWidget);
+    expect(find.text(failureNote), findsNothing);
+
+    parking.failed = true;
+    parking.notifyListeners();
+    await tester.pump();
+    expect(find.text(failureNote), findsOneWidget);
+
+    parking.failed = false;
+    parking.notifyListeners();
+    await tester.pump();
+    expect(find.text(failureNote), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('timestamp and failure note fit a narrow phone screen', (tester) async {
+    final parking = _ParkingProvider(DateTime.now().subtract(const Duration(minutes: 5)))..failed = true;
+    await _showCard(tester, provider: parking, size: const Size(360, 640));
+
+    expect(find.text('Last Updated: ${LastUpdatedWidget.determineText(parking.updatedAt!)}'), findsOneWidget);
+    expect(find.text('Unable to refresh. Showing last available data.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('enabled card refreshes silently every 90 seconds', (tester) async {
+    final parking = _ParkingProvider(DateTime.now());
+    await _showCard(tester, provider: parking);
+
+    await tester.pump(const Duration(seconds: 89));
+    expect(parking.refreshModes, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    expect(parking.refreshModes, [true]);
+    await tester.pump(const Duration(seconds: 90));
+    expect(parking.refreshModes, [true, true]);
+  });
+
+  testWidgets('hidden card does not start polling', (tester) async {
+    final parking = _ParkingProvider(DateTime.now());
+    final cards = CardsDataProvider()..cardStates['parking'] = false;
+    await _showCard(tester, provider: parking, cardsProvider: cards);
+
+    await tester.pump(const Duration(minutes: 3));
+    expect(parking.refreshModes, isEmpty);
+  });
+
+  testWidgets('hiding a mounted card cancels polling', (tester) async {
+    final parking = _ParkingProvider(DateTime.now());
+    final cards = CardsDataProvider();
+    await _showCard(tester, provider: parking, cardsProvider: cards);
+    await tester.pump(const Duration(seconds: 90));
+    expect(parking.refreshModes, [true]);
+
+    cards.cardStates['parking'] = false;
+    cards.notifyListeners();
+    await tester.pump();
+    await tester.pump(const Duration(minutes: 3));
+    expect(parking.refreshModes, [true]);
+  });
+
+  for (final tab in [NavigatorConstants.MAP_TAB, NavigatorConstants.PROFILE_TAB]) {
+    testWidgets('card does not poll when tab $tab is selected', (tester) async {
+      final parking = _ParkingProvider(DateTime.now());
+      final navigation = BottomNavigationBarProvider()..currentIndex = tab;
+      await _showCard(tester, provider: parking, navigationProvider: navigation);
+
+      await tester.pump(const Duration(minutes: 3));
+      expect(parking.refreshModes, isEmpty);
+    });
+  }
+
+  testWidgets('switching tabs pauses polling and returning to Home resumes it', (tester) async {
+    final parking = _ParkingProvider(DateTime.now());
+    final navigation = BottomNavigationBarProvider();
+    await _showCard(tester, provider: parking, navigationProvider: navigation);
+    await tester.pump(const Duration(seconds: 60));
+
+    navigation.currentIndex = NavigatorConstants.MAP_TAB;
+    // Advance through the old deadline before rebuilding to check live tab state.
+    await tester.pump(const Duration(seconds: 30));
+    expect(parking.refreshModes, isEmpty);
+    await tester.pump(const Duration(minutes: 3));
+    expect(parking.refreshModes, isEmpty);
+
+    navigation.currentIndex = NavigatorConstants.HOME_TAB;
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 89));
+    expect(parking.refreshModes, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    expect(parking.refreshModes, [true]);
+  });
+
+  for (final state in AppLifecycleState.values.where((state) => state != AppLifecycleState.resumed)) {
+    testWidgets('card does not start polling in ${state.name} lifecycle state', (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(state);
+      final parking = _ParkingProvider(DateTime.now());
+      await _showCard(tester, provider: parking);
+
+      await tester.pump(const Duration(minutes: 3));
+      expect(parking.refreshModes, isEmpty);
+    });
+
+    testWidgets('${state.name} pauses polling and resuming restarts it', (tester) async {
+      final parking = _ParkingProvider(DateTime.now());
+      await _showCard(tester, provider: parking);
+      await tester.pump(const Duration(seconds: 60));
+
+      tester.binding.handleAppLifecycleStateChanged(state);
+      await tester.pump(const Duration(minutes: 3));
+      expect(parking.refreshModes, isEmpty);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(seconds: 89));
+      expect(parking.refreshModes, isEmpty);
+      await tester.pump(const Duration(seconds: 1));
+      expect(parking.refreshModes, [true]);
+    });
+  }
+
+  for (final age in <Duration?>[null, const Duration(seconds: 90), const Duration(minutes: 5)]) {
+    testWidgets('activation promptly refreshes ${age == null ? 'missing' : '$age old'} data', (tester) async {
+      final parking = _ParkingProvider(age == null ? null : DateTime.now().subtract(age));
+      await _showCard(tester, provider: parking);
+
+      expect(parking.refreshModes, [true]);
+      parking.notifyListeners();
+      await tester.pump();
+      expect(parking.refreshModes, [true]);
+    });
+  }
+
+  testWidgets('returning after the card was hidden refreshes stale data promptly', (tester) async {
+    final parking = _ParkingProvider(DateTime.now());
+    final cards = CardsDataProvider();
+    await _showCard(tester, provider: parking, cardsProvider: cards);
+
+    cards.cardStates['parking'] = false;
+    cards.notifyListeners();
+    await tester.pump();
+    parking.updatedAt = DateTime.now().subtract(const Duration(minutes: 5));
+    await tester.pump(const Duration(minutes: 3));
+    expect(parking.refreshModes, isEmpty);
+
+    cards.cardStates['parking'] = true;
+    cards.notifyListeners();
+    await tester.pump();
+    expect(parking.refreshModes, [true]);
+    await tester.pump(const Duration(seconds: 90));
+    expect(parking.refreshModes, [true, true]);
+  });
+
+  testWidgets('page position survives losing a selected lot', (tester) async {
+    final parking = _ParkingProvider(DateTime.now(), lots: ['Athena', 'Scholars']);
+    await _showCard(tester, provider: parking);
+
+    await tester.drag(find.byType(PageView), const Offset(-400, 0));
+    await tester.pumpAndSettle();
+    expect(tester.widget<PageView>(find.byType(PageView)).controller!.page!.round(), 1);
+
+    parking.lots.remove('Scholars');
+    parking.notifyListeners();
+    await tester.pump();
+
+    expect(tester.widget<PageView>(find.byType(PageView)).controller!.page!.round(), 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('disposal cancels polling and lifecycle observation', (tester) async {
+    final parking = _ParkingProvider(DateTime.now());
+    await _showCard(tester, provider: parking);
+    parking.updatedAt = DateTime.now().subtract(const Duration(minutes: 5));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 3));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(minutes: 3));
+    expect(parking.refreshModes, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+Future<void> _showCard(
+  WidgetTester tester, {
+  Size size = const Size(400, 900),
+  _ParkingProvider? provider,
+  CardsDataProvider? cardsProvider,
+  BottomNavigationBarProvider? navigationProvider,
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final parking = provider ?? _ParkingProvider(DateTime.now());
+  final cards = cardsProvider ?? CardsDataProvider();
+  final navigation = navigationProvider ?? BottomNavigationBarProvider();
+  addTearDown(() async {
+    await tester.pumpWidget(const SizedBox());
+    parking.dispose();
+    cards.dispose();
+    navigation.dispose();
+  });
+  await tester.pumpWidget(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<ParkingDataProvider>.value(value: parking),
+        ChangeNotifierProvider<CardsDataProvider>.value(value: cards),
+        ChangeNotifierProvider<BottomNavigationBarProvider>.value(value: navigation),
+      ],
+      child: MaterialApp(
+        theme: ThemeData(
+          useMaterial3: false,
+          fontFamily: 'Brix Sans',
+          textTheme: TextTheme(
+            titleLarge: cardTitleStyleLight,
+            titleMedium: titleMediumLight,
+            titleSmall: titleSmallLight,
+            bodyMedium: bodyMediumLight,
+            labelLarge: labelLargeStyleLight,
+          ),
+        ),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: ParkingCard()),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _ParkingProvider extends ParkingDataProvider {
+  _ParkingProvider(this.updatedAt, {List<String>? lots}) : lots = lots ?? ['Athena', 'Scholars'];
+
+  DateTime? updatedAt;
+  bool failed = false;
+  final List<String> lots;
+  final refreshModes = <bool>[];
+
+  @override
+  Future<void> refreshParkingLots({bool silent = false}) async {
+    refreshModes.add(silent);
+  }
+
+  @override
+  bool get refreshFailed => failed;
+
+  @override
+  DateTime? get lastUpdated => updatedAt;
+
+  @override
+  bool get isLoading => false;
+
+  @override
+  String? get error => null;
+
+  @override
+  List<ParkingModel> get parkingModels => [for (final lot in lots) _modelFor(lot)];
+
+  @override
+  Map<String, bool> get parkingViewState => {for (final lot in lots) lot: true};
+
+  @override
+  Map<String, bool> get spotTypesState => {'A': true, 'B': true, 'S': true};
+
+  @override
+  Map<String, Spot> get spotTypeMap => {
+    for (final key in ['A', 'B', 'S'])
+      key: Spot(
+        spotKey: key,
+        name: 'Spot $key',
+        logoBackgroundColor: '#000000',
+        logoText: key,
+        logoTextColor: '#FFFFFF',
+      ),
+  };
+
+  @override
+  Map<String, num> getApproxNumOfOpenSpots(String locationId) => {'Open': 75, 'Total': 300};
+}
+
+ParkingModel _modelFor(String lot) => ParkingModel(
+  neighborhood: 'Health Sciences',
+  isStructure: true,
+  locationId: lot,
+  locationName: lot,
+  locationContext: 'Health Sciences East',
+  locationProvider: 'Indect',
+  availability: {
+    for (final key in ['A', 'B', 'S']) key: {'Open': 25, 'Total': 100},
+  },
+);
