@@ -62,6 +62,37 @@ void main() {
       expect(Coordinates(lat: 32.88, lon: -117.24).isUsable, isTrue);
     });
 
+    test('rejects non-finite values on either axis', () {
+      for (final value in [double.nan, double.infinity, double.negativeInfinity]) {
+        expect(Coordinates(lat: value, lon: -117.24).isUsable, isFalse);
+        expect(Coordinates(lat: 32.88, lon: value).isUsable, isFalse);
+      }
+    });
+
+    test('rejects numeric strings that parse to non-finite values', () {
+      for (final value in ['NaN', 'Infinity', '-Infinity', '1e309', '-1e309']) {
+        expect(Coordinates.fromJson({'lat': value, 'lon': '-117.24'}).isUsable, isFalse);
+        expect(Coordinates.fromJson({'lat': '32.88', 'lon': value}).isUsable, isFalse);
+      }
+    });
+
+    test('rejects values outside geographic bounds', () {
+      for (final latitude in [-90.01, 90.01]) {
+        expect(Coordinates(lat: latitude, lon: -117.24).isUsable, isFalse);
+      }
+      for (final longitude in [-180.01, 180.01]) {
+        expect(Coordinates(lat: 32.88, lon: longitude).isUsable, isFalse);
+      }
+    });
+
+    test('accepts the geographic boundaries', () {
+      for (final latitude in [-90.0, 90.0]) {
+        for (final longitude in [-180.0, 180.0]) {
+          expect(Coordinates(lat: latitude, lon: longitude).isUsable, isTrue);
+        }
+      }
+    });
+
     test('rejects the 0.0/0.0 sentinel the dining API uses for un-geocoded entries', () {
       expect(Coordinates(lat: 0, lon: 0).isUsable, isFalse);
     });

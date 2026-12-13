@@ -291,6 +291,12 @@ class _DiningListState extends State<DiningList> {
 
   // Builds the Right side of the ListTile containing the icon and distance
   Widget buildIconWithDistance(dining_model.DiningModel data, BuildContext context) {
+    if (data.coordinates?.isUsable != true) {
+      return Tooltip(
+        message: 'Directions not available.',
+        child: Icon(Icons.directions_off, size: 28, color: Theme.of(context).disabledColor),
+      );
+    }
     String distanceText = data.distance != null
         ? 'This dining location is ${num.parse(data.distance!.toStringAsFixed(1))} miles away from you. Click here to get directions.'
         : 'Get directions';

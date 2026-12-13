@@ -22,7 +22,7 @@ class Coordinates {
     return double.tryParse(value.trim());
   }
 
-  /// Whether this pair can place a point on the campus map.
+  /// Whether this pair is finite, within geographic bounds, and can place a point on the campus map.
   ///
   /// `(0, 0)` counts as unusable: the dining API uses it for locations that
   /// were never geocoded, and treating it as real drops the marker in the Gulf
@@ -31,6 +31,8 @@ class Coordinates {
     final double? lat = this.lat;
     final double? lon = this.lon;
     if (lat == null || lon == null) return false;
+    if (!lat.isFinite || !lon.isFinite) return false;
+    if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return false;
     return !(lat == 0 && lon == 0);
   }
 
