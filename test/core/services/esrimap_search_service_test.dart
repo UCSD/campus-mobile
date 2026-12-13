@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:campus_mobile_experimental/core/models/esri_map_models/map_search_result.dart';
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_search_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 void main() {
   MapSearchResult poi(String name, String subtitle, {double latitude = 32.88, double longitude = -117.23}) =>
@@ -64,4 +68,93 @@ void main() {
     expect(merged, hasLength(2));
     expect(merged.map((r) => r.longitude), [-117.23, -117.24]);
   });
+
+  for (final exceptionFails in [false, true]) {
+    test('fetchFoodResults handles 64 Degrees with exception failure: $exceptionFails', () async {
+      await http.runWithClient(
+        () async {
+          final results = await EsriMapSearchService.fetchFoodResults();
+          expect(
+            results.map((r) => r.name),
+            exceptionFails ? ['OceanView Terrace'] : ['OceanView Terrace', '64 Degrees'],
+          );
+        },
+        () => MockClient((request) async {
+          final query = request.url.queryParameters['q'];
+          if (query == '64 Degrees' && exceptionFails) return http.Response('Unavailable', 503);
+          final results = request.url.path.endsWith('/buildings')
+              ? query == 'dining'
+                    ? [
+                        {
+                          'name': 'OceanView Terrace',
+                          'subtitle': 'OceanView Terrace | OceanView | Marshall College Dining',
+                          'latitude': 32.88314273,
+                          'longitude': -117.24268961,
+                        },
+                      ]
+                    : query == '64 Degrees'
+                    ? [
+                        {
+                          'name': '64 Degrees',
+                          'subtitle':
+                              '64 Degrees | Plaza Cafe | Revelle College Commons | Revelle Commons | Revelle Plaza Cafe',
+                          'latitude': 32.87468291,
+                          'longitude': -117.24228591,
+                        },
+                        {
+                          'name': '64 Degrees Annex',
+                          'subtitle': 'Administrative Offices',
+                          'latitude': 32.874,
+                          'longitude': -117.242,
+                        },
+                      ]
+                    : []
+              : [];
+          return http.Response(jsonEncode({'results': results}), 200);
+        }),
+      );
+    });
+  }
+
+  test(
+    'fetchFoodResults throws when every request fails',
+    () => http.runWithClient(
+      () => expectLater(EsriMapSearchService.fetchFoodResults(), throwsException),
+      () => MockClient((request) async => http.Response('Unavailable', 503)),
+    ),
+  );
+
+  for (final otherRequestsFail in [false, true]) {
+    test(
+      'fetchFoodResults accepts empty success with other requests failing: $otherRequestsFail',
+      () => http.runWithClient(
+        () => expectLater(EsriMapSearchService.fetchFoodResults(), completion(isEmpty)),
+        () => MockClient(
+          (request) async => !otherRequestsFail || request.url.queryParameters.containsKey('class')
+              ? http.Response('{"results":[]}', 200)
+              : http.Response('Unavailable', 503),
+        ),
+      ),
+    );
+  }
+
+  test(
+    'fetchFoodResults preserves results from the only successful request',
+    () => http.runWithClient(
+      () async {
+        final results = await EsriMapSearchService.fetchFoodResults();
+        expect(results.map((r) => r.name), ['Triton Food Pantry']);
+      },
+      () => MockClient(
+        (request) async => request.url.queryParameters['q'] == 'pantry'
+            ? http.Response(
+                jsonEncode({
+                  'results': [poi('Triton Food Pantry', 'Sustainability - Sustainability').toJson()],
+                }),
+                200,
+              )
+            : http.Response('Unavailable', 503),
+      ),
+    ),
+  );
 }

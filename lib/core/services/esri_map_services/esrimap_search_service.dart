@@ -177,19 +177,24 @@ class EsriMapSearchService {
 
   /// Fetches Food results by combining the curated Dining and Beverage class
   /// with the backend legs needed for dining halls, vending machines, markets,
-  /// and the food pantry. Individual leg failures degrade to partial results.
+  /// and the food pantry. Individual leg failures degrade to partial results;
+  /// a complete request failure throws so the UI can report a loading error.
   static Future<List<MapSearchResult>> fetchFoodResults() async {
-    final legs = await Future.wait([
+    final legResults = await Future.wait([
       _foodLeg(queryPOIsByClass(DINING_AND_BEVERAGE_CLASS)),
       _foodLeg(queryBuildings('dining')),
       _foodLeg(queryPOIs('vending')),
       _foodLeg(queryPOIs('market')),
       _foodLeg(queryPOIs('pantry')),
+      // This dining hall has no "dining" alias in the buildings dataset.
+      _foodLeg(queryBuildings('64 Degrees')),
     ]);
+    if (legResults.every((leg) => leg == null)) throw Exception('All Food search requests failed.');
+    final legs = legResults.map((leg) => leg ?? const <MapSearchResult>[]).toList();
 
     return mergeFoodResults(
       diningAndBeverage: legs[0],
-      diningBuildings: legs[1],
+      diningBuildings: [...legs[1], ...legs[5]],
       vendingMachines: legs[2],
       markets: legs[3],
       foodPantries: legs[4],
@@ -209,7 +214,9 @@ class EsriMapSearchService {
     List<MapSearchResult> foodPantries = const [],
   }) {
     final scopedDiningBuildings = diningBuildings.where(
-      (r) => '${r.name} ${r.subtitle} ${r.description}'.toLowerCase().contains('dining'),
+      (r) =>
+          r.name.trim().toLowerCase() == '64 degrees' ||
+          '${r.name} ${r.subtitle} ${r.description}'.toLowerCase().contains('dining'),
     );
     final scopedVendingMachines = vendingMachines.where(
       (r) => '${r.name} ${r.subtitle} ${r.description}'.toLowerCase().contains('vending'),
@@ -227,13 +234,13 @@ class EsriMapSearchService {
     ].where((r) => uniqueKeys.add('${r.name}|${r.latitude}|${r.longitude}')).toList();
   }
 
-  /// Runs one Food aggregation leg, degrading to an empty list on failure.
-  static Future<List<MapSearchResult>> _foodLeg(Future<List<MapSearchResult>> leg) async {
+  /// Runs one Food aggregation leg, returning null to distinguish failure from empty success.
+  static Future<List<MapSearchResult>?> _foodLeg(Future<List<MapSearchResult>> leg) async {
     try {
       return await leg;
     } catch (e) {
       debugPrint('Food search leg failed: $e');
-      return const <MapSearchResult>[];
+      return null;
     }
   }
 
