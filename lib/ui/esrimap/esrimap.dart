@@ -1093,7 +1093,7 @@ class _EsriMapState extends State<EsriMap>
     return _config!.searchCategories
         .map(
           (c) => EsriSearchCategory(
-            label: c.label,
+            label: c.poiClass == EsriMapSearchService.DINING_AND_BEVERAGE_CLASS ? 'Food' : c.label,
             icon: iconDataForName(c.icon),
             poiClassValue: c.poiClass,
             color: colorFromHex(c.color),
@@ -2294,6 +2294,7 @@ class _EsriMapState extends State<EsriMap>
       var isRec = category.poiClassValue == 'Recreation Facilities';
       var allResults = <MapSearchResult>[];
       final isStudy = category.poiClassValue == 'Library';
+      final isFood = category.poiClassValue == EsriMapSearchService.DINING_AND_BEVERAGE_CLASS;
 
       if (isStudy) {
         final legs = await Future.wait([
@@ -2375,14 +2376,17 @@ class _EsriMapState extends State<EsriMap>
         });
 
         allResults = [...baseResults, ...validExtraResults];
+      } else if (isFood) {
+        allResults = await EsriMapSearchService.fetchFoodResults();
       } else {
         allResults = await EsriMapSearchService.queryPOIsByClass(category.poiClassValue);
       }
 
-      // Deduplicate results by name to avoid showing the same place twice
-      final uniqueNames = <String>{};
+      // Deduplicate by name and coordinates so same-named POIs, such as
+      // vending machines, do not hide one another.
+      final uniqueResultKeys = <String>{};
       allResults = allResults.where((r) {
-        if (!uniqueNames.add(r.name)) return false;
+        if (!uniqueResultKeys.add('${r.name}|${r.latitude}|${r.longitude}')) return false;
 
         // Filter out false positives for Recreation
         if (isRec) {
