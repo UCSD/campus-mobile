@@ -185,6 +185,55 @@
       "icon":            "place",
       "refreshInterval": 0,
       "popup":           false
+    },
+    "academicPoints": {
+      "label":           "Academic",
+      "thumbnailAsset":  "assets/esri_map_assets/default-thumbnail.png",
+      "source":          "mapPointDetail",
+      "dataSource": [
+        {
+          "kind":  "asset",
+          "value": "assets/esri_map_assets/lectureHalls.json"
+        },
+        {
+          "kind":             "poiClass",
+          "value":            "Academic and Admin",
+          "limit":            1000,
+          "subtitleContains": "Academic and Admin - Computer Labs"
+        },
+        {
+          "kind":             "poiClass",
+          "value":            "Academic and Admin",
+          "limit":            1000,
+          "subtitleContains": "Academic and Admin - Conference Rooms"
+        },
+        {
+          "kind":             "poiClass",
+          "value":            "Academic and Admin",
+          "limit":            1000,
+          "subtitleContains": "Academic and Admin - Research/Labs"
+        },
+        {
+          "kind":  "poiClass",
+          "value": "Events",
+          "limit": 50
+        },
+        {
+          "kind":  "poiClass",
+          "value": "Library",
+          "limit": 50
+        },
+        {
+          "kind":             "poiClass",
+          "value":            "Student Services",
+          "limit":            200,
+          "subtitleContains": "Student Services - Lounges"
+        }
+      ],
+      "color":           "#1565C0",
+      "icon":            "school",
+      "refreshInterval": 0,
+      "popup":           false
     }
   },
 
