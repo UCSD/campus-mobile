@@ -291,48 +291,65 @@ class _DiningListState extends State<DiningList> {
 
   // Builds the Right side of the ListTile containing the icon and distance
   Widget buildIconWithDistance(dining_model.DiningModel data, BuildContext context) {
-    if (data.coordinates?.isUsable != true) {
-      return Tooltip(
-        message: 'Directions not available.',
-        child: Icon(Icons.directions_off, size: 28, color: Theme.of(context).disabledColor),
-      );
-    }
-    String distanceText = data.distance != null
+    final hasCoordinates = data.coordinates?.isUsable == true;
+    String distanceText = !hasCoordinates
+        ? 'Directions not available.'
+        : data.distance != null
         ? 'This dining location is ${num.parse(data.distance!.toStringAsFixed(1))} miles away from you. Click here to get directions.'
         : 'Get directions';
     return Semantics(
       label: distanceText,
       excludeSemantics: true,
-      child: TextButton(
-        style: TextButton.styleFrom(foregroundColor: linkColorLight),
-        onPressed: () async {
-          final coordinates = data.coordinates;
-          // MA-772: a few dining locations carry no usable coordinates. Without
-          // this guard the call throws inside the catch block and the button
-          // silently does nothing when tapped.
-          if (coordinates == null || !coordinates.isUsable) return;
-          try {
-            await DirectionsHelper.openDirections(coordinates.lat!, coordinates.lon!);
-          } catch (e) {
-            // an error occurred, do nothing
-          }
-        },
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.directions_walk,
-              size: 28,
-              color: Theme.of(context).brightness == Brightness.light ? linkColorLight : linkColorDark,
-            ),
-            Text(
-              data.distance != null ? (num.parse(data.distance!.toStringAsFixed(1)).toString() + ' mi') : '--',
-              style: TextStyle(
-                fontSize: 13,
-                color: Theme.of(context).brightness == Brightness.light ? linkColorLight : linkColorDark,
+      child: Tooltip(
+        message: hasCoordinates ? '' : 'Directions not available.',
+        child: TextButton(
+          style: TextButton.styleFrom(foregroundColor: linkColorLight, fixedSize: const Size.fromWidth(72)),
+          onPressed: !hasCoordinates
+              ? null
+              : () async {
+                  final coordinates = data.coordinates;
+                  // MA-772: a few dining locations carry no usable coordinates. Without
+                  // this guard the call throws inside the catch block and the button
+                  // silently does nothing when tapped.
+                  if (coordinates == null || !coordinates.isUsable) return;
+                  try {
+                    await DirectionsHelper.openDirections(coordinates.lat!, coordinates.lon!);
+                  } catch (e) {
+                    // an error occurred, do nothing
+                  }
+                },
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                hasCoordinates ? Icons.directions_walk : Icons.directions_off,
+                size: 28,
+                color: !hasCoordinates
+                    ? Theme.of(context).disabledColor
+                    : Theme.of(context).brightness == Brightness.light
+                    ? linkColorLight
+                    : linkColorDark,
               ),
-            ),
-          ],
+              Text(
+                !hasCoordinates
+                    ? '--.- mi'
+                    : data.distance != null
+                    ? (num.parse(data.distance!.toStringAsFixed(1)).toString() + ' mi')
+                    : '--',
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: !hasCoordinates
+                      ? Theme.of(context).disabledColor
+                      : Theme.of(context).brightness == Brightness.light
+                      ? linkColorLight
+                      : linkColorDark,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
