@@ -16,6 +16,7 @@ class _LoginState extends State<Login> {
   /// STATES
   var _passwordObscured = true;
   bool _rememberUsername = false;
+  bool _rememberUsernameTouched = false;
   bool _emailFieldTouched = false;
 
   /// PROVIDERS
@@ -37,7 +38,7 @@ class _LoginState extends State<Login> {
     final remembered = await RememberedUsername.read();
     if (!mounted) return;
     setState(() {
-      _rememberUsername = remembered != null;
+      if (!_rememberUsernameTouched) _rememberUsername = remembered != null;
       if (remembered != null && !_emailFieldTouched && _emailTextFieldController.text.isEmpty) {
         _emailTextFieldController.value = TextEditingValue(
           text: remembered,
@@ -50,6 +51,7 @@ class _LoginState extends State<Login> {
   /// Unchecking forgets the email immediately, so "unchecked" always means
   /// nothing is stored rather than waiting for the next submit.
   Future<void> _setRememberUsername(bool value) async {
+    _rememberUsernameTouched = true;
     setState(() => _rememberUsername = value);
     if (!value) await RememberedUsername.clear();
   }
@@ -157,6 +159,8 @@ class _LoginState extends State<Login> {
   }
 
   Widget buildLoginWidget() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final checkboxColor = isDark ? darkPrimaryColor2 : lightPrimaryColor;
     return Padding(
       padding: const EdgeInsets.fromLTRB(15.0, 15.0, 15.0, 0),
       child: Column(
@@ -214,6 +218,9 @@ class _LoginState extends State<Login> {
                 height: 32,
                 child: Checkbox(
                   value: _rememberUsername,
+                  activeColor: checkboxColor,
+                  checkColor: isDark ? lightPrimaryColor : Colors.white,
+                  side: BorderSide(color: checkboxColor, width: 2),
                   visualDensity: VisualDensity.compact,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   onChanged: (value) => _setRememberUsername(value ?? false),

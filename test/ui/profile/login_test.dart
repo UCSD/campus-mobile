@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:campus_mobile_experimental/core/providers/user.dart';
 import 'package:campus_mobile_experimental/core/services/remembered_username.dart';
 import 'package:campus_mobile_experimental/ui/profile/login.dart';
@@ -5,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 const String _remembered = 'cjgibson@ucsd.edu';
 
@@ -59,6 +62,32 @@ void main() {
     expect(_checkbox(tester).value, isTrue);
   });
 
+  for (final remember in [false, true]) {
+    testWidgets('a delayed preferences read preserves the user choice: $remember', (tester) async {
+      final store = _DelayedPreferences(remember ? {} : {'flutter.${RememberedUsername.preferenceKey}': _remembered});
+      SharedPreferences.resetStatic();
+      SharedPreferencesStorePlatform.instance = store;
+      final user = _FakeUserDataProvider();
+
+      await _pumpLogin(tester, user);
+      await tester.enterText(find.byType(TextField).first, _remembered);
+      await tester.tap(find.byType(Checkbox));
+      await tester.pump();
+      if (!remember) {
+        await tester.tap(find.byType(Checkbox));
+        await tester.pump();
+      }
+      store.readGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(_checkbox(tester).value, remember);
+      expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, _remembered);
+      await tester.tap(find.text('Sign In'));
+      await tester.pumpAndSettle();
+      expect(await RememberedUsername.read(), remember ? _remembered : null);
+    });
+  }
+
   testWidgets('submitting with the box checked stores the normalized email', (tester) async {
     final user = _FakeUserDataProvider();
 
@@ -112,6 +141,17 @@ Future<void> _pumpLogin(WidgetTester tester, UserDataProvider user) async {
     ),
   );
   await tester.pumpAndSettle();
+}
+
+class _DelayedPreferences extends InMemorySharedPreferencesStore {
+  _DelayedPreferences(Map<String, Object> values) : super.withData(values);
+  final readGate = Completer<void>();
+
+  @override
+  Future<Map<String, Object>> getAll() async {
+    await readGate.future;
+    return super.getAll();
+  }
 }
 
 class _FakeUserDataProvider extends UserDataProvider {

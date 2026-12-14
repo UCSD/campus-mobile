@@ -18,6 +18,7 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
   /// STATES
   var _passwordObscured = true;
   bool _rememberUsername = false;
+  bool _rememberUsernameTouched = false;
   bool _emailFieldTouched = false;
 
   /// PROVIDERS
@@ -61,7 +62,7 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
     final remembered = await RememberedUsername.read();
     if (!mounted) return;
     setState(() {
-      _rememberUsername = remembered != null;
+      if (!_rememberUsernameTouched) _rememberUsername = remembered != null;
       if (remembered != null && !_emailFieldTouched && _emailTextFieldController.text.isEmpty) {
         _emailTextFieldController.value = TextEditingValue(
           text: remembered,
@@ -74,6 +75,7 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
   /// Unchecking forgets the email immediately, so "unchecked" always means
   /// nothing is stored rather than waiting for the next submit.
   Future<void> _setRememberUsername(bool value) async {
+    _rememberUsernameTouched = true;
     setState(() => _rememberUsername = value);
     if (!value) await RememberedUsername.clear();
   }
@@ -435,6 +437,9 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
             height: math.max(26.0, 0.054 * u),
             child: Checkbox(
               value: _rememberUsername,
+              activeColor: lightPrimaryColor,
+              checkColor: Colors.white,
+              side: const BorderSide(color: lightPrimaryColor, width: 2),
               visualDensity: VisualDensity.compact,
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               onChanged: (value) => _setRememberUsername(value ?? false),
