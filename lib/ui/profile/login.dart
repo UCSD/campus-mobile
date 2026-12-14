@@ -219,7 +219,7 @@ class _LoginState extends State<Login> {
                 child: Checkbox(
                   value: _rememberUsername,
                   activeColor: checkboxColor,
-                  checkColor: isDark ? lightPrimaryColor : Colors.white,
+                  checkColor: isDark ? lightPrimaryColor : lightTextColor,
                   side: BorderSide(color: checkboxColor, width: 2),
                   visualDensity: VisualDensity.compact,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,

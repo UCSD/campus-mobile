@@ -438,7 +438,7 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
             child: Checkbox(
               value: _rememberUsername,
               activeColor: lightPrimaryColor,
-              checkColor: Colors.white,
+              checkColor: lightTextColor,
               side: const BorderSide(color: lightPrimaryColor, width: 2),
               visualDensity: VisualDensity.compact,
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -456,7 +456,7 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
                   fontFamily: 'Brix Sans',
                   fontSize: math.max(_BODY_FONT_FLOOR, _BODY_FONT_FACTOR * u),
                   height: 1.195,
-                  color: const Color(0xFF182B49), // Subheading color
+                  color: lightPrimaryColor,
                 ),
               ),
             ),
