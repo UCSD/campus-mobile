@@ -11,13 +11,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  final visibilityUpdateInterval = VisibilityDetectorController.instance.updateInterval;
+  tearDownAll(() => VisibilityDetectorController.instance.updateInterval = visibilityUpdateInterval);
 
   setUp(() => TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
 
   setUpAll(() async {
+    VisibilityDetectorController.instance.updateInterval = Duration.zero;
     // Use the app's actual fonts so narrow-screen measurements are realistic.
     final bodyFonts = FontLoader('Brix Sans')
       ..addFont(rootBundle.load('assets/fonts/HVD Fonts - BrixSansMedium.otf'))
@@ -74,6 +78,59 @@ void main() {
     await tester.pump(const Duration(seconds: 89));
     expect(parking.refreshModes, isEmpty);
     await tester.pump(const Duration(seconds: 1));
+    expect(parking.refreshModes, [true]);
+    await tester.pump(const Duration(seconds: 90));
+    expect(parking.refreshModes, [true, true]);
+  });
+
+  testWidgets('offscreen parking card does not poll or refresh stale data', (tester) async {
+    final parking = _ParkingProvider(DateTime.now().subtract(const Duration(minutes: 5)));
+    await _showCard(tester, provider: parking, offscreen: true);
+
+    expect(find.byType(ParkingCard, skipOffstage: false), findsOneWidget);
+    expect(find.text('PARKING').hitTestable(), findsNothing);
+    await tester.pump(const Duration(minutes: 3));
+    expect(parking.refreshModes, isEmpty);
+  });
+
+  testWidgets('scrolling the card out of view pauses polling and returning resumes it', (tester) async {
+    final parking = _ParkingProvider(DateTime.now());
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await _showCard(tester, provider: parking, scrollController: scroll);
+    await tester.pump(const Duration(seconds: 60));
+
+    scroll.jumpTo(700);
+    await tester.pump();
+    expect(find.byType(ParkingCard, skipOffstage: false), findsOneWidget);
+    expect(find.text('PARKING').hitTestable(), findsNothing);
+    await tester.pump(const Duration(minutes: 3));
+    expect(parking.refreshModes, isEmpty);
+
+    parking.updatedAt = DateTime.now().subtract(const Duration(minutes: 5));
+    scroll.jumpTo(0);
+    await tester.pump();
+    await tester.pump();
+    expect(parking.refreshModes, [true]);
+    await tester.pump(const Duration(seconds: 90));
+    expect(parking.refreshModes, [true, true]);
+  });
+
+  testWidgets('a covering route pauses polling and popping it resumes polling', (tester) async {
+    final parking = _ParkingProvider(DateTime.now());
+    await _showCard(tester, provider: parking);
+    await tester.pump(const Duration(seconds: 60));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Manage lots'))));
+    // Cross the old timer deadline before rebuilding the covered Home route.
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(minutes: 3));
+    expect(parking.refreshModes, isEmpty);
+
+    parking.updatedAt = DateTime.now().subtract(const Duration(minutes: 5));
+    navigator.pop();
+    await tester.pumpAndSettle();
     expect(parking.refreshModes, [true]);
     await tester.pump(const Duration(seconds: 90));
     expect(parking.refreshModes, [true, true]);
@@ -188,6 +245,7 @@ void main() {
     cards.cardStates['parking'] = true;
     cards.notifyListeners();
     await tester.pump();
+    await tester.pump();
     expect(parking.refreshModes, [true]);
     await tester.pump(const Duration(seconds: 90));
     expect(parking.refreshModes, [true, true]);
@@ -232,6 +290,8 @@ Future<void> _showCard(
   _ParkingProvider? provider,
   CardsDataProvider? cardsProvider,
   BottomNavigationBarProvider? navigationProvider,
+  bool offscreen = false,
+  ScrollController? scrollController,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -266,13 +326,31 @@ Future<void> _showCard(
           ),
         ),
         home: Scaffold(
-          body: SingleChildScrollView(
-            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: ParkingCard()),
-          ),
+          body: offscreen
+              ? CustomScrollView(
+                  slivers: [
+                    SliverList(
+                      delegate: SliverChildListDelegate([
+                        const SizedBox(height: 1000),
+                        Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: ParkingCard()),
+                      ]),
+                    ),
+                  ],
+                )
+              : SingleChildScrollView(
+                  controller: scrollController,
+                  child: Column(
+                    children: [
+                      Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: ParkingCard()),
+                      if (scrollController != null) const SizedBox(height: 2000),
+                    ],
+                  ),
+                ),
         ),
       ),
     ),
   );
+  await tester.pump();
 }
 
 class _ParkingProvider extends ParkingDataProvider {

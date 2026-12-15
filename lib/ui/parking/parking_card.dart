@@ -15,6 +15,7 @@ import 'package:campus_mobile_experimental/ui/parking/circular_parking_indicator
 import 'package:dots_indicator/dots_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 
 class ParkingCard extends StatefulWidget {
   @override
@@ -33,6 +34,8 @@ class _ParkingCardState extends State<ParkingCard> with WidgetsBindingObserver {
   int _currentPage = 0;
   Timer? _timer;
   AppLifecycleState? _lifecycleState;
+  ModalRoute<dynamic>? _route;
+  bool _isVisible = false;
 
   @override
   void initState() {
@@ -48,6 +51,7 @@ class _ParkingCardState extends State<ParkingCard> with WidgetsBindingObserver {
     _parkingDataProvider = Provider.of<ParkingDataProvider>(context);
     _cardsDataProvider = Provider.of<CardsDataProvider>(context);
     _bottomNavigationBarProvider = Provider.of<BottomNavigationBarProvider>(context);
+    _route = ModalRoute.of(context);
     _clampCurrentPage();
     if (_controller.hasClients && _controller.page?.round() != _currentPage) {
       _controller.jumpToPage(_currentPage);
@@ -63,6 +67,8 @@ class _ParkingCardState extends State<ParkingCard> with WidgetsBindingObserver {
 
   bool get _isActive =>
       mounted &&
+      _isVisible &&
+      (_route?.isCurrent ?? true) &&
       (_cardsDataProvider.cardStates[CARD_ID] ?? false) &&
       _bottomNavigationBarProvider.currentIndex == NavigatorConstants.HOME_TAB &&
       _lifecycleState == AppLifecycleState.resumed;
@@ -107,7 +113,7 @@ class _ParkingCardState extends State<ParkingCard> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return CardContainer(
+    final card = CardContainer(
       cardId: CARD_ID,
       titleText: CardTitleConstants.TITLE_MAP[CARD_ID]!,
       isLoading: _parkingDataProvider.isLoading,
@@ -161,6 +167,14 @@ class _ParkingCardState extends State<ParkingCard> with WidgetsBindingObserver {
                 ),
               ),
             ),
+    );
+    return VisibilityDetector(
+      key: ObjectKey(this),
+      onVisibilityChanged: (info) {
+        _isVisible = info.visibleFraction > 0;
+        _updatePolling();
+      },
+      child: card,
     );
   }
 
