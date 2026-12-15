@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/parking.dart';
@@ -7,6 +9,7 @@ import 'package:campus_mobile_experimental/core/providers/cards.dart';
 import 'package:campus_mobile_experimental/core/providers/parking.dart';
 import 'package:campus_mobile_experimental/ui/common/last_updated_widget.dart';
 import 'package:campus_mobile_experimental/ui/parking/parking_card.dart';
+import 'package:dots_indicator/dots_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -267,6 +270,35 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final reorder in [false, true]) {
+    testWidgets('manual reload preserves the viewed lot and dots${reorder ? ' after reordering' : ''}', (tester) async {
+      final parking = _ParkingProvider(DateTime.now(), lots: ['Athena', 'First Ave', 'Scholars', 'Gilman', 'South']);
+      await _showCard(tester, provider: parking);
+      for (var page = 0; page < 4; page++) {
+        await tester.drag(find.byType(PageView), const Offset(-400, 0));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('SOUTH').hitTestable(), findsOneWidget);
+      expect(tester.widget<DotsIndicator>(find.byType(DotsIndicator)).position, 4);
+
+      parking.reloadGate = Completer<void>();
+      final reload = parking.fetchParkingData();
+      await tester.pump();
+      expect(find.byType(PageView), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      if (reorder) parking.lots.insert(0, parking.lots.removeLast());
+      parking.reloadGate!.complete();
+      await reload;
+      await tester.pumpAndSettle();
+
+      final expectedPage = parking.lots.indexOf('South');
+      expect(tester.widget<PageView>(find.byType(PageView)).controller!.page!.round(), expectedPage);
+      expect(tester.widget<DotsIndicator>(find.byType(DotsIndicator)).position, expectedPage.toDouble());
+      expect(find.text('SOUTH').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final refreshedLots in [
     ['Scholars', 'Gilman'],
     ['Gilman', 'Athena', 'Scholars'],
@@ -391,6 +423,8 @@ class _ParkingProvider extends ParkingDataProvider {
 
   DateTime? updatedAt;
   bool failed = false;
+  bool loading = false;
+  Completer<void>? reloadGate;
   final List<String> lots;
   final refreshModes = <bool>[];
 
@@ -400,13 +434,22 @@ class _ParkingProvider extends ParkingDataProvider {
   }
 
   @override
+  Future<void> fetchParkingData() async {
+    loading = true;
+    notifyListeners();
+    await reloadGate?.future;
+    loading = false;
+    notifyListeners();
+  }
+
+  @override
   bool get refreshFailed => failed;
 
   @override
   DateTime? get lastUpdated => updatedAt;
 
   @override
-  bool get isLoading => false;
+  bool get isLoading => loading;
 
   @override
   String? get error => null;

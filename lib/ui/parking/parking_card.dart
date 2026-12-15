@@ -30,7 +30,10 @@ class _ParkingCardState extends State<ParkingCard> with WidgetsBindingObserver {
   late CardsDataProvider _cardsDataProvider;
   late BottomNavigationBarProvider _bottomNavigationBarProvider;
 
-  final _controller = PageController(viewportFraction: 0.92);
+  late final PageController _controller = PageController(
+    viewportFraction: 0.92,
+    onAttach: (_) => _controller.jumpToPage(_currentPage),
+  );
   int _currentPage = 0;
   String? _currentLotId;
   Timer? _timer;
