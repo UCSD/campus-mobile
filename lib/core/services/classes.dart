@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_networking.dart';
 import 'package:campus_mobile_experimental/core/models/classes.dart';
 import 'package:campus_mobile_experimental/core/models/term.dart';
@@ -67,7 +69,15 @@ class ClassScheduleService {
     _isLoading = true;
     try {
       String _response = await NetworkHelper.fetchData(dotenv.get('ACADEMIC_TERM_API_ENDPOINT'));
-      _academicTermModel = academicTermModelFromJson(_response);
+      print('\x1B[95m[Classes] Raw academic term response: $_response\x1B[0m');
+      final data = jsonDecode(_response);
+      final term = data == null ? null : AcademicTermModel.fromJson(data);
+      if (term?.termCode == null) {
+        _academicTermModel = null;
+        _error = ErrorConstants.ACADEMIC_TERM_NULL;
+        return false;
+      }
+      _academicTermModel = term;
       // print('\x1B[32m$_response\x1B[0m');
       return true;
     } catch (e) {
