@@ -78,7 +78,7 @@ class ParkingDataProvider extends ChangeNotifier {
     final models = _parkingService.data ?? const <ParkingModel>[];
     final freshModels = <String, ParkingModel>{for (final model in models) model.locationName: model};
 
-    if (resetSelection) {
+    if (resetSelection || _lastUpdated == null) {
       _parkingViewState = _selectionFor(models);
       selectedLots = _parkingViewState.values.where((selected) => selected).length;
     } else {
@@ -94,6 +94,7 @@ class ParkingDataProvider extends ChangeNotifier {
     _parkingModels = freshModels;
     _lastUpdated = DateTime.now();
     _refreshFailed = false;
+    if (silent) _error = _spotTypesService.error;
   }
 
   Map<String, bool> _selectionFor(List<ParkingModel> models) {

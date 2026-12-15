@@ -118,6 +118,72 @@ void main() {
     });
   });
 
+  for (final useSavedSelection in [false, true]) {
+    test('silent recovery after an initial failure applies ${useSavedSelection ? 'saved' : 'default'} lots', () async {
+      await _withParking((fixture) async {
+        if (useSavedSelection) fixture.user.userProfileModel.selectedParkingLots = {'Scholars': true};
+        fixture.statusCode = 503;
+        await fixture.fetch();
+        expect(fixture.provider.error, isNotNull);
+        expect(fixture.provider.lastUpdated, isNull);
+
+        fixture.statusCode = 200;
+        await fixture.refresh(silent: true);
+
+        expect(fixture.provider.error, isNull);
+        expect(fixture.provider.refreshFailed, isFalse);
+        expect(fixture.provider.lastUpdated, isNotNull);
+        expect(fixture.provider.parkingViewState, {'Athena': !useSavedSelection, 'Scholars': useSavedSelection});
+        expect(fixture.provider.selectedLots, 1);
+        expect(fixture.provider.spotTypesState, {'A': true, 'B': true, 'S': true});
+        expect(fixture.spotRequestCount, 1);
+      });
+    });
+  }
+
+  test('silent recovery after a failed reload clears the error and preserves live selections', () async {
+    await _withParking((fixture) async {
+      fixture.user.userProfileModel.selectedParkingSpots = {'A': true};
+      await fixture.fetch();
+      final lastUpdated = fixture.provider.lastUpdated;
+      fixture.user.userProfileModel.selectedParkingLots = {'Scholars': true};
+      fixture.statusCode = 503;
+      await fixture.fetch();
+      expect(fixture.provider.error, isNotNull);
+
+      fixture.statusCode = 200;
+      fixture.lots.first.open = 55;
+      await fixture.refresh(silent: true);
+
+      expect(fixture.provider.error, isNull);
+      expect(fixture.provider.refreshFailed, isFalse);
+      expect(fixture.provider.lastUpdated!.isAfter(lastUpdated!), isTrue);
+      expect(fixture.provider.parkingViewState, {'Athena': true, 'Scholars': false});
+      expect(fixture.provider.selectedLots, 1);
+      expect(fixture.provider.spotTypesState, {'A': true, 'B': false, 'S': false});
+      expect(fixture.provider.selectedSpots, 1);
+      expect(fixture.provider.getApproxNumOfOpenSpots('Athena')['Open'], 165);
+      expect(fixture.spotRequestCount, 2);
+    });
+  });
+
+  test('silent lot recovery preserves an unresolved spot type error', () async {
+    await _withParking((fixture) async {
+      fixture.statusCode = fixture.spotStatusCode = 503;
+      await fixture.fetch();
+      final spotError = fixture.provider.error;
+      expect(spotError, isNotNull);
+
+      fixture.statusCode = 200;
+      await fixture.refresh(silent: true);
+
+      expect(fixture.provider.error, spotError);
+      expect(fixture.provider.refreshFailed, isFalse);
+      expect(fixture.provider.lastUpdated, isNotNull);
+      expect(fixture.spotRequestCount, 1);
+    });
+  });
+
   test('refreshes drop lots the API stops returning and add new lots unselected', () async {
     await _withParking((fixture) async {
       await fixture.fetch();
