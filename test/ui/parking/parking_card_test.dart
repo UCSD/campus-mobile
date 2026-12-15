@@ -267,6 +267,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final refreshedLots in [
+    ['Scholars', 'Gilman'],
+    ['Gilman', 'Athena', 'Scholars'],
+  ]) {
+    testWidgets('viewed lot survives a refresh to ${refreshedLots.join(', ')}', (tester) async {
+      final parking = _ParkingProvider(DateTime.now(), lots: ['Athena', 'Scholars', 'Gilman']);
+      await _showCard(tester, provider: parking);
+      await tester.drag(find.byType(PageView), const Offset(-400, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('SCHOLARS').hitTestable(), findsOneWidget);
+
+      parking.lots.replaceRange(0, parking.lots.length, refreshedLots);
+      parking.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<PageView>(find.byType(PageView)).controller!.page!.round(),
+        parking.lots.indexOf('Scholars'),
+      );
+      expect(find.text('SCHOLARS').hitTestable(), findsOneWidget);
+
+      // A subsequent refresh must keep the same identity after the page moved.
+      parking.lots.insert(0, parking.lots.removeLast());
+      parking.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<PageView>(find.byType(PageView)).controller!.page!.round(),
+        parking.lots.indexOf('Scholars'),
+      );
+      expect(find.text('SCHOLARS').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('disposal cancels polling and lifecycle observation', (tester) async {
     final parking = _ParkingProvider(DateTime.now());
     await _showCard(tester, provider: parking);

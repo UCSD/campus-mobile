@@ -32,6 +32,7 @@ class _ParkingCardState extends State<ParkingCard> with WidgetsBindingObserver {
 
   final _controller = PageController(viewportFraction: 0.92);
   int _currentPage = 0;
+  String? _currentLotId;
   Timer? _timer;
   AppLifecycleState? _lifecycleState;
   ModalRoute<dynamic>? _route;
@@ -95,12 +96,15 @@ class _ParkingCardState extends State<ParkingCard> with WidgetsBindingObserver {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  void _clampCurrentPage() {
-    final int count = _parkingDataProvider.parkingModels
+  void _clampCurrentPage({int? page}) {
+    final lots = _parkingDataProvider.parkingModels
         .where((model) => _parkingDataProvider.parkingViewState[model.locationName] == true)
-        .length;
-    final int maxPage = count == 0 ? 0 : count - 1;
+        .toList();
+    final index = page ?? lots.indexWhere((model) => model.locationId == _currentLotId);
+    if (index >= 0) _currentPage = index;
+    final int maxPage = lots.isEmpty ? 0 : lots.length - 1;
     if (_currentPage > maxPage) _currentPage = maxPage;
+    _currentLotId = lots.isEmpty ? null : lots[_currentPage].locationId;
   }
 
   @override
@@ -214,7 +218,7 @@ class _ParkingCardState extends State<ParkingCard> with WidgetsBindingObserver {
               physics: BouncingScrollPhysics(),
               onPageChanged: (index) {
                 setState(() {
-                  _currentPage = index;
+                  _clampCurrentPage(page: index);
                 });
               },
               itemBuilder: (context, index) {
