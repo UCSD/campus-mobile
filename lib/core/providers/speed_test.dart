@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_networking.dart';
 import 'package:campus_mobile_experimental/core/models/location.dart';
@@ -7,21 +9,114 @@ import 'package:campus_mobile_experimental/core/models/speed_test.dart';
 import 'package:campus_mobile_experimental/core/providers/user.dart';
 import 'package:campus_mobile_experimental/core/services/speed_test.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:path_provider/path_provider.dart';
 
-class SpeedTestProvider extends ChangeNotifier {
-  SpeedTestProvider() {
-    // TODO: probably is a bug! Async functions should not be be run in the constructor - December 2025
-    init();
-  }
+enum SpeedTestPhase { download, upload }
 
-  /// STATES
+abstract class SpeedTestState {
+  const SpeedTestState();
+}
+
+class SpeedTestInitializing extends SpeedTestState {
+  const SpeedTestInitializing();
+}
+
+class SpeedTestIdle extends SpeedTestState {
+  const SpeedTestIdle();
+}
+
+class SpeedTestUnavailable extends SpeedTestState {
+  const SpeedTestUnavailable();
+}
+
+class SpeedTestSimulated extends SpeedTestState {
+  const SpeedTestSimulated();
+}
+
+class SpeedTestRunning extends SpeedTestState {
+  const SpeedTestRunning({
+    required this.phase,
+    required this.downloadProgress,
+    required this.uploadProgress,
+    required this.currentSpeedMbps,
+    required this.secondsElapsed,
+  });
+
+  final SpeedTestPhase phase;
+  final double downloadProgress;
+  final double uploadProgress;
+  final double currentSpeedMbps;
+  final int secondsElapsed;
+
+  double get overallProgress {
+    final progress = (downloadProgress + uploadProgress) / 2;
+    if (!progress.isFinite) return 0.0;
+    return progress.clamp(0.0, 1.0);
+  }
+}
+
+class SpeedTestSuccess extends SpeedTestState {
+  const SpeedTestSuccess({required this.downloadMbps, required this.uploadMbps});
+
+  final double downloadMbps;
+  final double uploadMbps;
+}
+
+class SpeedTestTimeout extends SpeedTestState {
+  const SpeedTestTimeout({required this.downloadMbps, required this.uploadMbps, required this.downloadCompleted});
+
+  final double downloadMbps;
+  final double uploadMbps;
+  final bool downloadCompleted;
+}
+
+class SpeedTestFailure extends SpeedTestState {
+  const SpeedTestFailure(this.message);
+
+  final String message;
+}
+
+class SpeedTestProvider extends ChangeNotifier {
+  SpeedTestProvider({
+    Dio? dio,
+    SpeedTestService? service,
+    Future<Directory> Function()? documentsDirectoryProvider,
+    Future<bool> Function(Map<String, String> headers)? getNewToken,
+    Future<dynamic> Function(String url, Map<String, String>? headers, dynamic body)? authorizedPost,
+    String? Function()? loggerEndpointProvider,
+    Duration timeout = defaultTimeout,
+  }) : _dio = dio ?? Dio(),
+       _providedService = service,
+       _documentsDirectoryProvider = documentsDirectoryProvider ?? getApplicationDocumentsDirectory,
+       _getNewToken = getNewToken,
+       _authorizedPost = authorizedPost,
+       _loggerEndpointProvider = loggerEndpointProvider,
+       _timeout = timeout;
+
+  static const Duration defaultTimeout = Duration(seconds: 30);
+
+  final Dio _dio;
+  final SpeedTestService? _providedService;
+  final Future<Directory> Function() _documentsDirectoryProvider;
+  final Future<bool> Function(Map<String, String> headers)? _getNewToken;
+  final Future<dynamic> Function(String url, Map<String, String>? headers, dynamic body)? _authorizedPost;
+  final String? Function()? _loggerEndpointProvider;
+  final Duration _timeout;
+
+  SpeedTestService? _speedTestService;
+  SpeedTestModel? _speedTestModel;
+  SpeedTestState _state = const SpeedTestIdle();
+  Future<void>? _initialization;
+
   bool _isLoading = false;
-  bool _speedTestDone = false;
   bool? _onSimulator;
-  bool? isUCSDWiFi = false;
+  bool _isUCSDWiFi = false;
+  bool _reportInProgress = false;
+  bool _disposed = false;
+  int _operationId = 0;
+
   double _percentDownloaded = 0.0;
   double _percentUploaded = 0.0;
   double? _speedDownload;
@@ -29,298 +124,509 @@ class SpeedTestProvider extends ChangeNotifier {
   int _secondsElapsedDownload = 0;
   int _secondsElapsedUpload = 0;
   String? _error;
+
   CancelToken? _cancelTokenDownload;
   CancelToken? _cancelTokenUpload;
-  Map? wiFiLog;
+  Coordinates? _coordinates;
+  UserDataProvider? _userDataProvider;
+  final Stopwatch _timer = Stopwatch();
+  final Map<String, String> headers = {'accept': 'application/json'};
+
+  Map<String, dynamic>? wiFiLog;
   Map<String, String>? offloadDataHeader;
-  late Coordinates _coordinates;
-  final Map<String, String> headers = {"accept": "application/json"};
 
-  /// MODELS
-  SpeedTestModel? _speedTestModel;
+  Future<void> init() {
+    if (_disposed) return Future.value();
+    if (_state is SpeedTestRunning) _cancelActiveOperation();
 
-  /// PROVIDERS
-  late UserDataProvider _userDataProvider;
+    final activeInitialization = _initialization;
+    if (activeInitialization != null) return activeInitialization;
 
-  /// SERVICES
-  late SpeedTestService _speedTestService;
-  final dio = new Dio();
-  final _timer = new Stopwatch();
-  final mobileLoggerApi = dotenv.get('MOBILE_APP_LOGGER');
-
-  Future<void> init() async {
-    _isLoading = true;
-    notifyListeners();
-    _speedTestService = SpeedTestService();
-    if (await _speedTestService.checkSimulation()) {
-      _onSimulator = true;
-      notifyListeners();
-      return;
-    } else {
-      _onSimulator = false;
-    }
-    // _isLoading = true;
-    await _speedTestService.fetchSignedUrls();
-    _isLoading = false;
-    notifyListeners();
-    _speedTestModel = _speedTestService.speedTestModel;
-    connectedToUCSDWifi();
-    resetSpeedTest();
-  }
-
-  void connectedToUCSDWifi() async {
-    isUCSDWiFi = _speedTestModel!.isUCSDWifi;
-    notifyListeners();
-  }
-
-  Future<void> speedTest() async {
-    init();
-    resetSpeedTest();
-    downloadSpeedTest().then((value) {
-      _timer.reset();
-      uploadSpeedTest().then((value) {
-        final bool uploadComplete = _percentUploaded == 1.0;
-        final bool downloadComplete = _percentDownloaded == 1.0;
-        if (uploadComplete && downloadComplete) {
-          _speedTestDone = true;
-          notifyListeners();
-        }
-      });
+    late final Future<void> initialization;
+    initialization = _initialize().whenComplete(() {
+      if (identical(_initialization, initialization)) _initialization = null;
     });
+    _initialization = initialization;
+    return initialization;
   }
 
-  Future uploadSpeedTest() async {
-    var path = (await getApplicationDocumentsDirectory()).path;
-    var temp = File(path + "/temp.html");
+  Future<void> _initialize() async {
+    _isLoading = true;
+    _error = null;
+    _onSimulator = null;
+    _isUCSDWiFi = false;
+    _resetProgress();
+    _transition(const SpeedTestInitializing());
 
-    // if not on UCSD wifi OR the file above does not exist,
-    // we should not upload the speed test results
-    // instead, stop the timer and exit the function
-    final bool isNotUCSDWiFi = isUCSDWiFi != true;
-    final bool fileDoesNotExist = !temp.existsSync();
-    if (isNotUCSDWiFi || fileDoesNotExist) {
-      _timer.stop();
-      notifyListeners();
+    try {
+      final service = _speedTestService ??= _providedService ?? SpeedTestService();
+      if (await service.checkSimulation()) {
+        if (_disposed) return;
+        _onSimulator = true;
+        _isLoading = false;
+        _transition(const SpeedTestSimulated());
+        return;
+      }
+
+      _onSimulator = false;
+      final loaded = await service.fetchSignedUrls();
+      if (_disposed) return;
+
+      _speedTestModel = service.speedTestModel;
+      _isLoading = false;
+      if (!loaded || _speedTestModel == null) {
+        _error = service.error ?? 'Unable to load the speed test configuration.';
+        _transition(SpeedTestFailure(_error!));
+        return;
+      }
+
+      _isUCSDWiFi = _speedTestModel!.isUCSDWifi == true;
+      if (!_isUCSDWiFi) {
+        _transition(const SpeedTestUnavailable());
+        return;
+      }
+      if (!_speedTestModel!.canRunSpeedTest) {
+        _error = 'The speed test configuration is incomplete.';
+        _transition(SpeedTestFailure(_error!));
+        return;
+      }
+
+      _transition(const SpeedTestIdle());
+    } catch (exception) {
+      if (_disposed) return;
+      _isLoading = false;
+      _isUCSDWiFi = false;
+      _error = _describeError(exception);
+      _transition(SpeedTestFailure(_error!));
+    }
+  }
+
+  Future<void> speedTest() => startSpeedTest();
+
+  Future<void> startSpeedTest() async {
+    if (_disposed || _state is SpeedTestRunning) return;
+
+    final activeInitialization = _initialization;
+    final initialization = activeInitialization ?? init();
+    await initialization;
+    if (_disposed || _state is! SpeedTestIdle) return;
+
+    final model = _speedTestModel;
+    if (model == null || !model.canRunSpeedTest) {
+      _isUCSDWiFi = model?.isUCSDWifi == true;
+      _error = model?.isUCSDWifi == true ? 'The speed test configuration is incomplete.' : null;
+      _transition(_isUCSDWiFi ? SpeedTestFailure(_error!) : const SpeedTestUnavailable());
       return;
     }
 
-    var tempDownload = temp.readAsBytesSync();
-    var formData = new FormData.fromMap({"file": MultipartFile.fromBytes(tempDownload, filename: "temp.html")});
-    notifyListeners();
+    final operationId = ++_operationId;
+    _resetProgress();
+    _transition(_runningState(SpeedTestPhase.download));
 
     try {
-      _cancelTokenUpload = new CancelToken();
-      _timer.start();
-      await dio.put(
-        _speedTestModel!.uploadUrl!,
-        data: formData,
-        onSendProgress: _progressCallbackUpload,
-        cancelToken: _cancelTokenUpload,
-      );
-    } catch (e) {
-      print(e);
-    } finally {
-      _timer.stop();
-      notifyListeners();
+      await _runSpeedTest(operationId).timeout(_timeout, onTimeout: () => _handleTimeout(operationId));
+    } catch (exception) {
+      _failOperation(operationId, exception);
     }
   }
 
-  Future downloadSpeedTest() async {
-    var path = (await getApplicationDocumentsDirectory()).path;
-    var tempDownload = File(path + "/temp.html");
-    notifyListeners();
-    try {
-      _cancelTokenDownload = new CancelToken();
-      _timer.start();
-      await dio.download(
-        _speedTestModel!.downloadUrl!,
-        (tempDownload.path),
-        onReceiveProgress: _progressCallbackDownload,
-        cancelToken: _cancelTokenDownload,
-      );
-    } catch (e) {
-      print(e);
-    } finally {
-      _timer.stop();
-      notifyListeners();
-    }
-  }
+  Future<void> _runSpeedTest(int operationId) async {
+    await _downloadSpeedTest(operationId);
+    if (!_canContinue(operationId)) return;
 
-  _progressCallbackDownload(int bytesDownloaded, int totalBytes) {
-    _secondsElapsedDownload = _timer.elapsed.inSeconds;
-    double speedInBytes = (bytesDownloaded / _timer.elapsed.inSeconds);
-    _speedDownload = _convertToMbps(speedInBytes);
-    _percentDownloaded = bytesDownloaded / totalBytes;
-    notifyListeners();
-  }
-
-  _progressCallbackUpload(int bytesDownloaded, int totalBytes) {
-    _secondsElapsedUpload = _timer.elapsed.inSeconds;
-    double speedInBytes = (bytesDownloaded / _timer.elapsed.inSeconds);
-    _speedUpload = _convertToMbps(speedInBytes);
-    _percentUploaded = bytesDownloaded / totalBytes;
-    notifyListeners();
-  }
-
-  void resetSpeedTest() {
-    _speedTestDone = false;
-    _secondsElapsedUpload = _secondsElapsedDownload = 0;
+    _timer.stop();
     _timer.reset();
-    _percentDownloaded = _percentUploaded = 0.0;
-    _speedDownload = _speedUpload = 0.0;
-    notifyListeners();
+    _transition(_runningState(SpeedTestPhase.upload));
+    await _uploadSpeedTest(operationId);
+    if (!_isCurrentPhase(operationId, SpeedTestPhase.upload)) return;
+
+    _completeOperation(operationId);
+  }
+
+  Future<void> _downloadSpeedTest(int operationId) async {
+    final url = _speedTestModel?.downloadUrl;
+    if (url == null || url.isEmpty) {
+      _failOperation(operationId, StateError('Speed test download URL is unavailable.'));
+      return;
+    }
+
+    try {
+      final directory = await _documentsDirectoryProvider();
+      if (!_isCurrentPhase(operationId, SpeedTestPhase.download)) return;
+      if (!await directory.exists()) await directory.create(recursive: true);
+      if (!_isCurrentPhase(operationId, SpeedTestPhase.download)) return;
+
+      final file = File('${directory.path}${Platform.pathSeparator}temp.html');
+      final cancelToken = CancelToken();
+      _cancelTokenDownload = cancelToken;
+      _timer
+        ..reset()
+        ..start();
+
+      await _dio.download(
+        url,
+        file.path,
+        onReceiveProgress: (bytesDownloaded, totalBytes) =>
+            _progressCallbackDownload(operationId, bytesDownloaded, totalBytes),
+        cancelToken: cancelToken,
+      );
+
+      if (!_isCurrentPhase(operationId, SpeedTestPhase.download)) return;
+      final downloadedBytes = await file.length();
+      _finishPhase(operationId, SpeedTestPhase.download, downloadedBytes);
+    } on DioException catch (exception) {
+      if (!CancelToken.isCancel(exception)) _failOperation(operationId, exception);
+    } catch (exception) {
+      _failOperation(operationId, exception);
+    } finally {
+      if (operationId == _operationId) {
+        _timer.stop();
+        _cancelTokenDownload = null;
+      }
+    }
+  }
+
+  Future<void> _uploadSpeedTest(int operationId) async {
+    final url = _speedTestModel?.uploadUrl;
+    if (url == null || url.isEmpty) {
+      _failOperation(operationId, StateError('Speed test upload URL is unavailable.'));
+      return;
+    }
+
+    try {
+      final directory = await _documentsDirectoryProvider();
+      if (!_isCurrentPhase(operationId, SpeedTestPhase.upload)) return;
+
+      final file = File('${directory.path}${Platform.pathSeparator}temp.html');
+      if (!await file.exists()) {
+        _failOperation(operationId, StateError('Speed test download file is unavailable.'));
+        return;
+      }
+
+      final fileLength = await file.length();
+      final multipartFile = await MultipartFile.fromFile(file.path, filename: 'temp.html');
+      if (!_isCurrentPhase(operationId, SpeedTestPhase.upload)) return;
+
+      final formData = FormData.fromMap({'file': multipartFile});
+      final cancelToken = CancelToken();
+      _cancelTokenUpload = cancelToken;
+      _timer
+        ..reset()
+        ..start();
+
+      await _dio.put(
+        url,
+        data: formData,
+        onSendProgress: (bytesUploaded, totalBytes) => _progressCallbackUpload(operationId, bytesUploaded, totalBytes),
+        cancelToken: cancelToken,
+      );
+
+      if (!_isCurrentPhase(operationId, SpeedTestPhase.upload)) return;
+      _finishPhase(operationId, SpeedTestPhase.upload, fileLength);
+    } on DioException catch (exception) {
+      if (!CancelToken.isCancel(exception)) _failOperation(operationId, exception);
+    } catch (exception) {
+      _failOperation(operationId, exception);
+    } finally {
+      if (operationId == _operationId) {
+        _timer.stop();
+        _cancelTokenUpload = null;
+      }
+    }
+  }
+
+  void _progressCallbackDownload(int operationId, int bytesDownloaded, int totalBytes) {
+    if (!_isCurrentPhase(operationId, SpeedTestPhase.download)) return;
+    _secondsElapsedDownload = _timer.elapsed.inSeconds;
+    _speedDownload = _safeMbps(bytesDownloaded);
+    _percentDownloaded = _safeProgress(bytesDownloaded, totalBytes);
+    _transition(_runningState(SpeedTestPhase.download));
+  }
+
+  void _progressCallbackUpload(int operationId, int bytesUploaded, int totalBytes) {
+    if (!_isCurrentPhase(operationId, SpeedTestPhase.upload)) return;
+    _secondsElapsedUpload = _timer.elapsed.inSeconds;
+    _speedUpload = _safeMbps(bytesUploaded);
+    _percentUploaded = _safeProgress(bytesUploaded, totalBytes);
+    _transition(_runningState(SpeedTestPhase.upload));
+  }
+
+  void _finishPhase(int operationId, SpeedTestPhase phase, int bytesTransferred) {
+    if (!_isCurrentPhase(operationId, phase)) return;
+
+    if (phase == SpeedTestPhase.download) {
+      _secondsElapsedDownload = _timer.elapsed.inSeconds;
+      _percentDownloaded = 1.0;
+      _speedDownload = _safeMbps(bytesTransferred);
+    } else {
+      _secondsElapsedUpload = _timer.elapsed.inSeconds;
+      _percentUploaded = 1.0;
+      _speedUpload = _safeMbps(bytesTransferred);
+    }
+    _transition(_runningState(phase));
+  }
+
+  void _completeOperation(int operationId) {
+    if (!_canContinue(operationId)) return;
+
+    final downloadMbps = _speedDownload ?? 0.0;
+    final uploadMbps = _speedUpload ?? 0.0;
+    _operationId++;
+    cancelDownload();
+    cancelUpload();
+    _timer.stop();
+    _speedTestModel
+      ?..downloadSpeed = downloadMbps
+      ..uploadSpeed = uploadMbps;
+    _transition(SpeedTestSuccess(downloadMbps: downloadMbps, uploadMbps: uploadMbps));
+    unawaited(sendNetworkDiagnostics());
+  }
+
+  void _handleTimeout(int operationId) {
+    if (!_canContinue(operationId)) return;
+
+    final timeoutState = SpeedTestTimeout(
+      downloadMbps: _speedDownload ?? 0.0,
+      uploadMbps: _speedUpload ?? 0.0,
+      downloadCompleted: _percentDownloaded >= 1.0,
+    );
+    _operationId++;
+    cancelDownload();
+    cancelUpload();
+    _timer.stop();
+    _transition(timeoutState);
+    unawaited(sendNetworkDiagnostics());
+  }
+
+  void _failOperation(int operationId, Object exception) {
+    if (!_canContinue(operationId)) return;
+
+    _operationId++;
+    cancelDownload();
+    cancelUpload();
+    _timer.stop();
+    _error = _describeError(exception);
+    _transition(SpeedTestFailure(_error!));
+  }
+
+  void cancelSpeedTest() {
+    if (_disposed || _state is! SpeedTestRunning) return;
+    _operationId++;
+    cancelDownload();
+    cancelUpload();
+    _timer.stop();
+    _resetProgress();
+    _transition(_isUCSDWiFi ? const SpeedTestIdle() : const SpeedTestUnavailable());
   }
 
   void cancelDownload() {
-    _cancelTokenDownload!.cancel("cancelled");
-    try {
-      if (_timer.isRunning) {
-        _timer.stop();
-        _cancelTokenDownload!.cancel("cancelled");
-      }
-    } catch (e) {}
+    final token = _cancelTokenDownload;
+    if (token != null && !token.isCancelled) token.cancel('cancelled');
+    _cancelTokenDownload = null;
   }
 
   void cancelUpload() {
-    _cancelTokenUpload!.cancel("cancelled");
+    final token = _cancelTokenUpload;
+    if (token != null && !token.isCancelled) token.cancel('cancelled');
+    _cancelTokenUpload = null;
+  }
+
+  Future<bool> sendNetworkDiagnostics([num? lastSpeed]) async {
+    final model = _speedTestModel;
+    if (_disposed || model == null) return false;
+
+    final log = _baseLog(model)
+      ..['DownloadSpeed'] = _formatLogNumber(lastSpeed?.toDouble() ?? _speedDownload ?? 0.0)
+      ..['UploadSpeed'] = _formatLogNumber(_speedUpload ?? 0.0);
+    wiFiLog = log;
+    return _sendLog('WIFI', log);
+  }
+
+  Future<bool> reportIssue() async {
+    final model = _speedTestModel;
+    final hasCompletedTest = _state is SpeedTestSuccess || _state is SpeedTestTimeout;
+    if (_disposed || _reportInProgress || !hasCompletedTest || model == null) return false;
+
+    _reportInProgress = true;
     try {
-      if (_timer.isRunning) {
-        _timer.stop();
-        _cancelTokenUpload!.cancel("cancelled");
-      }
-    } catch (e) {}
-  }
-
-  Future<bool> sendNetworkDiagnostics(int? lastSpeed) async {
-    var sentSuccessfully = false;
-    wiFiLog = {
-      "Platform": _speedTestModel!.platform,
-      "SSID": _speedTestModel!.ssid,
-      "BSSID": _speedTestModel!.bssid,
-      "IPAddress": _speedTestModel!.ipAddress,
-      "MacAddress": _speedTestModel!.macAddress,
-      "LinkSpeed": _speedTestModel!.linkSpeed,
-      "SignalStrength": _speedTestModel!.signalStrength,
-      "Frequency": _speedTestModel!.frequency,
-      "NetworkID": _speedTestModel!.networkID,
-      "IsHiddenSSID": _speedTestModel!.isHiddenSSID,
-      "RouterIP": _speedTestModel!.routerIP,
-      "Channel": _speedTestModel!.channel,
-      "Latitude": _coordinates.lat.toString(),
-      "Longitude": _coordinates.lon.toString(),
-      "TimeStamp": _speedTestModel!.timeStamp,
-      "DownloadSpeed": lastSpeed != null ? lastSpeed.toStringAsPrecision(3) : _speedDownload!.toStringAsPrecision(3),
-      "UploadSpeed": _speedUpload!.toStringAsPrecision(3),
-    };
-
-    sentSuccessfully = true;
-    sendLogs(wiFiLog);
-    return sentSuccessfully; // Due to failed submission or not connected to wifi
-  }
-
-  Future<void> sendLogs(Map? log) async {
-    final mobileLoggerApiWifi = mobileLoggerApi + "?type=WIFI";
-    offloadDataHeader = {'Authorization': 'Bearer ${_userDataProvider.authenticationModel.accessToken}'};
-
-    if (_userDataProvider.isLoggedIn) {
-      if (offloadDataHeader == null)
-        offloadDataHeader = {'Authorization': 'Bearer ${_userDataProvider.authenticationModel.accessToken}'};
-      // Send to offload API
-      try {
-        NetworkHelper.authorizedPost(mobileLoggerApiWifi, offloadDataHeader, json.encode(log)).then((value) {
-          return value;
-        });
-      } catch (exception) {
-        if (exception.toString().contains(ErrorConstants.INVALID_BEARER_TOKEN)) {
-          _userDataProvider.silentLogin();
-          offloadDataHeader = {'Authorization': 'Bearer ${_userDataProvider.authenticationModel.accessToken}'};
-          NetworkHelper.authorizedPost(mobileLoggerApiWifi, offloadDataHeader, json.encode(log));
-        }
-      }
-    } else {
-      try {
-        NetworkHelper.getNewToken(headers).then((value) {
-          NetworkHelper.authorizedPost(mobileLoggerApiWifi, headers, json.encode(log));
-        });
-      } catch (exception) {
-        NetworkHelper.getNewToken(headers).then((value) {
-          NetworkHelper.authorizedPost(mobileLoggerApiWifi, headers, json.encode(log));
-        });
-      }
+      final user = _userDataProvider;
+      final report = _baseLog(model)
+        ..['userId'] = user?.userProfileModel.pid ?? ''
+        ..['userLogin'] = user?.userProfileModel.username ?? ''
+        ..['DownloadSpeed'] = _formatLogNumber(_speedDownload ?? 0.0)
+        ..['UploadSpeed'] = _formatLogNumber(_speedUpload ?? 0.0);
+      wiFiLog = report;
+      return await _sendLog('WIFIREPORT', report);
+    } finally {
+      _reportInProgress = false;
     }
   }
 
-  Future<void> reportIssue() async {
-    final mobileLoggerApiWifiReport = mobileLoggerApi + "?type=WIFIREPORT";
-    offloadDataHeader = {'Authorization': 'Bearer ${_userDataProvider.authenticationModel.accessToken}'};
-    wiFiLog = {
-      "userId": (_userDataProvider.userProfileModel.pid) == null ? "" : _userDataProvider.userProfileModel.pid,
-      "userLogin": (_userDataProvider.userProfileModel.username) == null
-          ? ""
-          : _userDataProvider.userProfileModel.username!,
-      "Platform": _speedTestModel!.platform,
-      "SSID": _speedTestModel!.ssid,
-      "BSSID": _speedTestModel!.bssid,
-      "IPAddress": _speedTestModel!.ipAddress,
-      "MacAddress": _speedTestModel!.macAddress,
-      "LinkSpeed": _speedTestModel!.linkSpeed,
-      "SignalStrength": _speedTestModel!.signalStrength,
-      "Frequency": _speedTestModel!.frequency,
-      "NetworkID": _speedTestModel!.networkID,
-      "IsHiddenSSID": _speedTestModel!.isHiddenSSID,
-      "RouterIP": _speedTestModel!.routerIP,
-      "Channel": _speedTestModel!.channel,
-      "Latitude": _coordinates.lat.toString(),
-      "Longitude": _coordinates.lon.toString(),
-      "TimeStamp": _speedTestModel!.timeStamp,
-      "DownloadSpeed": wiFiLog!['DownloadSpeed'],
-      "UploadSpeed": _speedUpload!.toStringAsPrecision(3),
-    };
+  Map<String, dynamic> _baseLog(SpeedTestModel model) => {
+    'Platform': model.platform,
+    'SSID': model.ssid,
+    'BSSID': model.bssid,
+    'IPAddress': model.ipAddress,
+    'MacAddress': model.macAddress,
+    'LinkSpeed': model.linkSpeed,
+    'SignalStrength': model.signalStrength,
+    'Frequency': model.frequency,
+    'NetworkID': model.networkID,
+    'IsHiddenSSID': model.isHiddenSSID,
+    'RouterIP': model.routerIP,
+    'Channel': model.channel,
+    'Latitude': _coordinates?.lat?.toString() ?? '',
+    'Longitude': _coordinates?.lon?.toString() ?? '',
+    'TimeStamp': model.timeStamp,
+  };
 
-    if (_userDataProvider.isLoggedIn) {
-      if (offloadDataHeader == null)
-        offloadDataHeader = {'Authorization': 'Bearer ${_userDataProvider.authenticationModel.accessToken}'};
-      // Send to offload API
-      try {
-        NetworkHelper.authorizedPost(mobileLoggerApiWifiReport, offloadDataHeader, json.encode(wiFiLog));
-      } catch (exception) {
-        if (exception.toString().contains(ErrorConstants.INVALID_BEARER_TOKEN)) {
-          _userDataProvider.silentLogin();
-          offloadDataHeader = {'Authorization': 'Bearer ${_userDataProvider.authenticationModel.accessToken}'};
-          NetworkHelper.authorizedPost(mobileLoggerApiWifiReport, offloadDataHeader, json.encode(wiFiLog));
+  Future<bool> _sendLog(String type, Map<String, dynamic> log) async {
+    final endpoint = _resolveLoggerEndpoint();
+    if (endpoint == null) return false;
+    final url = '$endpoint?type=$type';
+    final body = json.encode(log);
+    final user = _userDataProvider;
+
+    try {
+      if (user != null && user.isLoggedIn) {
+        final token = user.authenticationModel.accessToken;
+        if (token == null || token.isEmpty) return false;
+
+        final authHeaders = Map<String, String>.from(headers)..['Authorization'] = 'Bearer $token';
+        offloadDataHeader = authHeaders;
+        try {
+          await _postLog(url, authHeaders, body);
+          return true;
+        } catch (exception) {
+          if (!exception.toString().contains(ErrorConstants.INVALID_BEARER_TOKEN)) return false;
+          if (!await user.silentLogin()) return false;
+
+          final refreshedToken = user.authenticationModel.accessToken;
+          if (refreshedToken == null || refreshedToken.isEmpty) return false;
+          final refreshedHeaders = Map<String, String>.from(headers)..['Authorization'] = 'Bearer $refreshedToken';
+          offloadDataHeader = refreshedHeaders;
+          await _postLog(url, refreshedHeaders, body);
+          return true;
         }
       }
-    } else {
-      try {
-        NetworkHelper.getNewToken(headers).then((value) {
-          NetworkHelper.authorizedPost(mobileLoggerApiWifiReport, headers, json.encode(wiFiLog));
-        });
-      } catch (exception) {
-        NetworkHelper.getNewToken(headers).then((value) {
-          NetworkHelper.authorizedPost(mobileLoggerApiWifiReport, headers, json.encode(wiFiLog));
-        });
-      }
+
+      final tokenHeaders = Map<String, String>.from(headers);
+      final gotToken = await _getToken(tokenHeaders);
+      if (!gotToken || tokenHeaders['Authorization'] == null) return false;
+      await _postLog(url, tokenHeaders, body);
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
-  /// SIMPLE SETTERS
-  /// This setter is only used in provider to supply an updated Coordinates object
+  Future<bool> _getToken(Map<String, String> requestHeaders) {
+    final getNewToken = _getNewToken;
+    return getNewToken?.call(requestHeaders) ?? NetworkHelper.getNewToken(requestHeaders);
+  }
+
+  Future<dynamic> _postLog(String url, Map<String, String>? requestHeaders, String body) {
+    final authorizedPost = _authorizedPost;
+    return authorizedPost?.call(url, requestHeaders, body) ?? NetworkHelper.authorizedPost(url, requestHeaders, body);
+  }
+
+  String? _resolveLoggerEndpoint() {
+    final endpointProvider = _loggerEndpointProvider;
+    final endpoint = endpointProvider != null
+        ? endpointProvider()
+        : (dotenv.isInitialized ? dotenv.maybeGet('MOBILE_APP_LOGGER') : null);
+    if (endpoint == null || endpoint.trim().isEmpty) return null;
+    return endpoint.trim();
+  }
+
+  void _resetProgress() {
+    _timer.stop();
+    _timer.reset();
+    _percentDownloaded = 0.0;
+    _percentUploaded = 0.0;
+    _speedDownload = 0.0;
+    _speedUpload = 0.0;
+    _secondsElapsedDownload = 0;
+    _secondsElapsedUpload = 0;
+    cancelDownload();
+    cancelUpload();
+  }
+
+  void _cancelActiveOperation() {
+    _operationId++;
+    cancelDownload();
+    cancelUpload();
+    _timer.stop();
+  }
+
+  SpeedTestRunning _runningState(SpeedTestPhase phase) => SpeedTestRunning(
+    phase: phase,
+    downloadProgress: _percentDownloaded,
+    uploadProgress: _percentUploaded,
+    currentSpeedMbps: phase == SpeedTestPhase.upload ? _speedUpload ?? 0.0 : _speedDownload ?? 0.0,
+    secondsElapsed: phase == SpeedTestPhase.upload ? _secondsElapsedUpload : _secondsElapsedDownload,
+  );
+
+  bool _canContinue(int operationId) => !_disposed && operationId == _operationId && _state is SpeedTestRunning;
+
+  bool _isCurrentPhase(int operationId, SpeedTestPhase phase) {
+    if (!_canContinue(operationId)) return false;
+    return (_state as SpeedTestRunning).phase == phase;
+  }
+
+  double _safeProgress(int bytesTransferred, int totalBytes) {
+    if (totalBytes <= 0 || bytesTransferred < 0) return 0.0;
+    final progress = bytesTransferred / totalBytes;
+    if (!progress.isFinite) return 0.0;
+    return progress.clamp(0.0, 1.0);
+  }
+
+  double _safeMbps(int bytesTransferred) {
+    final elapsedSeconds = _timer.elapsedMicroseconds / 1000000.0;
+    if (elapsedSeconds <= 0 || bytesTransferred <= 0) return 0.0;
+    final speed = _convertToMbps(bytesTransferred / elapsedSeconds);
+    return speed.isFinite ? speed : 0.0;
+  }
+
+  String _formatLogNumber(double value) => value.isFinite && value >= 0 ? value.toStringAsPrecision(3) : '0.00';
+
+  String _describeError(Object exception) {
+    final message = exception.toString();
+    return message.startsWith('Exception: ') ? message.substring('Exception: '.length) : message;
+  }
+
+  double _convertToMbps(double bytesPerSecond) => bytesPerSecond / 125000;
+
+  void _transition(SpeedTestState newState) {
+    if (_disposed) return;
+    _state = newState;
+    notifyListeners();
+  }
+
   set coordinates(Coordinates value) => _coordinates = value;
   set userDataProvider(UserDataProvider userDataProvider) => _userDataProvider = userDataProvider;
   set speed(double? lastSpeed) => _speedDownload = lastSpeed;
-  double _convertToMbps(double speed) => speed / 125000;
 
-  /// SIMPLE GETTERS
-  get isLoading => _isLoading;
-  get isUCSDNetwork => isUCSDWiFi;
-  get onSimulator => _onSimulator;
-  get speedTestDone => _speedTestDone;
-  get error => _error;
+  SpeedTestState get state => _state;
+  bool get isLoading => _isLoading;
+  bool get isUCSDNetwork => _isUCSDWiFi;
+  bool? get onSimulator => _onSimulator;
+  bool get speedTestDone => _state is SpeedTestSuccess;
+  String? get error => _error;
   int get timeElapsedDownload => _secondsElapsedDownload;
   int get timeElapsedUpload => _secondsElapsedUpload;
   double get percentDownloaded => _percentDownloaded;
   double get percentUploaded => _percentUploaded;
   double? get speed => _speedDownload;
   double? get uploadSpeed => _speedUpload;
-  Stopwatch get timer => _timer;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _operationId++;
+    cancelDownload();
+    cancelUpload();
+    _timer.stop();
+    super.dispose();
+  }
 }
