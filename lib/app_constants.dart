@@ -88,6 +88,8 @@ class DiningConstants {
 }
 
 class ErrorConstants {
+  static const String ACADEMIC_TERM_NULL = 'Academic Term is null.';
+
   /// TritonGPT chat / streaming failures (user-facing; no stack traces).
   static const TRITONGPT_UNAVAILABLE = 'Unable to reach TritonGPT right now. Please try again later.';
   static const TRITONGPT_NOT_FOUND = 'TritonGPT could not be reached. Please try again later.';

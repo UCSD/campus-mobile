@@ -83,22 +83,32 @@ class CardContainer extends StatelessWidget {
         );
       } else if (titleText == 'FINALS') {
         var customErrorText = '';
-        if (errorText!.contains('Exception')) {
+        if (errorText == ErrorConstants.ACADEMIC_TERM_NULL) {
+          customErrorText = 'No finals found. \n${ErrorConstants.ACADEMIC_TERM_NULL}';
+        } else if (errorText!.contains('Exception')) {
           customErrorText =
               'Your finals could not be displayed.\n\nIf the problem persists contact mobilesupport@ucsd.edu';
         } else {
           customErrorText = 'No finals found.';
         }
-        return Padding(padding: const EdgeInsets.only(left: 8, top: 32, bottom: 48), child: Text(customErrorText));
+        return Padding(
+          padding: const EdgeInsets.only(left: 8, right: 8, top: 32, bottom: 48),
+          child: Center(child: Text(customErrorText, textAlign: TextAlign.center)),
+        );
       } else if (titleText == 'CLASSES') {
         var customErrorText = '';
-        if (errorText!.contains('Exception')) {
+        if (errorText == ErrorConstants.ACADEMIC_TERM_NULL) {
+          customErrorText = 'No classes found. \n${ErrorConstants.ACADEMIC_TERM_NULL}';
+        } else if (errorText!.contains('Exception')) {
           customErrorText =
               'Your classes could not be displayed.\n\nIf the problem persists contact mobilesupport@ucsd.edu';
         } else {
           customErrorText = 'No classes found.';
         }
-        return Padding(padding: const EdgeInsets.only(top: 32, bottom: 48, left: 8), child: Text(customErrorText));
+        return Padding(
+          padding: const EdgeInsets.only(left: 8, right: 8, top: 32, bottom: 48),
+          child: Center(child: Text(customErrorText, textAlign: TextAlign.center)),
+        );
       } else {
         return Text('An error occurred, please try again.');
       }
