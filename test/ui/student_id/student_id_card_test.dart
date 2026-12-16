@@ -28,6 +28,7 @@ void main() {
     expect(find.bySemanticsLabel('Show back of Student ID'), findsOneWidget);
     expect(find.text('Sample Student'), findsOneWidget);
     expect(find.text('Computer Science'), findsOneWidget);
+    expect(find.byKey(const ValueKey('student-id-inline-barcode')), findsNothing);
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Show front of Student ID'), findsOneWidget);
@@ -37,6 +38,38 @@ void main() {
     expect(find.text('Sample Student'), findsOneWidget);
     expect(tester.takeException(), isNull);
     semantics.dispose();
+  });
+
+  testWidgets('back barcode opens the accessible scanning dialog', (tester) async {
+    await showCard(tester, TestStudentId());
+    await tester.tap(find.text('tap to flip'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('student-id-inline-barcode')), findsOneWidget);
+    await tester.tap(find.text('tap for easier scanning'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('student-id-scanning-area')), findsOneWidget);
+    expect(find.byTooltip('Close barcode'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close barcode'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('missing barcode leaves back contacts and TSN visible', (tester) async {
+    final student = TestStudentId()..profile.barcode = '';
+    await showCard(tester, student);
+    expect(find.text('Barcode unavailable'), findsNothing);
+    await tester.tap(find.text('tap to flip'));
+    await tester.pumpAndSettle();
+    expect(find.text('Barcode unavailable'), findsOneWidget);
+    expect(find.byKey(const ValueKey('student-id-tsn')), findsOneWidget);
+    expect(find.textContaining('Emergency', findRichText: true), findsWidgets);
+    student.profileLoading = true;
+    student.notifyListeners();
+    await tester.pump();
+    expect(find.text('Barcode unavailable'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
 

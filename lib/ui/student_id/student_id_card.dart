@@ -51,8 +51,9 @@ class _StudentIdCardState extends State<StudentIdCard> {
                 )
               : const Text('Barcode unavailable', style: TextStyle(color: Colors.black)),
           actions: <Widget>[
-            TextButton(
-              child: Icon(Icons.close, color: Colors.black),
+            IconButton(
+              tooltip: 'Close barcode',
+              icon: Icon(Icons.close, color: Colors.black),
               onPressed: () {
                 Navigator.of(context).pop();
               },
@@ -120,7 +121,6 @@ class _StudentIdCardState extends State<StudentIdCard> {
 
   Widget buildCardContent(StudentIdDataProvider studentId, BuildContext context) {
     try {
-      final profileModel = studentId.studentIdProfileModel;
       return Padding(
         padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
         child: showBack
@@ -129,7 +129,7 @@ class _StudentIdCardState extends State<StudentIdCard> {
                 children: [
                   if (studentId.hasUsableContent) _buildToggle(context),
                   const SizedBox(height: 4),
-                  _buildBackContent(context, profileModel),
+                  _buildBackContent(context, studentId),
                 ],
               )
             : _buildFrontContent(studentId, context),
@@ -198,17 +198,6 @@ class _StudentIdCardState extends State<StudentIdCard> {
                 if (hasMajor) _buildMajorName(profileModel),
                 if (hasCollege) ...[if (hasMajor) const SizedBox(height: 4), _buildCollegeName(profileModel)],
                 if (studentId.isProfileLoading) _sectionLoading('Loading profile'),
-                if (studentId.hasBarcode) ...[
-                  const SizedBox(height: 8),
-                  _buildBarcode(profileModel),
-                ] else if (!studentId.isProfileLoading) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    'Barcode unavailable',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
               ],
             ),
           ),
@@ -231,8 +220,7 @@ class _StudentIdCardState extends State<StudentIdCard> {
     ),
   );
 
-  Widget _buildBackContent(BuildContext context, StudentIdProfileModel profileModel) {
-    final isProfileLoading = context.watch<StudentIdDataProvider>().isProfileLoading;
+  Widget _buildBackContent(BuildContext context, StudentIdDataProvider studentId) {
     const importantNums = [
       _ImportantNumbers('Emergency', '911'),
       _ImportantNumbers('UC San Diego Police', '858-534-4357'),
@@ -242,29 +230,8 @@ class _StudentIdCardState extends State<StudentIdCard> {
       _ImportantNumbers('Sexual Assault Resource Center', '858-534-5793'),
     ];
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Text.rich(
-            TextSpan(
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.3),
-              children: [
-                TextSpan(
-                  text: 'TSN',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                const TextSpan(text: '\n'),
-                TextSpan(
-                  text: profileModel.tsn.isNotEmpty
-                      ? profileModel.tsn
-                      : isProfileLoading
-                      ? 'Loading...'
-                      : 'unavailable',
-                ),
-              ],
-            ),
-          ),
-        ),
         for (final entry in importantNums)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -282,9 +249,56 @@ class _StudentIdCardState extends State<StudentIdCard> {
               ),
             ),
           ),
+        const Divider(),
+        _buildIdentificationContent(context, studentId),
       ],
     );
   }
+
+  Widget _buildIdentificationContent(BuildContext context, StudentIdDataProvider studentId) => LayoutBuilder(
+    builder: (context, constraints) {
+      final tsn = _buildTsnContent(context, studentId);
+      final barcode = studentId.hasBarcode
+          ? _buildBarcode(studentId.studentIdProfileModel)
+          : studentId.isProfileLoading
+          ? _sectionLoading('Loading barcode')
+          : Text('Barcode unavailable', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall);
+      if (constraints.maxWidth < MediaQuery.textScalerOf(context).scale(400)) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [barcode, const SizedBox(height: 12), tsn],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: tsn),
+          const SizedBox(width: 12),
+          Expanded(flex: 2, child: barcode),
+        ],
+      );
+    },
+  );
+
+  Widget _buildTsnContent(BuildContext context, StudentIdDataProvider studentId) => Text.rich(
+    key: const ValueKey('student-id-tsn'),
+    TextSpan(
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.3),
+      children: [
+        const TextSpan(
+          text: 'TSN\n',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+        TextSpan(
+          text: studentId.studentIdProfileModel.tsn.isNotEmpty
+              ? studentId.studentIdProfileModel.tsn
+              : studentId.isProfileLoading
+              ? 'Loading...'
+              : 'unavailable',
+        ),
+      ],
+    ),
+  );
 
   Widget _sectionLoading(String label) => Semantics(
     label: label,
