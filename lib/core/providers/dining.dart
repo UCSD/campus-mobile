@@ -53,9 +53,14 @@ class DiningDataProvider extends ChangeNotifier {
 
         /// The API payload carries no distances, so this is both the exact
         /// value we persist and a stable fingerprint for the skip check.
-        final String newJson = diningModelToJson(fetchedModels);
+        String? newJson;
+        try {
+          newJson = diningModelToJson(fetchedModels);
+        } catch (e) {
+          debugPrint('Failed to serialize dining locations for cache: $e');
+        }
 
-        if (_dataInitialized && newJson == _lastAppliedJson) return;
+        if (_dataInitialized && newJson != null && newJson == _lastAppliedJson) return;
 
         /// An empty payload is not an update: it must not replace cached
         /// locations or overwrite the cache with an empty list.

@@ -170,6 +170,46 @@ void main() {
     });
   });
 
+  for (final hasCachedData in [false, true]) {
+    test('serialization failure still applies fresh locations (cached: $hasCachedData)', () async {
+      await _withDiningServer((fixture) async {
+        final provider = DiningDataProvider();
+        addTearDown(provider.dispose);
+        final validBody = fixture.body;
+        if (hasCachedData) await provider.fetchDiningLocations();
+
+        final box = await Hive.openBox('DiningModel');
+        final previousCache = box.get('DiningModel');
+        final locations = jsonDecode(validBody) as List<dynamic>;
+        locations.add({
+          'id': 'unknown',
+          'name': 'Unknown Coordinates',
+          'paymentFilterTypes': 'Triton Cash',
+          'regularHours': <String, dynamic>{},
+          'coords': {'lat': 'NaN', 'lon': '-117.24'},
+        });
+        fixture.body = jsonEncode(locations);
+
+        await provider.fetchDiningLocations();
+
+        expect(provider.hasData, isTrue);
+        expect(provider.diningModels.map((model) => model.name), ['Fresh Commons', 'Unknown Coordinates']);
+        expect(provider.diningModels.last.coordinates?.isUsable, isFalse);
+        expect(provider.diningModels.last.distance, isNull);
+        expect(provider.error, isNull);
+        expect(provider.isLoading, isFalse);
+        expect(provider.lastUpdated, isNotNull);
+        expect(box.get('DiningModel'), previousCache);
+
+        // Returning to the prior payload must replace the unserializable data.
+        fixture.body = validBody;
+        await provider.fetchDiningLocations();
+        expect(provider.diningModels.single.name, 'Fresh Commons');
+        expect(box.get('DiningModel'), isNotNull);
+      });
+    });
+  }
+
   test('an empty fetch keeps cached locations visible without an error', () async {
     await _withDiningServer((fixture) async {
       await _seedCache(_diningJson('Cached Commons'));
