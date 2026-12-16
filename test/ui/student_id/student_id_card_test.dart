@@ -1,0 +1,111 @@
+import 'package:campus_mobile_experimental/app_styles.dart';
+import 'package:campus_mobile_experimental/core/models/student_id_name.dart';
+import 'package:campus_mobile_experimental/core/models/student_id_profile.dart';
+import 'package:campus_mobile_experimental/core/providers/cards.dart';
+import 'package:campus_mobile_experimental/core/providers/student_id.dart';
+import 'package:campus_mobile_experimental/ui/student_id/student_id_card.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    await (FontLoader('Brix Sans')
+          ..addFont(rootBundle.load('assets/fonts/HVD Fonts - BrixSansMedium.otf'))
+          ..addFont(rootBundle.load('assets/fonts/HVD Fonts - BrixSansBold.otf')))
+        .load();
+  });
+
+  testWidgets('flip control stays below photo and names its destination', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await showCard(tester, TestStudentId());
+    final toggle = find.widgetWithText(TextButton, 'tap to flip');
+    final photo = tester.getRect(find.byKey(const ValueKey('student-id-photo')));
+    expect(tester.getRect(toggle).top, greaterThanOrEqualTo(photo.bottom));
+    expect(tester.getSize(toggle).height, greaterThanOrEqualTo(48));
+    expect(find.bySemanticsLabel('Show back of Student ID'), findsOneWidget);
+    expect(find.text('Sample Student'), findsOneWidget);
+    expect(find.text('Computer Science'), findsOneWidget);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Show front of Student ID'), findsOneWidget);
+    expect(find.text('Sample Student'), findsNothing);
+    await tester.tap(find.text('tap to flip'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sample Student'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
+}
+
+Future<void> showCard(
+  WidgetTester tester,
+  TestStudentId student, {
+  double width = 390,
+  double scale = 1,
+  bool dark = false,
+}) async {
+  tester.view.physicalSize = Size(width, 1000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<StudentIdDataProvider>.value(value: student),
+        ChangeNotifierProvider<CardsDataProvider>(create: (_) => TestCards()),
+      ],
+      child: MaterialApp(
+        theme: ThemeData(
+          useMaterial3: false,
+          brightness: dark ? Brightness.dark : Brightness.light,
+          fontFamily: 'Brix Sans',
+          textTheme: TextTheme(
+            bodySmall: (dark ? descriptiveTextSmallDark : descriptiveTextSmallLight).copyWith(fontFamily: 'Brix Sans'),
+          ),
+        ),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Padding(padding: const EdgeInsets.all(8), child: StudentIdCard()),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
+class TestStudentId extends StudentIdDataProvider {
+  StudentIdProfileModel profile = StudentIdProfileModel.fromJson({
+    'TSN': '012345678901',
+    'Barcode': '21822059918849',
+    'Classification_Type': 'Student',
+    'UG_Primary_Major_Current': 'Computer Science',
+    'College_Current': 'Graduate Division',
+  });
+  bool profileLoading = false;
+  @override
+  StudentIdProfileModel get studentIdProfileModel => profile;
+  @override
+  StudentIdNameModel get studentIdNameModel => StudentIdNameModel(firstName: 'Sample', lastName: 'Student');
+  @override
+  bool get hasName => true;
+  @override
+  bool get hasBarcode => profile.barcode.isNotEmpty;
+  @override
+  bool get isProfileLoading => profileLoading;
+  @override
+  bool get hasPendingWork => profileLoading;
+}
+
+class TestCards extends CardsDataProvider {
+  @override
+  Map<String, bool> get cardStates => {'student_id': true};
+}

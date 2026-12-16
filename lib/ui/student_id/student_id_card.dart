@@ -14,6 +14,7 @@ class StudentIdCard extends StatefulWidget {
   @override
   _StudentIdCardState createState() => _StudentIdCardState();
 }
+
 class _ImportantNumbers {
   final String agencyName;
   final String number;
@@ -22,7 +23,7 @@ class _ImportantNumbers {
 
 class _StudentIdCardState extends State<StudentIdCard> {
   static const CARD_ID = "student_id";
-bool showBack = false;
+  bool showBack = false;
 
   /// Pop up barcode
   createAlertDialog(BuildContext context) {
@@ -119,64 +120,19 @@ bool showBack = false;
 
   Widget buildCardContent(StudentIdDataProvider studentId, BuildContext context) {
     try {
-      final nameModel = studentId.studentIdNameModel;
       final profileModel = studentId.studentIdProfileModel;
-      final hasClassification = profileModel.classificationType.isNotEmpty;
-      final hasMajor = profileModel.major.isNotEmpty;
-      final hasCollege = profileModel.collegeCurrent.isNotEmpty;
       return Padding(
         padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (studentId.hasUsableContent) _buildToggle(context),
-            const SizedBox(height: 4),
-            if (showBack)
-              _buildBackContent(context, profileModel)
-            else
-              LayoutBuilder(
-                builder: (context, constraints) => Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildPhoto(studentId, constraints.maxWidth),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    if (studentId.hasName || !studentId.isNameLoading) _buildName(nameModel),
-                    if (studentId.isNameLoading) _sectionLoading('Loading name'),
-                    if (hasClassification) ...[const SizedBox(height: 4), _buildClassificationTitle(profileModel)],
-                    if (hasMajor || hasCollege)
-                      Divider(
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? listTileDividerColorDark
-                            : listTileDividerColorLight,
-                        thickness: 1,
-                        height: 16,
-                      ),
-                    if (hasMajor) _buildMajorName(profileModel),
-                    if (hasCollege) ...[if (hasMajor) const SizedBox(height: 4), _buildCollegeName(profileModel)],
-                    if (studentId.isProfileLoading) _sectionLoading('Loading profile'),
-                    if (studentId.hasBarcode) ...[
-                      const SizedBox(height: 8),
-                      _buildBarcode(profileModel),
-                    ] else if (!studentId.isProfileLoading) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        'Barcode unavailable',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-              ),
-          ],
-        ),
+        child: showBack
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (studentId.hasUsableContent) _buildToggle(context),
+                  const SizedBox(height: 4),
+                  _buildBackContent(context, profileModel),
+                ],
+              )
+            : _buildFrontContent(studentId, context),
       );
     } catch (e) {
       FirebaseCrashlytics.instance.recordError(
@@ -200,11 +156,73 @@ bool showBack = false;
       );
     }
   }
+
+  Widget _buildFrontContent(StudentIdDataProvider studentId, BuildContext context) {
+    final nameModel = studentId.studentIdNameModel;
+    final profileModel = studentId.studentIdProfileModel;
+    final hasMajor = profileModel.major.isNotEmpty;
+    final hasCollege = profileModel.collegeCurrent.isNotEmpty;
+    return LayoutBuilder(
+      builder: (context, constraints) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: (constraints.maxWidth * 0.30).clamp(0.0, 120.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildPhoto(studentId, constraints.maxWidth),
+                if (studentId.hasUsableContent) ...[const SizedBox(height: 4), _buildToggle(context)],
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (studentId.hasName || !studentId.isNameLoading) _buildName(nameModel),
+                if (studentId.isNameLoading) _sectionLoading('Loading name'),
+                if (profileModel.classificationType.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  _buildClassificationTitle(profileModel),
+                ],
+                if (hasMajor || hasCollege)
+                  Divider(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? listTileDividerColorDark
+                        : listTileDividerColorLight,
+                    thickness: 1,
+                    height: 16,
+                  ),
+                if (hasMajor) _buildMajorName(profileModel),
+                if (hasCollege) ...[if (hasMajor) const SizedBox(height: 4), _buildCollegeName(profileModel)],
+                if (studentId.isProfileLoading) _sectionLoading('Loading profile'),
+                if (studentId.hasBarcode) ...[
+                  const SizedBox(height: 8),
+                  _buildBarcode(profileModel),
+                ] else if (!studentId.isProfileLoading) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Barcode unavailable',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildToggle(BuildContext context) => TextButton(
-    style: TextButton.styleFrom(padding: EdgeInsets.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+    style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(48, 48)),
     onPressed: () => setState(() => showBack = !showBack),
     child: Text(
-      showBack ? 'tap here to see the front' : 'tap here to see the back',
+      'tap to flip',
+      semanticsLabel: showBack ? 'Show front of Student ID' : 'Show back of Student ID',
       textAlign: TextAlign.center,
       style: (Theme.of(context).brightness == Brightness.dark ? linkTextDark : linkTextLight).copyWith(
         fontSize: 14,
@@ -213,26 +231,36 @@ bool showBack = false;
     ),
   );
 
-  Widget _buildBackContent(BuildContext context, StudentIdProfileModel profileModel){
-     const importantNums = [_ImportantNumbers('Emergency', '911'),
-     _ImportantNumbers('UC San Diego Police', '858-534-4357'),
+  Widget _buildBackContent(BuildContext context, StudentIdProfileModel profileModel) {
+    final isProfileLoading = context.watch<StudentIdDataProvider>().isProfileLoading;
+    const importantNums = [
+      _ImportantNumbers('Emergency', '911'),
+      _ImportantNumbers('UC San Diego Police', '858-534-4357'),
       _ImportantNumbers('Campus Emergency Status', '888-308-8273'),
       _ImportantNumbers('Community Svc. Off. Escort', '858-534-9255'),
       _ImportantNumbers('Counseling and Psychological Svcs', '858-249-0030'),
       _ImportantNumbers('Sexual Assault Resource Center', '858-534-5793'),
-      _ImportantNumbers('Trevor Project LGBTQ+ Crisis Lifeline', 'Call: 1-866-488-7386, Text: START to 678-678')
     ];
     return Column(
-      children:[
+      children: [
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Text.rich(
             TextSpan(
               style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.3),
               children: [
-                TextSpan(text: 'TSN', style: const TextStyle(fontWeight: FontWeight.w700)),
+                TextSpan(
+                  text: 'TSN',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
                 const TextSpan(text: '\n'),
-                TextSpan(text: profileModel.tsn.isNotEmpty ? profileModel.tsn : 'unavailable'),
+                TextSpan(
+                  text: profileModel.tsn.isNotEmpty
+                      ? profileModel.tsn
+                      : isProfileLoading
+                      ? 'Loading...'
+                      : 'unavailable',
+                ),
               ],
             ),
           ),
@@ -254,10 +282,10 @@ bool showBack = false;
               ),
             ),
           ),
-      ]
-
+      ],
     );
   }
+
   Widget _sectionLoading(String label) => Semantics(
     label: label,
     child: Align(
