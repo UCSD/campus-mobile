@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'package:barcode_widget/barcode_widget.dart';
 import 'package:campus_mobile_experimental/core/models/student_id_fields.dart';
 
+const _studentIdStudentLabel = 'Student';
+const _nonStudentClassifications = {'staff', 'faculty', 'affiliate', 'employee'};
+
 // To parse this JSON data, do
 //
 //     final studentIdProfileModel = studentIdProfileModelFromJson(jsonString);
@@ -9,6 +12,13 @@ StudentIdProfileModel studentIdProfileModelFromJson(String str) =>
     StudentIdProfileModel.fromJson(studentIdObjectFromJson(str));
 
 String studentIdProfileModelToJson(StudentIdProfileModel data) => json.encode(data.toJson());
+
+String displayStudentIdClassification(String classificationType, {required bool hasStudentCard}) {
+  final classification = classificationType.trim();
+  final bool shouldDisplayStudent = hasStudentCard && classification.isNotEmpty;
+  if (!shouldDisplayStudent) return classification;
+  return _nonStudentClassifications.contains(classification.toLowerCase()) ? _studentIdStudentLabel : classification;
+}
 
 class StudentIdProfileModel {
   String studentPid;
@@ -47,9 +57,14 @@ class StudentIdProfileModel {
     athleteCurrentCount: json["Athlete_Current_Count"] is int ? json["Athlete_Current_Count"] : 0,
     cardNumber: studentIdText(json["Card_Number"]),
     barcode: _validatedBarcode(json["Barcode"]),
-    classificationType: studentIdText(json["Classification_Type"]),
+    classificationType: _classificationType(json),
     issueNumber: json["Issue_Number"] is int ? json["Issue_Number"] : 0,
   );
+
+  static String _classificationType(Map<String, dynamic> json) {
+    final current = studentIdText(json["Classification_Type"]);
+    return current.isNotEmpty ? current : studentIdText(json["ID_Card_Classification_Type"]);
+  }
 
   static String _validatedBarcode(dynamic value) =>
       value is String && value.isNotEmpty && Barcode.codabar().isValid(value) ? value : '';

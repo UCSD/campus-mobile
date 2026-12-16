@@ -5,6 +5,7 @@ import 'package:campus_mobile_experimental/core/models/student_id_name.dart';
 import 'package:campus_mobile_experimental/core/models/student_id_profile.dart';
 import 'package:campus_mobile_experimental/core/providers/cards.dart';
 import 'package:campus_mobile_experimental/core/providers/student_id.dart';
+import 'package:campus_mobile_experimental/core/providers/user.dart';
 import 'package:campus_mobile_experimental/ui/common/card_container.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
@@ -95,6 +96,13 @@ class _StudentIdCardState extends State<StudentIdCard> {
   @override
   Widget build(BuildContext context) {
     final studentId = context.watch<StudentIdDataProvider>();
+    final bool isStudent = context.select<UserDataProvider, bool>(
+      (user) => user.userProfileModel.classifications?.student ?? false,
+    );
+    final bool hasActiveStudentCard = context.select<CardsDataProvider, bool>(
+      (cards) => cards.availableCards['student_id']?.cardActive ?? false,
+    );
+    final bool hasStudentCard = isStudent || hasActiveStudentCard;
 
     return CardContainer(
       cardId: CARD_ID,
@@ -107,15 +115,19 @@ class _StudentIdCardState extends State<StudentIdCard> {
       errorText: !studentId.hasUsableContent && !studentId.hasPendingWork
           ? 'An error occurred, please try again.'
           : null,
-      child: () => buildCardContent(studentId, context),
+      child: () => buildCardContent(studentId, context, hasStudentCard: hasStudentCard),
     );
   }
 
-  Widget buildCardContent(StudentIdDataProvider studentId, BuildContext context) {
+  Widget buildCardContent(StudentIdDataProvider studentId, BuildContext context, {required bool hasStudentCard}) {
     try {
       final nameModel = studentId.studentIdNameModel;
       final profileModel = studentId.studentIdProfileModel;
-      final hasClassification = profileModel.classificationType.isNotEmpty;
+      final classificationType = displayStudentIdClassification(
+        profileModel.classificationType,
+        hasStudentCard: hasStudentCard,
+      );
+      final hasClassification = classificationType.isNotEmpty;
       final hasMajor = profileModel.major.isNotEmpty;
       final hasCollege = profileModel.collegeCurrent.isNotEmpty;
       return Padding(
@@ -132,7 +144,10 @@ class _StudentIdCardState extends State<StudentIdCard> {
                   children: <Widget>[
                     if (studentId.hasName || !studentId.isNameLoading) _buildName(nameModel),
                     if (studentId.isNameLoading) _sectionLoading('Loading name'),
-                    if (hasClassification) ...[const SizedBox(height: 4), _buildClassificationTitle(profileModel)],
+                    if (hasClassification) ...[
+                      const SizedBox(height: 4),
+                      _buildClassificationTitle(classificationType),
+                    ],
                     if (hasMajor || hasCollege)
                       Divider(
                         color: Theme.of(context).brightness == Brightness.dark
@@ -232,8 +247,8 @@ class _StudentIdCardState extends State<StudentIdCard> {
     overflow: TextOverflow.ellipsis,
   );
 
-  Widget _buildClassificationTitle(StudentIdProfileModel profileModel) => Text(
-    profileModel.classificationType,
+  Widget _buildClassificationTitle(String classificationType) => Text(
+    classificationType,
     style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 14, height: 1.3),
     maxLines: 2,
     overflow: TextOverflow.ellipsis,
