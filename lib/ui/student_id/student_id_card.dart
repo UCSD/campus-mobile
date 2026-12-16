@@ -187,8 +187,8 @@ class _StudentIdCardState extends State<StudentIdCard> {
     );
   }
 
-  Widget _buildToggle(BuildContext context, {bool alignLeft = false}) => TextButton(
-    style: _linkButtonStyle(context).copyWith(alignment: alignLeft ? Alignment.centerLeft : Alignment.center),
+  Widget _buildToggle(BuildContext context) => TextButton(
+    style: _linkButtonStyle(context),
     onPressed: () => setState(() => showBack = !showBack),
     child: Text(
       'tap to flip',
@@ -285,7 +285,8 @@ class _StudentIdCardState extends State<StudentIdCard> {
           ? _sectionLoading('Loading barcode')
           : Text('Barcode unavailable', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
       const SizedBox(height: 12),
-      if (studentId.hasAuthenticatedSession || studentId.hasUsableContent) _buildToggle(context, alignLeft: true),
+      if (studentId.hasAuthenticatedSession || studentId.hasUsableContent)
+        Align(alignment: Alignment.centerRight, child: _buildToggle(context)),
     ],
   );
 

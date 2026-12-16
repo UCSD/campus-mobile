@@ -174,6 +174,7 @@ void main() {
       expect(find.text('tap to flip'), findsOneWidget);
       final flip = tester.getRect(find.widgetWithText(TextButton, 'tap to flip'));
       expect(flip.top, greaterThan(barcode.bottom));
+      expect(flip.right, closeTo(barcode.right, 0.1));
       for (final element in find.byType(RichText).evaluate()) {
         final paragraph = element.renderObject;
         if (paragraph is RenderParagraph)
@@ -191,7 +192,7 @@ void main() {
     final barcode = tester.getRect(find.byKey(const ValueKey('student-id-inline-barcode')));
     final flip = tester.getRect(find.text('tap to flip'));
     expect(flip.top, greaterThan(barcode.bottom));
-    expect(flip.left, closeTo(barcode.left, 0.1));
+    expect(flip.right, closeTo(barcode.right, 0.1));
     await tester.ensureVisible(find.text('tap to flip'));
     await tester.tap(find.text('tap to flip'));
     await tester.pumpAndSettle();
@@ -287,7 +288,7 @@ void main() {
       }
       final flip = tester.getRect(find.text('tap to flip'));
       final barcodeRect = tester.getRect(find.byKey(const ValueKey('student-id-inline-barcode')));
-      expect(flip.left, closeTo(barcodeRect.left, 0.1));
+      expect(flip.right, closeTo(barcodeRect.right, 0.1));
       final divider = tester.widget<Divider>(find.byType(Divider));
       expect(divider.color, dark ? listTileDividerColorDark : listTileDividerColorLight);
       final barcode = tester.widget<Container>(find.byKey(const ValueKey('student-id-inline-barcode')));

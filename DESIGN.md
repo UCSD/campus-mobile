@@ -6,7 +6,7 @@ Match the physical card's information grouping: keep the photo, name, and affili
 
 ## Back Layout
 
-Place “tap to flip” beneath the barcode. Put TSN in the empty column immediately to the right of the lifeline. Use the following positions when three readable columns fit; each contact has its label above its number.
+Place “tap to flip” at the bottom right beneath the barcode. Put TSN in the empty column immediately to the right of the lifeline. Use the following positions when three readable columns fit; each contact has its label above its number.
 
 | Position | Detail | Number |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ The photo prints 858-534-3755 for counseling, which differs from the app; retain
 Below the contacts and TSN, place a full-width divider, then:
 
 - **Full width:** barcode on white, its printed number directly beneath, and the existing scanning action within this section.
-- **Below the barcode, left aligned:** “tap to flip”, replacing the website link.
+- **Below the barcode, right aligned:** “tap to flip”, replacing the website link.
 
 For two columns, use rows Police/Emergency, Escort/Counseling, Campus Emergency Status/Sexual Assault, then Lifeline/TSN. For one column, use that same reading order, with TSN directly below the lifeline. Leave unused cells in the final row empty. Left-align text, allow full wrapping and variable row heights, and retain emphasis on 911. The barcode and flip control remain below this section at every screen size.
 
@@ -32,7 +32,7 @@ The physical card's ownership notice, magnetic stripe, registration dots, printe
 
 ## Implementation Plan
 
-1. **Separate the two sides.** Extract front and back content builders. Preserve the front's identity and academic details, with “tap to flip” at the bottom right on the line below the affiliation. Place the back's flip control beneath the barcode. Give both controls adequate touch targets (at least 44px on iOS, 48px on Android) and accessible labels identifying the destination side.
+1. **Separate the two sides.** Extract front and back content builders. Preserve the front's identity and academic details, with “tap to flip” at the bottom right on the line below the affiliation. Place the back's flip control at the bottom right beneath the barcode. Give both controls adequate touch targets (at least 44px on iOS, 48px on Android) and accessible labels identifying the destination side.
 
 2. **Move the barcode to the back.** Reuse the existing barcode widget, its printed number, and the expanded scanning dialog. Move barcode-specific loading, unavailable, and error states with it; keep TSN and contacts visible when the barcode cannot be displayed. Follow the placement above; fill the barcode section's available width, black on white. Give the dialog's close button an accessible name.
 
