@@ -5,10 +5,15 @@ import 'package:campus_mobile_experimental/core/models/location.dart';
 import 'package:campus_mobile_experimental/core/services/dining.dart';
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter/material.dart';
+import 'package:hive/hive.dart';
 
 enum Meal { breakfast, lunch, dinner }
 
 class DiningDataProvider extends ChangeNotifier {
+  /// Hive box and key holding the last successful /locations payload.
+  static const String cacheBoxName = 'DiningModel';
+  static const String cacheKey = 'DiningModel';
+
   // Set all filter types to true by default
   DiningDataProvider() {
     DiningConstants.PAYMENT_FILTER_TYPES.forEach((type) => _diningFilterTypeStates[type] = true);
@@ -16,6 +21,8 @@ class DiningDataProvider extends ChangeNotifier {
 
   /// STATES
   bool _isLoading = false;
+  bool _dataInitialized = false;
+  String? _lastAppliedJson;
   DateTime? _lastUpdated;
   String? _error;
   Coordinates? _coordinates;
@@ -30,29 +37,123 @@ class DiningDataProvider extends ChangeNotifier {
   /// SERVICES
   var _diningService = DiningService();
 
-  void fetchDiningLocations() async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
-    Map<String, DiningModel> mapOfDiningLocations = {};
+  Future<void> fetchDiningLocations() async {
+    if (_isLoading) return;
 
-    if (await _diningService.fetchData()) {
-      for (DiningModel model in _diningService.data) {
-        _fixImageUrls(model);
-        mapOfDiningLocations[model.name] = model;
-      }
-      _diningModels = mapOfDiningLocations;
-      populateDistances();
-      _lastUpdated = DateTime.now();
-      // Apply filters after fetching new data
-      // a.k.a. "feed" _filteredDiningModels
-      _updateFilteredDiningModels();
-    } else {
-      _error = _diningService.error;
+    _isLoading = true;
+
+    /// Only blank the card when there is nothing displayed behind the spinner.
+    if (!_dataInitialized) {
+      _error = null;
+      notifyListeners();
     }
 
-    _isLoading = false;
-    notifyListeners();
+    final previousError = _error;
+    bool modelsApplied = false;
+    String? cacheJson;
+    try {
+      if (await _diningService.fetchData()) {
+        final List<DiningModel> fetchedModels = _diningService.data;
+
+        /// The API payload carries no distances, so this is both the exact
+        /// value we persist and a stable fingerprint for the skip check.
+        String? newJson;
+        try {
+          newJson = diningModelToJson(fetchedModels);
+        } catch (e) {
+          debugPrint('Failed to serialize dining locations for cache: $e');
+        }
+
+        if (_dataInitialized && newJson != null && newJson == _lastAppliedJson) return;
+
+        /// An empty payload is not an update: it must not replace cached
+        /// locations or overwrite the cache with an empty list.
+        if (fetchedModels.isNotEmpty) {
+          _applyModels(fetchedModels);
+          modelsApplied = true;
+          _lastUpdated = DateTime.now();
+          _lastAppliedJson = newJson;
+          cacheJson = newJson;
+        }
+      } else {
+        /// Keep whatever is displayed; only surface an error when the card
+        /// has nothing to show.
+        if (!_dataInitialized) _error = _diningService.error;
+      }
+    } catch (e) {
+      /// Never let an unexpected parse failure wedge the card in a loading
+      /// state or wipe out locations that are already on screen.
+      if (!_dataInitialized) _error = e.toString();
+    } finally {
+      final wasLoading = isLoading;
+      _isLoading = false;
+      if (wasLoading || modelsApplied || _error != previousError) notifyListeners();
+    }
+
+    /// A failed cache write must not discard the fresh UI update.
+    if (cacheJson != null) {
+      try {
+        final box = await Hive.openBox(cacheBoxName);
+        await box.put(cacheKey, cacheJson);
+      } catch (e) {
+        debugPrint('Failed to cache dining locations: $e');
+      }
+    }
+  }
+
+  /// The single apply step shared by the cache path and the network path.
+  ///
+  /// Distances are always recomputed: a cached payload may have been written
+  /// from a different location, and the network payload never carries them.
+  void _applyModels(List<DiningModel> models) {
+    final Map<String, DiningModel> diningModels = {};
+    for (final DiningModel model in models) {
+      /// The map key drives both de-duplication and row identity, so a
+      /// nameless entry would collapse every other nameless entry.
+      if (model.name.isEmpty) {
+        if (kDebugMode) {
+          debugPrint('DiningDataProvider: skipping dining location with no name (id: ${model.id}).');
+        }
+        continue;
+      }
+      _fixImageUrls(model);
+      diningModels[model.name] = model;
+    }
+
+    _diningModels = diningModels;
+    _dataInitialized = true;
+    populateDistances();
+    _updateFilteredDiningModels();
+    _error = null;
+  }
+
+  /// Paints the last successful `/locations` payload while the network
+  /// request is still in flight.
+  ///
+  /// A missing, empty, or unreadable cache is a cache miss, not an error:
+  /// the network fetch remains the source of truth.
+  Future<void> loadFromCache() async {
+    if (_dataInitialized) return;
+
+    try {
+      final box = await Hive.openBox(cacheBoxName);
+      final String? cachedJson = box.get(cacheKey) as String?;
+      if (cachedJson == null || cachedJson.isEmpty) return;
+
+      final List<DiningModel> cachedModels = diningModelFromJson(cachedJson);
+
+      /// A fetch may have applied newer data while the box was opening.
+      if (_dataInitialized) return;
+      if (cachedModels.isEmpty) return;
+
+      _applyModels(cachedModels);
+      _lastAppliedJson = cachedJson;
+      notifyListeners();
+    } catch (e) {
+      /// Older payloads can fail to decode (for example a missing
+      /// `regularHours`); treat that as a miss so the next fetch repairs it.
+      debugPrint('Failed to load dining locations from cache: $e');
+    }
   }
 
   /// This function "feeds" the desired dining models
@@ -155,7 +256,12 @@ class DiningDataProvider extends ChangeNotifier {
   }
 
   /// SIMPLE GETTERS
-  get isLoading => _isLoading;
+  /// True once locations are displayed, from either the cache or the network.
+  bool get hasData => _dataInitialized;
+
+  /// The card only blocks on a spinner when there is nothing to show, so a
+  /// refresh behind cached data never blanks the list.
+  bool get isLoading => _isLoading && !_dataInitialized;
   get error => _error;
   get lastUpdated => _lastUpdated;
   // Used in dining_filter_view.dart to show the "on/off" state of each filter type's UI.
