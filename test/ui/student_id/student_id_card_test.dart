@@ -135,8 +135,6 @@ void main() {
       } else {
         expect(tsn.top, greaterThan(barcode.bottom));
       }
-      final footer = tester.getRect(find.byKey(const ValueKey('student-id-ownership')));
-      expect(footer.top, greaterThan(tsn.bottom));
       expect(find.text('tritoncash.ucsd.edu'), findsOneWidget);
       for (final element in find.byType(RichText).evaluate()) {
         final paragraph = element.renderObject;

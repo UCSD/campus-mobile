@@ -225,12 +225,6 @@ class _StudentIdCardState extends State<StudentIdCard> {
       _buildContacts(context, studentIdContacts),
       const Divider(),
       _buildIdentificationContent(context, studentId),
-      const SizedBox(height: 12),
-      Text(
-        'This card is the property of UC San Diego and is governed by the university and its regulations.',
-        key: const ValueKey('student-id-ownership'),
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
     ],
   );
 

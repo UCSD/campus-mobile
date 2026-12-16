@@ -24,11 +24,10 @@ Below the contacts, place a full-width divider, then an identification row:
 
 - **Left:** TSN label and API value, with `tritoncash.ucsd.edu` directly beneath as a link to `https://tritoncash.ucsd.edu`. This replaces the physical card's ID# position.
 - **Right:** barcode on white, its printed number directly beneath, and the existing scanning action within this section.
-- **Bottom:** a full-width footer containing the physical card's ownership notice: “This card is the property of UC San Diego and is governed by the university and its regulations.”
 
-For two contact columns, use rows Police/Emergency, Escort/Counseling, and Campus Emergency Status/Sexual Assault; keep the lifeline entry full width. For one column, use that same reading order. Left-align contact text, allow full wrapping and variable row heights, and retain emphasis on 911. Stack the identification row on narrow screens: barcode and printed number first, then TSN and the TritonCash link. The footer remains last.
+For two contact columns, use rows Police/Emergency, Escort/Counseling, and Campus Emergency Status/Sexual Assault; keep the lifeline entry full width. For one column, use that same reading order. Left-align contact text, allow full wrapping and variable row heights, and retain emphasis on 911. Stack the identification row on narrow screens: barcode and printed number first, then TSN and the TritonCash link.
 
-The physical card's magnetic stripe, registration dots, printed serial number, and mailbox return instructions have no digital placement. PID is excluded as requested.
+The physical card's ownership notice, magnetic stripe, registration dots, printed serial number, and mailbox return instructions have no digital placement. PID is excluded as requested.
 
 ## Implementation Plan
 
@@ -38,7 +37,7 @@ The physical card's magnetic stripe, registration dots, printed serial number, a
 
 3. **Always show the TSN section.** Use the existing user-profile API (`USER_ENDPOINT/profile`): the user-provided response confirms a string `pid` field, which is displayed as TSN. Preserve a valid TSN during refreshes. Update provider usability and card-level loading/error handling so the back and TSN section remain accessible when barcode, name, or photo fail. With no retained TSN, show loading while fetching, then a missing-data/error state and profile-specific retry if TSN cannot be retrieved. With a retained TSN, keep displaying it and offer retry if the refresh fails or omits TSN. Retry must work independently of photo/name recovery. Clear retained data when the user signs out or changes accounts.
 
-4. **Group the phone numbers.** Implement the explicit contact positions above, followed by the divider, identification row, and footer. Use three, two, or one contact columns according to available width and text size. Allow full wrapping and natural height; use the home page's scrolling.
+4. **Group the phone numbers.** Implement the explicit contact positions above, followed by the divider and identification row. Use three, two, or one contact columns according to available width and text size. Allow full wrapping and natural height; use the home page's scrolling.
 
 5. **Prepare for the future contacts API.** Keep contact values, placement order, and the lifeline's full-width flag in a structured list separate from rendering. A future AWS Lambda API will replace that data source while preserving the layout.
 
@@ -47,7 +46,7 @@ The physical card's magnetic stripe, registration dots, printed serial number, a
 ## Completion Criteria
 
 - Front shows identity details and “tap to flip” below the photo.
-- Back follows the specified contact positions, with contacts above the barcode/TSN section and ownership footer.
+- Back follows the specified contact positions, with contacts above the barcode/TSN section.
 - A profile response containing TSN displays the actual value; partial failures keep the TSN section and its retry reachable.
 - A valid TSN remains displayed during refreshes, including failed or incomplete refreshes, until sign-out or an account change.
 - TSN retry requests the profile even when photo/name recovery is also needed.
