@@ -122,10 +122,10 @@ class CardContainer extends StatelessWidget {
         child: child(),
       );
     } else if (titleText == "SHUTTLE") {
-      // web cards are still sized with static values
+      // Shuttle pages grow with their content; only keep a small minimum for empty/loading states.
       return Container(
         width: double.infinity,
-        constraints: BoxConstraints(minHeight: cardMinHeight, maxHeight: 375),
+        constraints: const BoxConstraints(minHeight: cardMinHeight),
         child: child(),
       );
     } else if (titleText == "PARKING") {
