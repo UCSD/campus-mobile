@@ -162,16 +162,81 @@ void main() {
     expect(launcher.lastMode, PreferredLaunchMode.externalApplication);
     expect(tester.takeException(), isNull);
   });
+
+  for (final tsn in ['', '001234567']) {
+    testWidgets('back stays reachable with TSN "$tsn" and no other verification data', (tester) async {
+      final student = TestStudentId()
+        ..nameAvailable = false
+        ..profile = StudentIdProfileModel(tsn: tsn);
+      await showCard(tester, student);
+      await tester.tap(find.text('tap to flip'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('student-id-tsn')), findsOneWidget);
+      expect(find.byKey(const ValueKey('student-id-contacts')), findsOneWidget);
+      expect(find.text('Retry TSN'), tsn.isEmpty ? findsOneWidget : findsNothing);
+      expect(find.text('An error occurred, please try again.'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('scanning dialog stops displaying barcode after a session change', (tester) async {
+    final student = TestStudentId();
+    await showCard(tester, student);
+    await tester.tap(find.text('tap to flip'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('tap for easier scanning'));
+    await tester.tap(find.text('tap for easier scanning'));
+    await tester.pumpAndSettle();
+    student.testSession++;
+    student.notifyListeners();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('student-id-scanning-area')), findsNothing);
+    expect(find.text('Barcode unavailable'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('both sides have labeled controls and adequate touch targets', (tester) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      await showCard(tester, TestStudentId());
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await tester.tap(find.text('tap to flip'));
+      await tester.pumpAndSettle();
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      expect(find.bySemanticsLabel('Show front of Student ID'), findsOneWidget);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  for (final size in [const Size(320, 900), const Size(900, 500)]) {
+    testWidgets('scanning dialog fits ${size.width}x${size.height}', (tester) async {
+      await showCard(tester, TestStudentId(), width: size.width, height: size.height);
+      await tester.tap(find.text('tap to flip'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('tap for easier scanning'));
+      await tester.tap(find.text('tap for easier scanning'));
+      await tester.pumpAndSettle();
+      final rotation = tester.widget<RotatedBox>(
+        find.descendant(of: find.byKey(const ValueKey('student-id-scanning-area')), matching: find.byType(RotatedBox)),
+      );
+      expect(rotation.quarterTurns, size.width < size.height ? 1 : 0);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
 
 Future<void> showCard(
   WidgetTester tester,
   TestStudentId student, {
   double width = 390,
+  double height = 1000,
   double scale = 1,
   bool dark = false,
 }) async {
-  tester.view.physicalSize = Size(width, 1000);
+  tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -218,6 +283,10 @@ class TestStudentId extends StudentIdDataProvider {
   bool tsnLoading = false;
   String? tsnFailure;
   int tsnRetries = 0;
+  int testSession = 0;
+  bool nameAvailable = true;
+  @override
+  int get sessionId => testSession;
   @override
   String get tsn => profile.tsn;
   @override
@@ -233,9 +302,10 @@ class TestStudentId extends StudentIdDataProvider {
   @override
   StudentIdProfileModel get studentIdProfileModel => profile;
   @override
-  StudentIdNameModel get studentIdNameModel => StudentIdNameModel(firstName: 'Sample', lastName: 'Student');
+  StudentIdNameModel get studentIdNameModel =>
+      nameAvailable ? StudentIdNameModel(firstName: 'Sample', lastName: 'Student') : StudentIdNameModel();
   @override
-  bool get hasName => true;
+  bool get hasName => nameAvailable;
   @override
   bool get hasBarcode => profile.barcode.isNotEmpty;
   @override

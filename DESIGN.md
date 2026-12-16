@@ -54,3 +54,11 @@ The physical card's magnetic stripe, registration dots, printed serial number, a
 - Contact information remains readable without clipping.
 - Flip controls and the scanning dialog are accessible; loading states remain accurate.
 - Barcode rendering/dialog checks pass, and scanning succeeds with a real reader.
+
+## Validation Results
+
+- All six implementation steps are complete, with a separate commit for each step.
+- 32 focused tests pass: TSN mapping/recovery/session handling, front/back layout, accessibility, scanning dialogs, link behavior, and existing home scrolling.
+- Static analysis reports no issues in the seven changed Dart files; formatting and whitespace checks pass.
+- The user confirmed that both the back-side barcode and expanded scanning view scan successfully with a real reader.
+- The TSN source is the user-confirmed string `pid` from the user-profile response. The current 988 lifeline is verified against SAMHSA's linked guidance.

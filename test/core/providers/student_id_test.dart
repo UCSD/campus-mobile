@@ -97,6 +97,33 @@ void main() {
     user.setSession(null);
     expect(provider.tsn, isEmpty);
   });
+
+  test('token refresh for the same account retains TSN while reloading', () async {
+    final service = FakeStudentIdService()..tsnValue = '001234567';
+    final user = TestUser();
+    final provider = StudentIdDataProvider(service: service)..userDataProvider = user;
+    addTearDown(provider.dispose);
+    await provider.whenSettled();
+    service.tsnPending = Completer<String>();
+    user.setSession('account-a');
+    expect(provider.tsn, '001234567');
+    expect(provider.isTsnLoading, isTrue);
+    service.tsnPending!.complete('009876543');
+    await provider.whenSettled();
+    expect(provider.tsn, '009876543');
+  });
+
+  test('repeated TSN retries share an active request', () async {
+    final service = FakeStudentIdService()..tsnPending = Completer<String>();
+    final provider = StudentIdDataProvider(service: service)..userDataProvider = TestUser();
+    addTearDown(provider.dispose);
+    provider.fetchTsn();
+    provider.fetchTsn();
+    expect(service.tsnCalls, 1);
+    service.tsnPending!.complete('001234567');
+    await provider.whenSettled();
+    expect(provider.tsn, '001234567');
+  });
 }
 
 class TestUser extends UserDataProvider {
