@@ -235,8 +235,7 @@ List<SingleChildWidget> dependentServices = [
       return parkingDataProvider;
     },
     update: (_, userDataProvider, parkingDataProvider) {
-      parkingDataProvider!.userDataProvider = userDataProvider;
-      parkingDataProvider.fetchParkingData();
+      parkingDataProvider!.onUserDataChanged(userDataProvider);
       return parkingDataProvider;
     },
   ),

@@ -4,7 +4,7 @@ import 'package:campus_mobile_experimental/core/models/spot_types.dart';
 import 'package:campus_mobile_experimental/core/providers/user.dart';
 import 'package:campus_mobile_experimental/core/services/parking.dart';
 import 'package:campus_mobile_experimental/core/services/spot_types.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 class ParkingDataProvider extends ChangeNotifier {
   /// STATES
@@ -29,43 +29,26 @@ class ParkingDataProvider extends ChangeNotifier {
   var _parkingService = ParkingService();
   var _spotTypesService = SpotTypesService();
 
+  /// Called every time [UserDataProvider] changes, including each time a
+  /// toggle saves the profile. Lot data doesn't depend on the user, so only
+  /// the first call goes to the network; later calls just re-read the saved
+  /// selections, which is instant and shows no spinner.
+  void onUserDataChanged(UserDataProvider userDataProvider) {
+    _userDataProvider = userDataProvider;
+    if (_parkingService.data == null || _spotTypeModel.spots == null) {
+      if (!_isLoading) fetchParkingData();
+    } else if (_applySelections()) {
+      notifyListeners();
+    }
+  }
+
   void fetchParkingData() async {
     _isLoading = true;
     _error = null;
-    selectedSpots = selectedLots = 0;
     notifyListeners();
 
-    /// create a new map to ensure we remove all unsupported lots
-    Map<String, ParkingModel> newMapOfLots = {};
-    Map<String, bool> newMapOfLotStates = {};
-
     if (await _parkingService.fetchParkingLotData()) {
-      if (_userDataProvider.userProfileModel.selectedParkingLots!.isNotEmpty) {
-        _parkingViewState = _userDataProvider.userProfileModel.selectedParkingLots! as Map<String, bool>;
-      } else {
-        for (ParkingModel model in _parkingService.data!) {
-          if (ParkingDefaults.DEFAULT_LOTS.contains(model.locationId))
-            _parkingViewState[model.locationName] = true;
-          else
-            _parkingViewState[model.locationName] = false;
-        }
-      }
-
-      for (ParkingModel model in _parkingService.data!) {
-        newMapOfLots[model.locationName] = model;
-        newMapOfLotStates[model.locationName] = (_parkingViewState[model.locationName] == null
-            ? false
-            : _parkingViewState[model.locationName])!;
-      }
-
-      /// replace old list of lots with new one
-      _parkingModels = newMapOfLots;
-      _parkingViewState = newMapOfLotStates;
-
-      // Update number of lots selected
-      _parkingViewState.forEach((key, value) {
-        if (value) selectedLots++;
-      });
+      _parkingModels = {for (ParkingModel model in _parkingService.data!) model.locationName: model};
     } else {
       // TODO: determine what error to show to the user - December 2025
       _error = _parkingService.error;
@@ -73,42 +56,53 @@ class ParkingDataProvider extends ChangeNotifier {
 
     if (await _spotTypesService.fetchSpotTypesData()) {
       _spotTypeModel = _spotTypesService.spotTypeModel;
-      // create map of spot types
-      for (Spot spot in _spotTypeModel.spots!) {
-        _spotTypeMap[spot.spotKey] = spot;
-      }
-      var hasSelectedParkingSpots = _userDataProvider.userProfileModel.selectedParkingSpots!.isNotEmpty;
-      if (hasSelectedParkingSpots) {
-        // Load selected spots types from user Profile
-        _selectedSpotTypesState = Map<String, bool>.from(_userDataProvider.userProfileModel.selectedParkingSpots!);
-      } else {
-        // Load default spot types
-        for (Spot spot in _spotTypeModel.spots!) {
-          if (ParkingDefaults.DEFAULT_SPOTS.contains(spot.spotKey))
-            _selectedSpotTypesState[spot.spotKey] = true;
-          else
-            _selectedSpotTypesState[spot.spotKey] = false;
-        }
-      }
-
-      /// this block of code is to ensure we remove any unsupported spot types
-      Map<String, bool> newMapOfSpotTypes = Map<String, bool>();
-      for (Spot spot in _spotTypeModel.spots!) {
-        newMapOfSpotTypes[spot.spotKey] = _selectedSpotTypesState[spot.spotKey] ?? false;
-      }
-      _selectedSpotTypesState = newMapOfSpotTypes;
-
-      // Update number of spots selected
-      _selectedSpotTypesState.forEach((key, value) {
-        if (value) selectedSpots++;
-      });
+      _spotTypeMap = {for (Spot spot in _spotTypeModel.spots!) spot.spotKey: spot};
     } else {
       _error = _spotTypesService.error;
     }
 
+    _applySelections();
     _lastUpdated = DateTime.now();
     _isLoading = false;
     notifyListeners();
+  }
+
+  /// Rebuilds lot and spot selections from the user profile (or the defaults
+  /// when nothing is saved), dropping any the API no longer returns.
+  /// Returns true if anything changed.
+  bool _applySelections() {
+    final profile = _userDataProvider.userProfileModel;
+    bool changed = false;
+
+    final lots = _parkingService.data;
+    if (lots != null) {
+      final saved = profile.selectedParkingLots;
+      final hasSaved = saved != null && saved.isNotEmpty;
+      final Map<String, bool> next = {
+        for (ParkingModel model in lots)
+          model.locationName: hasSaved
+              ? saved[model.locationName] == true
+              : ParkingDefaults.DEFAULT_LOTS.contains(model.locationId),
+      };
+      changed |= !mapEquals(next, _parkingViewState);
+      _parkingViewState = next;
+      selectedLots = next.values.where((on) => on).length;
+    }
+
+    final spots = _spotTypeModel.spots;
+    if (spots != null) {
+      final saved = profile.selectedParkingSpots;
+      final hasSaved = saved != null && saved.isNotEmpty;
+      final Map<String, bool> next = {
+        for (Spot spot in spots)
+          spot.spotKey: hasSaved ? saved[spot.spotKey] == true : ParkingDefaults.DEFAULT_SPOTS.contains(spot.spotKey),
+      };
+      changed |= !mapEquals(next, _selectedSpotTypesState);
+      _selectedSpotTypesState = next;
+      selectedSpots = next.values.where((on) => on).length;
+    }
+
+    return changed;
   }
 
   // add or remove location availability display from card based on user selection, Limit to MAX_SELECTED
@@ -128,14 +122,10 @@ class ParkingDataProvider extends ChangeNotifier {
       }
 
       // Update user profile with selected lots
-      _userDataProvider.userProfileModel.selectedParkingLots = _parkingViewState;
+      _userDataProvider.userProfileModel.selectedParkingLots = Map<String, bool>.from(_parkingViewState);
       _userDataProvider.postUserProfile(_userDataProvider.userProfileModel);
 
-      // Notify listeners immediately
       notifyListeners();
-
-      // Schedule an additional notification to ensure UI is updated
-      Future.microtask(() => notifyListeners());
     } catch (e) {
       print("Error toggling lot selection for $location: $e");
       // If there was an error, ensure we revert to a consistent state
@@ -160,14 +150,10 @@ class ParkingDataProvider extends ChangeNotifier {
       }
 
       // Update user profile with selected spots
-      _userDataProvider.userProfileModel.selectedParkingSpots = _selectedSpotTypesState;
+      _userDataProvider.userProfileModel.selectedParkingSpots = Map<String, bool>.from(_selectedSpotTypesState);
       _userDataProvider.postUserProfile(_userDataProvider.userProfileModel);
 
-      // Notify listeners immediately
       notifyListeners();
-
-      // Schedule an additional notification to ensure UI is updated
-      Future.microtask(() => notifyListeners());
     } catch (e) {
       print("Error toggling spot selection for $spotKey: $e");
       // If there was an error, ensure we revert to a consistent state

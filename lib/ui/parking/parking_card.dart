@@ -89,6 +89,9 @@ class _ParkingCardState extends State<ParkingCard> {
         ));
       }
 
+      // Turning lots off can leave the current page past the end
+      if (_currentPage >= selectedLotsViews.length) _currentPage = selectedLotsViews.length - 1;
+
       return Column(
         children: <Widget>[
           Expanded(
