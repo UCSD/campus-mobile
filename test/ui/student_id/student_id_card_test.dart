@@ -71,6 +71,30 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('TSN loading, retry and retained refresh states stay reachable', (tester) async {
+    final student = TestStudentId()
+      ..profile.tsn = ''
+      ..tsnLoading = true;
+    await showCard(tester, student);
+    await tester.tap(find.text('tap to flip'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Loading...', findRichText: true), findsOneWidget);
+    expect(find.text('Retry TSN'), findsNothing);
+    student.tsnLoading = false;
+    student.notifyListeners();
+    await tester.pump();
+    await tester.ensureVisible(find.text('Retry TSN'));
+    await tester.tap(find.text('Retry TSN'));
+    expect(student.tsnRetries, 1);
+    student.profile.tsn = '001234567';
+    student.tsnFailure = 'Failed refresh';
+    student.notifyListeners();
+    await tester.pump();
+    expect(find.textContaining('001234567', findRichText: true), findsOneWidget);
+    expect(find.text('Could not refresh TSN'), findsOneWidget);
+    expect(find.text('Retry TSN'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Future<void> showCard(
@@ -124,6 +148,21 @@ class TestStudentId extends StudentIdDataProvider {
     'College_Current': 'Graduate Division',
   });
   bool profileLoading = false;
+  bool tsnLoading = false;
+  String? tsnFailure;
+  int tsnRetries = 0;
+  @override
+  String get tsn => profile.tsn;
+  @override
+  bool get hasTsn => tsn.isNotEmpty;
+  @override
+  bool get isTsnLoading => tsnLoading;
+  @override
+  String? get tsnError => tsnFailure;
+  @override
+  bool get hasAuthenticatedSession => true;
+  @override
+  void fetchTsn() => tsnRetries++;
   @override
   StudentIdProfileModel get studentIdProfileModel => profile;
   @override

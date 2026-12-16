@@ -110,9 +110,9 @@ class _StudentIdCardState extends State<StudentIdCard> {
       active: context.select((CardsDataProvider p) => p.cardStates[CARD_ID] ?? false),
       hide: () => Provider.of<CardsDataProvider>(context, listen: false).toggleCard(CARD_ID),
       reload: () => Provider.of<StudentIdDataProvider>(context, listen: false).fetchData(),
-      isLoading: !studentId.hasUsableContent && studentId.hasPendingWork,
+      isLoading: !studentId.hasAuthenticatedSession && !studentId.hasUsableContent && studentId.hasPendingWork,
       titleText: CardTitleConstants.TITLE_MAP[CARD_ID]!,
-      errorText: !studentId.hasUsableContent && !studentId.hasPendingWork
+      errorText: !studentId.hasAuthenticatedSession && !studentId.hasUsableContent && !studentId.hasPendingWork
           ? 'An error occurred, please try again.'
           : null,
       child: () => buildCardContent(studentId, context),
@@ -127,7 +127,7 @@ class _StudentIdCardState extends State<StudentIdCard> {
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (studentId.hasUsableContent) _buildToggle(context),
+                  if (studentId.hasAuthenticatedSession || studentId.hasUsableContent) _buildToggle(context),
                   const SizedBox(height: 4),
                   _buildBackContent(context, studentId),
                 ],
@@ -172,7 +172,10 @@ class _StudentIdCardState extends State<StudentIdCard> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _buildPhoto(studentId, constraints.maxWidth),
-                if (studentId.hasUsableContent) ...[const SizedBox(height: 4), _buildToggle(context)],
+                if (studentId.hasAuthenticatedSession || studentId.hasUsableContent) ...[
+                  const SizedBox(height: 4),
+                  _buildToggle(context),
+                ],
               ],
             ),
           ),
@@ -280,24 +283,33 @@ class _StudentIdCardState extends State<StudentIdCard> {
     },
   );
 
-  Widget _buildTsnContent(BuildContext context, StudentIdDataProvider studentId) => Text.rich(
-    key: const ValueKey('student-id-tsn'),
-    TextSpan(
-      style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.3),
-      children: [
-        const TextSpan(
-          text: 'TSN\n',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
+  Widget _buildTsnContent(BuildContext context, StudentIdDataProvider studentId) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text.rich(
+        key: const ValueKey('student-id-tsn'),
         TextSpan(
-          text: studentId.studentIdProfileModel.tsn.isNotEmpty
-              ? studentId.studentIdProfileModel.tsn
-              : studentId.isProfileLoading
-              ? 'Loading...'
-              : 'unavailable',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.3),
+          children: [
+            const TextSpan(
+              text: 'TSN\n',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            TextSpan(
+              text: studentId.hasTsn
+                  ? studentId.tsn
+                  : studentId.isTsnLoading
+                  ? 'Loading...'
+                  : 'unavailable',
+            ),
+          ],
         ),
-      ],
-    ),
+      ),
+      if (studentId.hasTsn && studentId.tsnError != null)
+        Text('Could not refresh TSN', style: Theme.of(context).textTheme.bodySmall),
+      if (!studentId.isTsnLoading && (!studentId.hasTsn || studentId.tsnError != null))
+        TextButton(onPressed: studentId.fetchTsn, child: const Text('Retry TSN')),
+    ],
   );
 
   Widget _sectionLoading(String label) => Semantics(

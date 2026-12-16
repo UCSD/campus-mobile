@@ -10,6 +10,9 @@ StudentIdProfileModel studentIdProfileModelFromJson(String str) =>
 
 String studentIdProfileModelToJson(StudentIdProfileModel data) => json.encode(data.toJson());
 
+/// The user-profile API's string `pid` is displayed as TSN on the Student ID.
+String studentIdTsnFromJson(String source) => studentIdText(studentIdObjectFromJson(source)['pid']);
+
 class StudentIdProfileModel {
   String studentPid;
   String termYear;
