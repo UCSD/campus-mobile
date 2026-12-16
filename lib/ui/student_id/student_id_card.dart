@@ -252,8 +252,6 @@ bool showBack = false;
                   TextSpan(text: entry.number),
                 ],
               ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
             ),
           ),
       ]
