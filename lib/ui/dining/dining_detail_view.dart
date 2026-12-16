@@ -263,10 +263,11 @@ class _DiningDetailViewState extends State<DiningDetailView> {
 
 ///////////// Location Section /////////////
 Widget buildDirectionsButton(BuildContext context, prefix0.DiningModel model) {
-  final bool hasCoordinates = model.coordinates != null;
-  final bool hasLatitude = hasCoordinates && model.coordinates!.lat != null;
-  final bool hasLongitude = hasCoordinates && model.coordinates!.lon != null;
-  if (hasCoordinates && hasLatitude && hasLongitude) {
+  final coordinates = model.coordinates;
+  // isUsable also rejects the 0.0/0.0 sentinel, which would otherwise send
+  // students to the Gulf of Guinea (MA-772).
+  final bool hasCoordinates = coordinates != null && coordinates.isUsable;
+  if (hasCoordinates) {
     return Semantics(
       label:
           'The dining location ${model.name} is ${model.distance != null ? "${model.distance!.toStringAsFixed(1)} miles away from you" : "distance unknown"}',

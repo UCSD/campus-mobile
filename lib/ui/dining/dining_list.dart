@@ -38,37 +38,39 @@ class _DiningListState extends State<DiningList> {
     List<dining_model.DiningModel> data = Provider.of<DiningDataProvider>(context).filteredDiningModels;
     List<dining_model.DiningModel> searchedData = searchDiningModels(data, _searchQuery);
 
-    if (data.isEmpty) {
-      return ContainerView(
-        child: ListView(
-          padding: const EdgeInsets.only(left: 16, right: 16, top: 32),
-          shrinkWrap: true,
-          physics: NeverScrollableScrollPhysics(),
-          children: [
-            Text(
-              'No dining locations match your filters.',
-              style: Theme.of(context).textTheme.bodyLarge,
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      );
-    }
-
-    return buildDiningList(searchedData, context);
+    return buildDiningList(searchedData, context, noFilterMatches: data.isEmpty);
   }
 
-  Widget buildDiningList(List<dining_model.DiningModel> listOfDiners, BuildContext context) {
+  Widget buildDiningList(
+    List<dining_model.DiningModel> listOfDiners,
+    BuildContext context, {
+    bool noFilterMatches = false,
+  }) {
     final List<Widget> diningTiles = [];
 
-    /// check to see if we want to display only a limited number of elements
-    /// if no constraint is given on the size of the list then all elements
-    /// are rendered
-    var size = widget.listSize ?? listOfDiners.length;
-    for (var i = 0; i < size; i++) {
-      final dining_model.DiningModel item = listOfDiners[i];
-      final tile = buildDiningTile(item, context);
-      diningTiles.add(tile);
+    // Message to show when the list is empty
+    final String emptyMessage = noFilterMatches
+        ? 'No dining locations match your filters.'
+        : 'No dining locations match your search.';
+
+    // Show at most listSize items, but never more than we actually have
+    int size = listOfDiners.length;
+    if (widget.listSize != null && widget.listSize < size) size = widget.listSize;
+
+    if (widget.listSize != null) {
+      for (var i = 0; i < size; i++) {
+        final dining_model.DiningModel item = listOfDiners[i];
+        final tile = buildDiningTile(item, context);
+        diningTiles.add(tile);
+      }
+    }
+
+    // Home card: show a small message instead of an empty list
+    if (widget.listSize != null && listOfDiners.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: Text(emptyMessage, style: Theme.of(context).textTheme.bodyLarge, textAlign: TextAlign.center),
+      );
     }
 
     return widget.listSize != null
@@ -86,29 +88,32 @@ class _DiningListState extends State<DiningList> {
         : Stack(
             children: [
               ContainerView(
-                child: ListView(
+                child: ListView.separated(
                   padding: const EdgeInsets.only(left: 16, right: 16),
-                  shrinkWrap: true,
-                  children: [
-                    if (widget.showSearch) buildSearchField(context),
-                    if (listOfDiners.isEmpty)
-                      Padding(
+                  itemCount: (listOfDiners.isEmpty ? 1 : listOfDiners.length) + (widget.showSearch ? 1 : 0),
+                  itemBuilder: (context, index) {
+                    if (widget.showSearch && index == 0) return buildSearchField(context);
+                    if (listOfDiners.isEmpty) {
+                      return Padding(
                         padding: const EdgeInsets.only(top: 16),
                         child: Text(
-                          'No dining locations match your search.',
+                          emptyMessage,
                           style: Theme.of(context).textTheme.bodyLarge,
                           textAlign: TextAlign.center,
                         ),
-                      )
-                    else
-                      ...ListTile.divideTiles(
-                        tiles: diningTiles,
-                        context: context,
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? listTileDividerColorDark
-                            : listTileDividerColorLight,
-                      ),
-                  ],
+                      );
+                    }
+                    return buildDiningTile(listOfDiners[index - (widget.showSearch ? 1 : 0)], context);
+                  },
+                  separatorBuilder: (context, index) {
+                    if (widget.showSearch && index == 0) return const SizedBox.shrink();
+                    return Divider(
+                      height: 1,
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? listTileDividerColorDark
+                          : listTileDividerColorLight,
+                    );
+                  },
                 ),
               ),
               Positioned(bottom: 24, right: 24, child: PaymentFilterButton()),
@@ -291,37 +296,65 @@ class _DiningListState extends State<DiningList> {
 
   // Builds the Right side of the ListTile containing the icon and distance
   Widget buildIconWithDistance(dining_model.DiningModel data, BuildContext context) {
-    String distanceText = data.distance != null
+    final hasCoordinates = data.coordinates?.isUsable == true;
+    String distanceText = !hasCoordinates
+        ? 'Directions not available.'
+        : data.distance != null
         ? 'This dining location is ${num.parse(data.distance!.toStringAsFixed(1))} miles away from you. Click here to get directions.'
         : 'Get directions';
     return Semantics(
       label: distanceText,
       excludeSemantics: true,
-      child: TextButton(
-        style: TextButton.styleFrom(foregroundColor: linkColorLight),
-        onPressed: () async {
-          try {
-            await DirectionsHelper.openDirections(data.coordinates!.lat!, data.coordinates!.lon!);
-          } catch (e) {
-            // an error occurred, do nothing
-          }
-        },
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.directions_walk,
-              size: 28,
-              color: Theme.of(context).brightness == Brightness.light ? linkColorLight : linkColorDark,
-            ),
-            Text(
-              data.distance != null ? (num.parse(data.distance!.toStringAsFixed(1)).toString() + ' mi') : '--',
-              style: TextStyle(
-                fontSize: 13,
-                color: Theme.of(context).brightness == Brightness.light ? linkColorLight : linkColorDark,
+      child: Tooltip(
+        message: hasCoordinates ? '' : 'Directions not available.',
+        child: TextButton(
+          style: TextButton.styleFrom(foregroundColor: linkColorLight, fixedSize: const Size.fromWidth(72)),
+          onPressed: !hasCoordinates
+              ? null
+              : () async {
+                  final coordinates = data.coordinates;
+                  // MA-772: a few dining locations carry no usable coordinates. Without
+                  // this guard the call throws inside the catch block and the button
+                  // silently does nothing when tapped.
+                  if (coordinates == null || !coordinates.isUsable) return;
+                  try {
+                    await DirectionsHelper.openDirections(coordinates.lat!, coordinates.lon!);
+                  } catch (e) {
+                    // an error occurred, do nothing
+                  }
+                },
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                hasCoordinates ? Icons.directions_walk : Icons.directions_off,
+                size: 28,
+                color: !hasCoordinates
+                    ? Theme.of(context).disabledColor
+                    : Theme.of(context).brightness == Brightness.light
+                    ? linkColorLight
+                    : linkColorDark,
               ),
-            ),
-          ],
+              Text(
+                !hasCoordinates
+                    ? '--.- mi'
+                    : data.distance != null
+                    ? (num.parse(data.distance!.toStringAsFixed(1)).toString() + ' mi')
+                    : '--',
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: !hasCoordinates
+                      ? Theme.of(context).disabledColor
+                      : Theme.of(context).brightness == Brightness.light
+                      ? linkColorLight
+                      : linkColorDark,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
