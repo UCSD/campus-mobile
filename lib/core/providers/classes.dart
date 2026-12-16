@@ -35,6 +35,9 @@ class ClassScheduleDataProvider extends ChangeNotifier {
   };
   Map<String, List<ScheduledClass>> _midterms = {'MI': [], 'OTHER': []};
 
+  /// Every enrolled section once (classes, midterms and finals), for exporting
+  List<ScheduledClass> _allSections = [];
+
   /// MODELS
   late ClassScheduleModel _classScheduleModel;
   late AcademicTermModel _academicTermModel;
@@ -91,6 +94,7 @@ class ClassScheduleDataProvider extends ChangeNotifier {
         _enrolledClasses = {'MO': [], 'TU': [], 'WE': [], 'TH': [], 'FR': [], 'SA': [], 'SU': [], 'OTHER': []};
         _finals = {'MO': [], 'TU': [], 'WE': [], 'TH': [], 'FR': [], 'SA': [], 'SU': [], 'OTHER': []};
         _midterms = {'MI': [], 'OTHER': []};
+        _allSections = [];
 
         try {
           _createMapOfClasses();
@@ -134,6 +138,7 @@ class ClassScheduleDataProvider extends ChangeNotifier {
 
         /// Get the detailed information of each class
         final scheduledClass = ScheduledClass(course: classData, section: sectionData);
+        _allSections.add(scheduledClass);
 
         final days = RegExp(
           r'MO|TU|WE|TH|FR|SA|SU',
@@ -254,4 +259,6 @@ class ClassScheduleDataProvider extends ChangeNotifier {
   Map<String, List<ScheduledClass>> get midterms => _midterms;
   Map<String, List<ScheduledClass>> get enrolledClasses => _enrolledClasses;
   ClassScheduleModel get classScheduleModel => _classScheduleModel;
+  List<ScheduledClass> get allSections => _allSections;
+  String? get termName => _classScheduleService.academicTermModel?.termName;
 }

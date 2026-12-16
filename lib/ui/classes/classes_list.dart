@@ -1,5 +1,9 @@
 import 'package:campus_mobile_experimental/core/models/scheduled_class.dart';
 import 'package:campus_mobile_experimental/core/providers/classes.dart';
+import 'package:campus_mobile_experimental/core/utils/class_schedule_ics.dart';
+import 'package:campus_mobile_experimental/ui/classes/class_calendar_view.dart';
+import 'package:campus_mobile_experimental/ui/classes/share_ics.dart';
+import 'package:campus_mobile_experimental/ui/common/app_snack_bar.dart';
 import 'package:campus_mobile_experimental/ui/common/container_view.dart';
 import 'package:campus_mobile_experimental/ui/common/time_range_widget.dart';
 import 'package:flutter/material.dart';
@@ -7,38 +11,122 @@ import 'package:flutter_sticky_header/flutter_sticky_header.dart';
 import 'package:provider/provider.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 
-class ClassList extends StatelessWidget {
+class ClassList extends StatefulWidget {
   @override
-  Widget build(BuildContext context) => ContainerView(child: buildSchedule(context));
+  State<ClassList> createState() => _ClassListState();
+}
 
-  Widget buildSchedule(BuildContext context) {
-    List<Widget> list = [];
-    Provider.of<ClassScheduleDataProvider>(
-      context,
-    ).enrolledClasses.addAll(Provider.of<ClassScheduleDataProvider>(context).midterms);
-    Provider.of<ClassScheduleDataProvider>(context).enrolledClasses.keys.forEach((key) {
-      final bool hasClasses = Provider.of<ClassScheduleDataProvider>(context).enrolledClasses[key]!.isNotEmpty;
-      if (hasClasses) {
-        list.add(
-          SliverStickyHeader(
-            header: buildWeekDayHeader(context, key),
-            sliver: SliverList(
-              delegate: SliverChildBuilderDelegate((context, index) {
-                if (key == 'MI') {
-                  return buildMidterm(
-                    context,
-                    Provider.of<ClassScheduleDataProvider>(context).enrolledClasses[key]!.elementAt(index),
-                  );
-                }
-                return buildClass(
-                  context,
-                  Provider.of<ClassScheduleDataProvider>(context).enrolledClasses[key]!.elementAt(index),
-                );
-              }, childCount: Provider.of<ClassScheduleDataProvider>(context).enrolledClasses[key]!.length),
-            ),
+class _ClassListState extends State<ClassList> {
+  bool _showCalendar = false;
+  bool _exporting = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = Provider.of<ClassScheduleDataProvider>(context);
+    return ContainerView(
+      child: Column(
+        children: [
+          _buildToolbar(context, provider),
+          Expanded(
+            child: _showCalendar
+                ? ClassCalendarView(
+                    enrolledClasses: provider.enrolledClasses,
+                    onClassTap: (c) => _showClassDetails(context, c),
+                  )
+                : buildSchedule(context, provider),
           ),
-        );
-      }
+        ],
+      ),
+    );
+  }
+
+  Widget _buildToolbar(BuildContext context, ClassScheduleDataProvider provider) => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 8, 4, 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('List'), icon: Icon(Icons.view_list)),
+              ButtonSegment(value: true, label: Text('Calendar'), icon: Icon(Icons.calendar_view_week)),
+            ],
+            selected: {_showCalendar},
+            showSelectedIcon: false,
+            onSelectionChanged: (selection) => setState(() => _showCalendar = selection.first),
+          ),
+        ),
+        Builder(
+          // Its own context, so the iPad share popover points at this button
+          builder: (buttonContext) => IconButton(
+            tooltip: 'Download .ics to add classes to your calendar',
+            icon: _exporting
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.file_download_outlined),
+            onPressed: _exporting ? null : () => _exportIcs(buttonContext, provider),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _exportIcs(BuildContext buttonContext, ClassScheduleDataProvider provider) async {
+    final ics = ClassScheduleIcs.build(provider.allSections, termName: provider.termName);
+    if (ics == null) {
+      AppSnackBar.show(context, 'No scheduled classes to add to your calendar.');
+      return;
+    }
+    final box = buttonContext.findRenderObject() as RenderBox?;
+    setState(() => _exporting = true);
+    try {
+      await shareIcsFile(
+        ics,
+        fileName: 'ucsd-classes.ics',
+        origin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
+      );
+    } catch (e) {
+      if (mounted) AppSnackBar.show(context, 'Could not export your calendar. Please try again.');
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  void _showClassDetails(BuildContext context, ScheduledClass scheduledClass) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: _buildClassCard(
+            sheetContext,
+            scheduledClass,
+            isMidterm: scheduledClass.section.specialMtgCode == 'MI',
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget buildSchedule(BuildContext context, ClassScheduleDataProvider provider) {
+    // Copy rather than adding midterms to the provider's own map on every build
+    final classesByDay = {...provider.enrolledClasses, ...provider.midterms}..remove('OTHER');
+    final other = [...?provider.enrolledClasses['OTHER'], ...?provider.midterms['OTHER']];
+    if (other.isNotEmpty) classesByDay['OTHER'] = other;
+
+    List<Widget> list = [];
+    classesByDay.forEach((key, classes) {
+      if (classes.isEmpty) return;
+      list.add(
+        SliverStickyHeader(
+          header: buildWeekDayHeader(context, key),
+          sliver: SliverList(
+            delegate: SliverChildBuilderDelegate((context, index) {
+              if (key == 'MI') return buildMidterm(context, classes[index]);
+              return buildClass(context, classes[index]);
+            }, childCount: classes.length),
+          ),
+        ),
+      );
     });
     return CustomScrollView(slivers: list);
   }
