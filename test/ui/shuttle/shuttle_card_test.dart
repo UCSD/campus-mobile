@@ -52,7 +52,7 @@ void main() {
     expect(find.text('Central Campus'), findsOneWidget);
     expect(find.text('Next Arrivals'), findsOneWidget);
     expect(find.byType(DotsIndicator), findsNothing);
-    expect(find.byType(PageView), findsNothing);
+    expect(find.byType(PageView), findsOneWidget);
     expect(tester.getSize(find.byType(ShuttleDisplay)).height, greaterThan(250));
     expect(tester.takeException(), isNull);
   });
@@ -77,7 +77,7 @@ void main() {
       size: const Size(320, 900),
     );
 
-    expect(find.byType(PageView), findsNothing);
+    expect(find.byType(PageView), findsOneWidget);
     expect(find.text('Central Campus'), findsOneWidget);
     expect(find.byType(DotsIndicator), findsOneWidget);
     var dots = tester.widget<DotsIndicator>(find.byType(DotsIndicator));
@@ -118,7 +118,7 @@ void main() {
 
   for (final releaseDirection in [-1.0, 1.0]) {
     final releaseName = releaseDirection > 0 ? 'rightward' : 'leftward';
-    testWidgets('$releaseName flick takes precedence after dragging the other way', (tester) async {
+    testWidgets('reversing a $releaseName swipe returns to the current stop', (tester) async {
       final stops = [_stop(1, 'Central Campus'), _stop(2, 'Muir'), _stop(3, 'Warren')];
       await _showCard(tester, stops: stops, arrivals: {for (final stop in stops) stop.id: _arrivals(1)});
 
@@ -136,8 +136,8 @@ void main() {
       await gesture.up(timeStamp: const Duration(milliseconds: 430));
       await tester.pumpAndSettle();
 
-      expect(find.text(releaseDirection > 0 ? 'Central Campus' : 'Warren'), findsOneWidget);
-      expect(tester.widget<DotsIndicator>(find.byType(DotsIndicator)).position, releaseDirection > 0 ? 0 : 2);
+      expect(find.text('Muir'), findsOneWidget);
+      expect(tester.widget<DotsIndicator>(find.byType(DotsIndicator)).position, 1);
       expect(tester.takeException(), isNull);
     });
   }
@@ -151,6 +151,137 @@ void main() {
 
     expect(find.text('Central Campus'), findsOneWidget);
     expect(tester.widget<DotsIndicator>(find.byType(DotsIndicator)).position, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('pages follow the finger and both visible stops fit during a swipe', (tester) async {
+    final stops = [
+      _stop(1, 'Muir'),
+      _stop(2, 'Central Campus Trolley Station with a very long stop name that wraps across several lines'),
+    ];
+    await _showCard(
+      tester,
+      stops: stops,
+      arrivals: {1: <ArrivingShuttle>[], 2: _arrivals(3)},
+      size: const Size(320, 900),
+    );
+    final shortHeight = tester.getSize(_swipeArea()).height;
+    final initialLeft = tester.getTopLeft(_display(1)).dx;
+    final gesture = await tester.startGesture(tester.getCenter(_swipeArea()));
+    await gesture.moveBy(const Offset(-30, 0), timeStamp: const Duration(milliseconds: 50));
+    await gesture.moveBy(const Offset(-100, 0), timeStamp: const Duration(milliseconds: 100));
+    await tester.pump();
+    await tester.pump();
+
+    final controller = tester.widget<PageView>(_swipeArea()).controller!;
+    expect(controller.page, inExclusiveRange(0, 1));
+    expect(tester.getTopLeft(_display(1)).dx, lessThan(initialLeft));
+    final tallHeight = tester.getSize(_display(2)).height;
+    expect(tallHeight, greaterThan(375));
+    expect(tester.getSize(_swipeArea()).height, greaterThanOrEqualTo(tallHeight));
+
+    await gesture.moveBy(const Offset(-250, 0), timeStamp: const Duration(milliseconds: 400));
+    await gesture.up(timeStamp: const Duration(milliseconds: 410));
+    await tester.pumpAndSettle();
+    expect(controller.page, closeTo(1, 0.001));
+    expect(tester.getSize(_swipeArea()).height, closeTo(tallHeight, 0.1));
+
+    await tester.drag(_swipeArea(), const Offset(300, 0));
+    await tester.pumpAndSettle();
+    expect(controller.page, closeTo(0, 0.001));
+    expect(tester.getSize(_swipeArea()).height, closeTo(shortHeight, 0.1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('live arrival changes resize the viewed page', (tester) async {
+    final provider = await _showCard(tester, stops: [_stop(1, 'Central Campus')], arrivals: {1: <ArrivingShuttle>[]});
+    final emptyHeight = tester.getSize(_swipeArea()).height;
+    provider.arrivalsToRender[1] = _arrivals(3);
+    provider.notifyListeners();
+    await tester.pumpAndSettle();
+
+    expect(tester.getSize(_swipeArea()).height, greaterThan(emptyHeight + 100));
+    expect(tester.getSize(_swipeArea()).height, closeTo(tester.getSize(_display(1)).height, 0.1));
+    expect(find.text('9 min'), findsOneWidget);
+
+    provider.arrivalsToRender[1] = <ArrivingShuttle>[];
+    provider.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(tester.getSize(_swipeArea()).height, closeTo(emptyHeight, 0.1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('page height is measured again after width and text size change', (tester) async {
+    await _showCard(
+      tester,
+      stops: [_stop(1, 'Central Campus Trolley Station with a very long stop name that wraps across several lines')],
+      arrivals: {1: _arrivals(3)},
+      size: const Size(600, 900),
+    );
+    final wideHeight = tester.getSize(_swipeArea()).height;
+    tester.view.physicalSize = const Size(400, 900);
+    await tester.pumpAndSettle();
+    final narrowHeight = tester.getSize(_swipeArea()).height;
+    expect(narrowHeight, greaterThan(wideHeight));
+    expect(narrowHeight, closeTo(tester.getSize(_display(1)).height, 0.1));
+
+    tester.platformDispatcher.textScaleFactorTestValue = 1.2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(_swipeArea()).height, greaterThan(narrowHeight));
+    expect(tester.getSize(_swipeArea()).height, closeTo(tester.getSize(_display(1)).height, 0.1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('removing all stops resets the pager when stops are added back', (tester) async {
+    final stops = [_stop(1, 'Central Campus'), _stop(2, 'Muir'), _stop(3, 'Warren')];
+    final provider = await _showCard(tester, stops: stops, arrivals: {for (final stop in stops) stop.id: _arrivals(1)});
+    await tester.drag(_swipeArea(), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    await tester.drag(_swipeArea(), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(tester.widget<PageView>(_swipeArea()).controller!.page, closeTo(2, 0.001));
+
+    final removed = List<ShuttleStopModel>.of(provider.stops);
+    provider.stops.clear();
+    provider.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.byType(PageView), findsNothing);
+    provider.stops.addAll(removed);
+    provider.notifyListeners();
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<PageView>(_swipeArea()).controller!.page, closeTo(0, 0.001));
+    expect(find.text('Central Campus'), findsOneWidget);
+    expect(tester.widget<DotsIndicator>(find.byType(DotsIndicator)).position, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('refresh reattaches at the viewed page and reload reattaches at the first', (tester) async {
+    final stops = [_stop(1, 'Central Campus'), _stop(2, 'Muir')];
+    final provider = await _showCard(tester, stops: stops, arrivals: {for (final stop in stops) stop.id: _arrivals(1)});
+    await tester.drag(_swipeArea(), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+
+    provider.loading = true;
+    provider.notifyListeners();
+    await tester.pump();
+    expect(find.byType(PageView), findsNothing);
+    provider.loading = false;
+    provider.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(tester.widget<PageView>(_swipeArea()).controller!.page, closeTo(1, 0.001));
+
+    tester.widget<CardContainer>(find.byType(CardContainer)).reload();
+    provider.loading = true;
+    provider.notifyListeners();
+    await tester.pump();
+    provider.loading = false;
+    provider.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(tester.widget<PageView>(_swipeArea()).controller!.page, closeTo(0, 0.001));
+    expect(tester.widget<DotsIndicator>(find.byType(DotsIndicator)).position, 0);
+    expect(provider.fetchCalls, [true]);
     expect(tester.takeException(), isNull);
   });
 
@@ -226,8 +357,9 @@ void main() {
   });
 }
 
-Finder _swipeArea() =>
-    find.byWidgetPredicate((widget) => widget is GestureDetector && widget.onHorizontalDragEnd != null);
+Finder _swipeArea() => find.byType(PageView);
+
+Finder _display(int stopId) => find.byWidgetPredicate((widget) => widget is ShuttleDisplay && widget.stop.id == stopId);
 
 Future<_ShuttleProvider> _showCard(
   WidgetTester tester, {
@@ -314,12 +446,13 @@ class _ShuttleProvider extends ShuttleDataProvider {
 
   final List<ShuttleStopModel> stops;
   final List<bool> fetchCalls = [];
+  bool loading = false;
 
   @override
   List<ShuttleStopModel> get stopsToRender => stops;
 
   @override
-  bool get isLoading => false;
+  bool get isLoading => loading;
 
   @override
   String? get error => null;

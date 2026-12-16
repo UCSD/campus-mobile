@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:dots_indicator/dots_indicator.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_provider.dart';
@@ -29,16 +32,30 @@ class _ShuttleCardState extends State<ShuttleCard> {
   /// PROVIDERS
   ShuttleDataProvider _shuttleCardDataProvider = ShuttleDataProvider();
 
+  late final PageController _controller = PageController(onAttach: (_) => _controller.jumpToPage(_currentPage));
   int _currentPage = 0;
-  double _dragOffset = 0;
-
-  static const double _swipeThreshold = 40;
-  static const double _swipeVelocityThreshold = 250;
+  final Map<int, double> _pageHeights = {};
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _shuttleCardDataProvider = Provider.of<ShuttleDataProvider>(context);
+    final page = _effectivePage(_shuttleCardDataProvider.stopsToRender.length);
+    if (page != _currentPage) {
+      _currentPage = page;
+      if (_controller.hasClients) _controller.jumpToPage(page);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _resetPage() {
+    setState(() => _currentPage = 0);
+    if (_controller.hasClients) _controller.jumpToPage(0);
   }
 
   Widget build(BuildContext context) {
@@ -65,10 +82,7 @@ class _ShuttleCardState extends State<ShuttleCard> {
         buttonText: 'MANAGE SHUTTLE STOPS',
         onPressed: () {
           analytics.logEvent(name: '${cardId}_card_action', parameters: {'action': 'manage_stops'});
-          setState(() {
-            _currentPage = 0;
-            _dragOffset = 0;
-          });
+          _resetPage();
           Navigator.pushNamed(context, RoutePaths.MANAGE_SHUTTLE_VIEW);
         },
       ),
@@ -79,10 +93,7 @@ class _ShuttleCardState extends State<ShuttleCard> {
       active: context.select((CardsDataProvider p) => p.cardStates[cardId] ?? false),
       hide: () => Provider.of<CardsDataProvider>(context, listen: false).toggleCard(cardId),
       reload: () {
-        setState(() {
-          _currentPage = 0;
-          _dragOffset = 0;
-        });
+        _resetPage();
         Provider.of<ShuttleDataProvider>(context, listen: false).fetchStops(true);
       },
       isLoading: _shuttleCardDataProvider.isLoading,
@@ -106,34 +117,10 @@ class _ShuttleCardState extends State<ShuttleCard> {
     return _currentPage.clamp(0, pageCount - 1);
   }
 
-  void _changePage(int targetPage, int pageCount) {
-    final int nextPage = targetPage.clamp(0, pageCount - 1);
-    if (nextPage == _effectivePage(pageCount)) return;
-    setState(() {
-      _currentPage = nextPage;
-    });
-  }
-
-  void _handleHorizontalDragEnd(DragEndDetails details, int pageCount) {
-    final double velocity = details.primaryVelocity ?? 0;
-    final int currentPage = _effectivePage(pageCount);
-    var targetPage = currentPage;
-    // A fast release determines direction, even when the drag started the other way.
-    if (velocity < -_swipeVelocityThreshold) {
-      targetPage = currentPage + 1;
-    } else if (velocity > _swipeVelocityThreshold) {
-      targetPage = currentPage - 1;
-    } else if (_dragOffset < -_swipeThreshold) {
-      targetPage = currentPage + 1;
-    } else if (_dragOffset > _swipeThreshold) {
-      targetPage = currentPage - 1;
-    }
-    _dragOffset = 0;
-    _changePage(targetPage, pageCount);
-  }
-
   Widget buildShuttleCard(List<ShuttleStopModel> stopsToRender, Map<int, List<ArrivingShuttle>> arrivalsToRender) {
     try {
+      final stopIds = stopsToRender.map((stop) => stop.id).toSet();
+      _pageHeights.removeWhere((id, _) => !stopIds.contains(id));
       if (stopsToRender.isEmpty) {
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 24.0),
@@ -145,48 +132,65 @@ class _ShuttleCardState extends State<ShuttleCard> {
       }
 
       final int currentPage = _effectivePage(stopsToRender.length);
-      if (_currentPage != currentPage) {
-        _currentPage = currentPage;
-      }
-      final ShuttleStopModel currentStop = stopsToRender[currentPage];
-
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onHorizontalDragStart: (_) => _dragOffset = 0,
-            onHorizontalDragUpdate: (details) => _dragOffset += details.delta.dx,
-            onHorizontalDragEnd: (details) => _handleHorizontalDragEnd(details, stopsToRender.length),
-            onHorizontalDragCancel: () => _dragOffset = 0,
-            child: AnimatedSize(
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.topCenter,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                layoutBuilder: (currentChild, previousChildren) => Stack(
+          AnimatedBuilder(
+            animation: _controller,
+            builder: (context, child) {
+              final page = _controller.hasClients && _controller.position.hasContentDimensions
+                  ? _controller.page ?? currentPage.toDouble()
+                  : currentPage.toDouble();
+              final firstPage = page.floor().clamp(0, stopsToRender.length - 1);
+              final lastPage = page.ceil().clamp(0, stopsToRender.length - 1);
+              // Both visible pages must fit until the swipe settles on one page.
+              final height = math.max(
+                _pageHeights[stopsToRender[firstPage].id] ?? cardContentMinHeight,
+                _pageHeights[stopsToRender[lastPage].id] ?? cardContentMinHeight,
+              );
+              return AnimatedContainer(
+                duration: firstPage == lastPage ? const Duration(milliseconds: 200) : Duration.zero,
+                curve: Curves.easeOutCubic,
+                height: height,
+                child: child,
+              );
+            },
+            child: PageView.builder(
+              controller: _controller,
+              itemCount: stopsToRender.length,
+              onPageChanged: (index) => setState(() => _currentPage = index),
+              itemBuilder: (context, index) {
+                final stop = stopsToRender[index];
+                return OverflowBox(
                   alignment: Alignment.topCenter,
-                  children: <Widget>[...previousChildren, if (currentChild != null) currentChild],
-                ),
-                child: KeyedSubtree(
-                  key: ValueKey(currentStop.id),
-                  child: ShuttleDisplay(stop: currentStop, arrivingShuttles: arrivalsToRender[currentStop.id]),
-                ),
-              ),
+                  minHeight: 0,
+                  maxHeight: double.infinity,
+                  child: _ShuttlePageSize(
+                    key: ValueKey(stop.id),
+                    onChange: (size) {
+                      if (!mounted || _pageHeights[stop.id] == size.height) return;
+                      setState(() => _pageHeights[stop.id] = size.height);
+                    },
+                    child: ShuttleDisplay(stop: stop, arrivingShuttles: arrivalsToRender[stop.id]),
+                  ),
+                );
+              },
             ),
           ),
           if (stopsToRender.length > 1)
-            DotsIndicator(
-              position: currentPage.toDouble(),
-              dotsCount: stopsToRender.length,
-              decorator: DotsDecorator(
-                color: dotsUnselectedColor,
-                activeColor: Theme.of(context).brightness == Brightness.dark
-                    ? dotsSelectedColorDark
-                    : dotsSelectedColorLight,
-                activeSize: const Size(22.0, 22.0),
-                size: const Size(10.0, 10.0),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DotsIndicator(
+                position: currentPage.toDouble(),
+                dotsCount: stopsToRender.length,
+                decorator: DotsDecorator(
+                  color: dotsUnselectedColor,
+                  activeColor: Theme.of(context).brightness == Brightness.dark
+                      ? dotsSelectedColorDark
+                      : dotsSelectedColorLight,
+                  activeSize: const Size(22.0, 22.0),
+                  size: const Size(10.0, 10.0),
+                ),
               ),
             ),
         ],
@@ -197,5 +201,35 @@ class _ShuttleCardState extends State<ShuttleCard> {
         child: Center(child: Text('An error occurred, please try again. ${e.toString()}')),
       );
     }
+  }
+}
+
+class _ShuttlePageSize extends SingleChildRenderObjectWidget {
+  const _ShuttlePageSize({super.key, required this.onChange, required super.child});
+
+  final ValueChanged<Size> onChange;
+
+  @override
+  _ShuttlePageSizeRenderObject createRenderObject(BuildContext context) => _ShuttlePageSizeRenderObject(onChange);
+
+  @override
+  void updateRenderObject(BuildContext context, _ShuttlePageSizeRenderObject renderObject) {
+    renderObject.onChange = onChange;
+  }
+}
+
+class _ShuttlePageSizeRenderObject extends RenderProxyBox {
+  _ShuttlePageSizeRenderObject(this.onChange);
+
+  ValueChanged<Size> onChange;
+  Size? _previousSize;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    if (_previousSize == size) return;
+    _previousSize = size;
+    final measuredSize = size;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onChange(measuredSize));
   }
 }
