@@ -148,12 +148,15 @@ void main() {
       await provider.loadFromCache();
       expect(provider.diningModels.single.name, 'Cached Commons');
       expect(provider.isLoading, isFalse);
+      int notifications = 0;
+      provider.addListener(() => notifications++);
 
       final Future<void> refresh = provider.fetchDiningLocations();
 
       /// Cached rows stay on screen while the refresh is in flight.
       expect(provider.hasData, isTrue);
       expect(provider.isLoading, isFalse);
+      expect(notifications, 0);
 
       await refresh;
 
@@ -162,6 +165,7 @@ void main() {
       expect(provider.error, isNull);
       expect(provider.lastUpdated, isNotNull);
       expect(provider.isLoading, isFalse);
+      expect(notifications, 1);
 
       final box = await Hive.openBox('DiningModel');
       final cached = box.get('DiningModel') as String;
@@ -217,12 +221,15 @@ void main() {
 
       final provider = DiningDataProvider();
       await provider.loadFromCache();
+      int notifications = 0;
+      provider.addListener(() => notifications++);
 
       await provider.fetchDiningLocations();
 
       expect(provider.diningModels.single.name, 'Cached Commons');
       expect(provider.error, isNull);
       expect(provider.lastUpdated, isNull);
+      expect(notifications, 0);
 
       final box = await Hive.openBox('DiningModel');
       expect(jsonDecode(box.get('DiningModel') as String), hasLength(1));
@@ -237,12 +244,15 @@ void main() {
 
       final provider = DiningDataProvider();
       await provider.loadFromCache();
+      int notifications = 0;
+      provider.addListener(() => notifications++);
 
       await provider.fetchDiningLocations();
 
       expect(provider.diningModels.single.name, 'Cached Commons');
       expect(provider.error, isNull);
       expect(provider.isLoading, isFalse);
+      expect(notifications, 0);
       provider.dispose();
     });
   });
@@ -252,12 +262,15 @@ void main() {
       fixture.statusCode = 500;
 
       final provider = DiningDataProvider();
+      final loadingStates = <bool>[];
+      provider.addListener(() => loadingStates.add(provider.isLoading));
 
       await provider.fetchDiningLocations();
 
       expect(provider.hasData, isFalse);
       expect(provider.error, contains('500'));
       expect(provider.isLoading, isFalse);
+      expect(loadingStates, [true, false]);
       provider.dispose();
     });
   });
@@ -289,16 +302,21 @@ void main() {
   test('identical payloads skip the redundant apply', () async {
     await _withDiningServer((fixture) async {
       final provider = DiningDataProvider();
+      final loadingStates = <bool>[];
+      provider.addListener(() => loadingStates.add(provider.isLoading));
 
       await provider.fetchDiningLocations();
       final DateTime? firstUpdated = provider.lastUpdated;
       expect(firstUpdated, isNotNull);
+      expect(loadingStates, [true, false]);
+      loadingStates.clear();
 
       await Future<void>.delayed(const Duration(milliseconds: 5));
       await provider.fetchDiningLocations();
 
       expect(fixture.requestCount, 2);
       expect(provider.lastUpdated, firstUpdated);
+      expect(loadingStates, isEmpty);
       provider.dispose();
     });
   });

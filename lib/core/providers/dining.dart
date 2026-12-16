@@ -43,9 +43,13 @@ class DiningDataProvider extends ChangeNotifier {
     _isLoading = true;
 
     /// Only blank the card when there is nothing displayed behind the spinner.
-    if (!_dataInitialized) _error = null;
-    notifyListeners();
+    if (!_dataInitialized) {
+      _error = null;
+      notifyListeners();
+    }
 
+    final previousError = _error;
+    bool modelsApplied = false;
     String? cacheJson;
     try {
       if (await _diningService.fetchData()) {
@@ -66,6 +70,7 @@ class DiningDataProvider extends ChangeNotifier {
         /// locations or overwrite the cache with an empty list.
         if (fetchedModels.isNotEmpty) {
           _applyModels(fetchedModels);
+          modelsApplied = true;
           _lastUpdated = DateTime.now();
           _lastAppliedJson = newJson;
           cacheJson = newJson;
@@ -80,8 +85,9 @@ class DiningDataProvider extends ChangeNotifier {
       /// state or wipe out locations that are already on screen.
       if (!_dataInitialized) _error = e.toString();
     } finally {
+      final wasLoading = isLoading;
       _isLoading = false;
-      notifyListeners();
+      if (wasLoading || modelsApplied || _error != previousError) notifyListeners();
     }
 
     /// A failed cache write must not discard the fresh UI update.
