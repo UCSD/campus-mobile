@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/student_id_name.dart';
 import 'package:campus_mobile_experimental/core/models/student_id_profile.dart';
@@ -14,6 +16,27 @@ import 'package:url_launcher_platform_interface/url_launcher_platform_interface.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
+    final flutterRoot =
+        Platform.environment['FLUTTER_ROOT'] ??
+        File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.parent.path;
+    final roboto = FontLoader('Roboto');
+    for (final name in ['roboto-regular.ttf', 'roboto-bold.ttf']) {
+      roboto.addFont(
+        File(
+          '$flutterRoot/bin/cache/artifacts/material_fonts/$name',
+        ).readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
+      );
+    }
+    await roboto.load();
+    await (FontLoader('MaterialIcons')..addFont(
+          File(
+            '$flutterRoot/bin/cache/artifacts/material_fonts/materialicons-regular.otf',
+          ).readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
+        ))
+        .load();
+    await (FontLoader(
+      'Refrigerator Deluxe',
+    )..addFont(rootBundle.load('assets/fonts/Refrigerator Deluxe Bold.otf'))).load();
     await (FontLoader('Brix Sans')
           ..addFont(rootBundle.load('assets/fonts/HVD Fonts - BrixSansMedium.otf'))
           ..addFont(rootBundle.load('assets/fonts/HVD Fonts - BrixSansBold.otf')))
@@ -224,6 +247,57 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  for (final dark in [false, true]) {
+    testWidgets('card controls remain readable and consistent in ${dark ? 'dark' : 'light'} theme', (tester) async {
+      final student = TestStudentId()..tsnFailure = 'Failed refresh';
+      await showCard(tester, student, dark: dark);
+      final background = dark ? darkPrimaryBgColor : lightAccentColor;
+      final expectedLink = dark ? linkTextColorDark : linkTextColorLight;
+      final bodyColor = dark ? descriptiveTextColorDark : descriptiveTextColorLight;
+      expect(contrast(bodyColor, background), greaterThanOrEqualTo(4.5));
+      expect(contrast(expectedLink, background), greaterThanOrEqualTo(4.5));
+      await capturePreview(tester, '${dark ? 'dark' : 'light'}-front');
+      await tester.tap(find.text('tap to flip'));
+      await tester.pumpAndSettle();
+      for (final label in ['tap to flip', 'tap for easier scanning', 'tritoncash.ucsd.edu', 'Retry TSN']) {
+        final button = tester.widget<TextButton>(find.widgetWithText(TextButton, label));
+        expect(button.style!.foregroundColor!.resolve({}), expectedLink);
+        expect(button.style!.textStyle!.resolve({})!.fontSize, 14);
+        expect(tester.getSize(find.widgetWithText(TextButton, label)).height, greaterThanOrEqualTo(48));
+      }
+      final triton = tester.getRect(find.text('tritoncash.ucsd.edu'));
+      final tsn = tester.getRect(find.byKey(const ValueKey('student-id-tsn')));
+      expect(triton.left, closeTo(tsn.left, 0.1));
+      final divider = tester.widget<Divider>(find.byType(Divider));
+      expect(divider.color, dark ? listTileDividerColorDark : listTileDividerColorLight);
+      final barcode = tester.widget<Container>(find.byKey(const ValueKey('student-id-inline-barcode')));
+      expect((barcode.decoration as BoxDecoration).color, Colors.white);
+      student.tsnFailure = null;
+      student.notifyListeners();
+      await tester.pumpAndSettle();
+      await capturePreview(tester, '${dark ? 'dark' : 'light'}-back');
+      expect(tester.takeException(), isNull);
+    });
+  }
+}
+
+double contrast(Color a, Color b) {
+  final first = a.computeLuminance();
+  final second = b.computeLuminance();
+  return first > second ? (first + 0.05) / (second + 0.05) : (second + 0.05) / (first + 0.05);
+}
+
+Future<void> capturePreview(WidgetTester tester, String name) async {
+  final directory = Platform.environment['STUDENT_ID_PREVIEW_DIR'];
+  if (directory == null) return;
+  await tester.runAsync(() async {
+    final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('student-id-preview')));
+    final snapshot = await boundary.toImage(pixelRatio: 2);
+    final bytes = await snapshot.toByteData(format: ui.ImageByteFormat.png);
+    await File('$directory/student-id-$name.png').writeAsBytes(bytes!.buffer.asUint8List());
+    snapshot.dispose();
+  });
 }
 
 Future<void> showCard(
@@ -248,9 +322,23 @@ Future<void> showCard(
         theme: ThemeData(
           useMaterial3: false,
           brightness: dark ? Brightness.dark : Brightness.light,
-          fontFamily: 'Brix Sans',
-          textTheme: TextTheme(
-            bodySmall: (dark ? descriptiveTextSmallDark : descriptiveTextSmallLight).copyWith(fontFamily: 'Brix Sans'),
+          primaryColor: dark ? darkPrimaryColor : lightPrimaryColor,
+          textTheme: (dark ? darkThemeText : lightThemeText).copyWith(
+            titleLarge: dark ? cardTitleStyleDark : cardTitleStyleLight,
+            titleMedium: dark ? titleMediumDark : titleMediumLight,
+            titleSmall: dark ? titleSmallDark : titleSmallLight,
+            bodyLarge: dark ? heading2StyleDark : heading2StyleLight,
+            bodyMedium: dark ? bodyMediumDark : bodyMediumLight,
+            bodySmall: dark ? descriptiveTextSmallDark : descriptiveTextSmallLight,
+            labelLarge: dark ? labelLargeStyleDark : labelLargeStyleLight,
+            labelMedium: dark ? labelMediumStyleDark : labelMediumStyleLight,
+            headlineMedium: dark ? headlineMediumDark : headlineMediumLight,
+          ),
+          iconTheme: dark ? darkIconTheme : lightIconTheme,
+          colorScheme: ColorScheme.fromSwatch(primarySwatch: ColorPrimary).copyWith(
+            surface: dark ? darkButtonColor : lightButtonColor,
+            brightness: dark ? Brightness.dark : Brightness.light,
+            secondary: dark ? lightAccentColor : darkAccentColor,
           ),
         ),
         builder: (context, child) => MediaQuery(
@@ -259,7 +347,10 @@ Future<void> showCard(
         ),
         home: Scaffold(
           body: SingleChildScrollView(
-            child: Padding(padding: const EdgeInsets.all(8), child: StudentIdCard()),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: RepaintBoundary(key: const ValueKey('student-id-preview'), child: StudentIdCard()),
+            ),
           ),
         ),
       ),

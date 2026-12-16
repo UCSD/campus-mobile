@@ -206,7 +206,7 @@ class _StudentIdCardState extends State<StudentIdCard> {
   }
 
   Widget _buildToggle(BuildContext context) => TextButton(
-    style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(48, 48)),
+    style: _linkButtonStyle(context),
     onPressed: () => setState(() => showBack = !showBack),
     child: Text(
       'tap to flip',
@@ -219,11 +219,26 @@ class _StudentIdCardState extends State<StudentIdCard> {
     ),
   );
 
+  ButtonStyle _linkButtonStyle(BuildContext context) => TextButton.styleFrom(
+    foregroundColor: Theme.of(context).brightness == Brightness.dark ? linkTextColorDark : linkTextColorLight,
+    textStyle: (Theme.of(context).brightness == Brightness.dark ? linkTextDark : linkTextLight).copyWith(
+      fontSize: 14,
+      height: 1.3,
+      decoration: TextDecoration.none,
+    ),
+    padding: EdgeInsets.zero,
+    minimumSize: const Size(48, 48),
+  );
+
   Widget _buildBackContent(BuildContext context, StudentIdDataProvider studentId) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       _buildContacts(context, studentIdContacts),
-      const Divider(),
+      Divider(
+        color: Theme.of(context).brightness == Brightness.dark ? listTileDividerColorDark : listTileDividerColorLight,
+        thickness: 1,
+        height: 16,
+      ),
       _buildIdentificationContent(context, studentId),
     ],
   );
@@ -286,8 +301,9 @@ class _StudentIdCardState extends State<StudentIdCard> {
         children: [
           _buildTsnContent(context, studentId),
           TextButton(
+            style: _linkButtonStyle(context).copyWith(alignment: Alignment.centerLeft),
             onPressed: () => launchUrl(Uri.https('tritoncash.ucsd.edu', ''), mode: LaunchMode.externalApplication),
-            child: const Text('tritoncash.ucsd.edu'),
+            child: const Text('tritoncash.ucsd.edu', style: TextStyle(decoration: TextDecoration.underline)),
           ),
         ],
       );
@@ -338,7 +354,11 @@ class _StudentIdCardState extends State<StudentIdCard> {
       if (studentId.hasTsn && studentId.tsnError != null)
         Text('Could not refresh TSN', style: Theme.of(context).textTheme.bodySmall),
       if (!studentId.isTsnLoading && (!studentId.hasTsn || studentId.tsnError != null))
-        TextButton(onPressed: studentId.fetchTsn, child: const Text('Retry TSN')),
+        TextButton(
+          style: _linkButtonStyle(context).copyWith(alignment: Alignment.centerLeft),
+          onPressed: studentId.fetchTsn,
+          child: const Text('Retry TSN', style: TextStyle(decoration: TextDecoration.underline)),
+        ),
     ],
   );
 
@@ -411,7 +431,7 @@ class _StudentIdCardState extends State<StudentIdCard> {
   );
 
   Widget _buildBarcode(StudentIdProfileModel profileModel) => TextButton(
-    style: TextButton.styleFrom(padding: EdgeInsets.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+    style: _linkButtonStyle(context),
     onPressed: () => createAlertDialog(context),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
