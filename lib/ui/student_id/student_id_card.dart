@@ -9,6 +9,7 @@ import 'package:campus_mobile_experimental/ui/common/card_container.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class StudentIdCard extends StatefulWidget {
   @override
@@ -225,42 +226,89 @@ class _StudentIdCardState extends State<StudentIdCard> {
 
   Widget _buildBackContent(BuildContext context, StudentIdDataProvider studentId) {
     const importantNums = [
-      _ImportantNumbers('Emergency', '911'),
       _ImportantNumbers('UC San Diego Police', '858-534-4357'),
-      _ImportantNumbers('Campus Emergency Status', '888-308-8273'),
+      _ImportantNumbers('Emergency', '911'),
       _ImportantNumbers('Community Svc. Off. Escort', '858-534-9255'),
       _ImportantNumbers('Counseling and Psychological Svcs', '858-249-0030'),
+      _ImportantNumbers('Campus Emergency Status', '888-308-8273'),
       _ImportantNumbers('Sexual Assault Resource Center', '858-534-5793'),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final entry in importantNums)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text.rich(
-              TextSpan(
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.3),
-                children: [
-                  TextSpan(
-                    text: entry.agencyName,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  const TextSpan(text: '\n'),
-                  TextSpan(text: entry.number),
-                ],
-              ),
-            ),
-          ),
+        _buildContacts(context, importantNums),
         const Divider(),
         _buildIdentificationContent(context, studentId),
+        const SizedBox(height: 12),
+        Text(
+          'This card is the property of UC San Diego and is governed by the university and its regulations.',
+          key: const ValueKey('student-id-ownership'),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
       ],
     );
   }
 
+  Widget _buildContacts(BuildContext context, List<_ImportantNumbers> contacts) => LayoutBuilder(
+    builder: (context, constraints) {
+      const spacing = 12.0;
+      final minWidth = MediaQuery.textScalerOf(context).scale(160);
+      final columns = ((constraints.maxWidth + spacing) / (minWidth + spacing)).floor().clamp(1, 3);
+      return Column(
+        key: const ValueKey('student-id-contacts'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var index = 0; index < contacts.length; index += columns)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var column = 0; column < columns; column++) ...[
+                    if (column > 0) const SizedBox(width: spacing),
+                    Expanded(
+                      child: index + column < contacts.length
+                          ? _buildContact(context, contacts[index + column])
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
+  Widget _buildContact(BuildContext context, _ImportantNumbers contact) => Text.rich(
+    key: ValueKey('student-id-contact-${contact.agencyName}'),
+    TextSpan(
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.3),
+      children: [
+        TextSpan(
+          text: '${contact.agencyName}\n',
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        TextSpan(
+          text: contact.number,
+          style: contact.number == '911' ? const TextStyle(fontWeight: FontWeight.w700) : null,
+        ),
+      ],
+    ),
+  );
+
   Widget _buildIdentificationContent(BuildContext context, StudentIdDataProvider studentId) => LayoutBuilder(
     builder: (context, constraints) {
-      final tsn = _buildTsnContent(context, studentId);
+      final tsn = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildTsnContent(context, studentId),
+          TextButton(
+            onPressed: () => launchUrl(Uri.https('tritoncash.ucsd.edu', ''), mode: LaunchMode.externalApplication),
+            child: const Text('tritoncash.ucsd.edu'),
+          ),
+        ],
+      );
       final barcode = studentId.hasBarcode
           ? _buildBarcode(studentId.studentIdProfileModel)
           : studentId.isProfileLoading

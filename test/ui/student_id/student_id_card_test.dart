@@ -5,9 +5,11 @@ import 'package:campus_mobile_experimental/core/providers/cards.dart';
 import 'package:campus_mobile_experimental/core/providers/student_id.dart';
 import 'package:campus_mobile_experimental/ui/student_id/student_id_card.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -95,6 +97,66 @@ void main() {
     expect(find.text('Retry TSN'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  for (final variant in [(600.0, 1.0, 3), (390.0, 1.0, 2), (320.0, 1.0, 1), (390.0, 1.5, 1)]) {
+    testWidgets('back positions fit ${variant.$3} columns at ${variant.$1}px and ${variant.$2} scale', (tester) async {
+      await showCard(tester, TestStudentId(), width: variant.$1, scale: variant.$2, dark: variant.$2 > 1);
+      await tester.tap(find.text('tap to flip'));
+      await tester.pumpAndSettle();
+      final names = [
+        'UC San Diego Police',
+        'Emergency',
+        'Community Svc. Off. Escort',
+        'Counseling and Psychological Svcs',
+        'Campus Emergency Status',
+        'Sexual Assault Resource Center',
+      ];
+      final rects = [for (final name in names) tester.getRect(find.byKey(ValueKey('student-id-contact-$name')))];
+      for (var index = 0; index < rects.length; index++) {
+        if (index % variant.$3 != 0) {
+          expect(rects[index].top, closeTo(rects[index - 1].top, 0.1));
+          expect(rects[index].left, greaterThan(rects[index - 1].left));
+        } else if (index > 0) {
+          expect(rects[index].top, greaterThan(rects[index - 1].top));
+        }
+      }
+      final contacts = tester.getRect(find.byKey(const ValueKey('student-id-contacts')));
+      final barcode = tester.getRect(find.byKey(const ValueKey('student-id-inline-barcode')));
+      final tsn = tester.getRect(find.byKey(const ValueKey('student-id-tsn')));
+      expect(barcode.top, greaterThan(contacts.bottom));
+      expect(tsn.top, greaterThan(contacts.bottom));
+      if (variant.$1 == 600) {
+        expect(tsn.right, lessThan(barcode.left));
+      } else {
+        expect(tsn.top, greaterThan(barcode.bottom));
+      }
+      final footer = tester.getRect(find.byKey(const ValueKey('student-id-ownership')));
+      expect(footer.top, greaterThan(tsn.bottom));
+      expect(find.text('tritoncash.ucsd.edu'), findsOneWidget);
+      for (final element in find.byType(RichText).evaluate()) {
+        final paragraph = element.renderObject;
+        if (paragraph is RenderParagraph)
+          expect(paragraph.didExceedMaxLines, isFalse, reason: paragraph.text.toPlainText());
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('TritonCash link opens its HTTPS URL externally', (tester) async {
+    final previous = UrlLauncherPlatform.instance;
+    final launcher = TestUrlLauncher();
+    UrlLauncherPlatform.instance = launcher;
+    addTearDown(() => UrlLauncherPlatform.instance = previous);
+    await showCard(tester, TestStudentId());
+    await tester.tap(find.text('tap to flip'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('tritoncash.ucsd.edu'));
+    await tester.tap(find.text('tritoncash.ucsd.edu'));
+    await tester.pumpAndSettle();
+    expect(launcher.lastUrl, 'https://tritoncash.ucsd.edu');
+    expect(launcher.lastMode, PreferredLaunchMode.externalApplication);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Future<void> showCard(
@@ -180,4 +242,17 @@ class TestStudentId extends StudentIdDataProvider {
 class TestCards extends CardsDataProvider {
   @override
   Map<String, bool> get cardStates => {'student_id': true};
+}
+
+class TestUrlLauncher extends UrlLauncherPlatform {
+  String? lastUrl;
+  PreferredLaunchMode? lastMode;
+  @override
+  get linkDelegate => null;
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    lastUrl = url;
+    lastMode = options.mode;
+    return true;
+  }
 }
