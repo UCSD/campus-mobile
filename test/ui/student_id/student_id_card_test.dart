@@ -11,7 +11,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -141,6 +140,7 @@ void main() {
         'Counseling and Psychological Svcs',
         'Campus Emergency Status',
         'Sexual Assault Resource Center',
+        'Suicide & Crisis Lifeline',
       ];
       final rects = [for (final name in names) tester.getRect(find.byKey(ValueKey('student-id-contact-$name')))];
       for (var index = 0; index < rects.length; index++) {
@@ -152,21 +152,21 @@ void main() {
         }
       }
       final contacts = tester.getRect(find.byKey(const ValueKey('student-id-contacts')));
-      final lifeline = tester.getRect(find.byKey(const ValueKey('student-id-contact-988 Suicide & Crisis Lifeline')));
-      expect(lifeline.left, closeTo(contacts.left, 0.1));
-      expect(lifeline.right, closeTo(contacts.right, 0.1));
-      expect(lifeline.top, greaterThan(rects.last.bottom));
       expect(find.textContaining('Trevor', findRichText: true), findsNothing);
       final barcode = tester.getRect(find.byKey(const ValueKey('student-id-inline-barcode')));
       final tsn = tester.getRect(find.byKey(const ValueKey('student-id-tsn')));
       expect(barcode.top, greaterThan(contacts.bottom));
-      expect(tsn.top, greaterThan(contacts.bottom));
-      if (variant.$1 == 600) {
-        expect(tsn.right, lessThan(barcode.left));
+      final lifeline = rects.last;
+      if (variant.$3 > 1) {
+        expect(tsn.top, closeTo(lifeline.top, 0.1));
+        expect(tsn.left, greaterThan(lifeline.right));
       } else {
-        expect(tsn.top, greaterThan(barcode.bottom));
+        expect(tsn.top, greaterThan(lifeline.bottom));
       }
-      expect(find.text('tritoncash.ucsd.edu'), findsOneWidget);
+      expect(find.text('tritoncash.ucsd.edu'), findsNothing);
+      expect(find.text('tap to flip'), findsOneWidget);
+      final flip = tester.getRect(find.widgetWithText(TextButton, 'tap to flip'));
+      expect(flip.top, greaterThan(barcode.bottom));
       for (final element in find.byType(RichText).evaluate()) {
         final paragraph = element.renderObject;
         if (paragraph is RenderParagraph)
@@ -176,19 +176,19 @@ void main() {
     });
   }
 
-  testWidgets('TritonCash link opens its HTTPS URL externally', (tester) async {
-    final previous = UrlLauncherPlatform.instance;
-    final launcher = TestUrlLauncher();
-    UrlLauncherPlatform.instance = launcher;
-    addTearDown(() => UrlLauncherPlatform.instance = previous);
+  testWidgets('back flip replaces the website beneath barcode and returns to the front', (tester) async {
     await showCard(tester, TestStudentId());
     await tester.tap(find.text('tap to flip'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('tritoncash.ucsd.edu'));
-    await tester.tap(find.text('tritoncash.ucsd.edu'));
+    expect(find.text('tritoncash.ucsd.edu'), findsNothing);
+    final barcode = tester.getRect(find.byKey(const ValueKey('student-id-inline-barcode')));
+    final flip = tester.getRect(find.text('tap to flip'));
+    expect(flip.top, greaterThan(barcode.bottom));
+    expect(flip.left, closeTo(barcode.left, 0.1));
+    await tester.ensureVisible(find.text('tap to flip'));
+    await tester.tap(find.text('tap to flip'));
     await tester.pumpAndSettle();
-    expect(launcher.lastUrl, 'https://tritoncash.ucsd.edu');
-    expect(launcher.lastMode, PreferredLaunchMode.externalApplication);
+    expect(find.text('Sample Student'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -268,15 +268,15 @@ void main() {
       await capturePreview(tester, '${dark ? 'dark' : 'light'}-front');
       await tester.tap(find.text('tap to flip'));
       await tester.pumpAndSettle();
-      for (final label in ['tap to flip', 'tap for easier scanning', 'tritoncash.ucsd.edu', 'Retry TSN']) {
+      for (final label in ['tap to flip', 'tap for easier scanning', 'Retry TSN']) {
         final button = tester.widget<TextButton>(find.widgetWithText(TextButton, label));
         expect(button.style!.foregroundColor!.resolve({}), expectedLink);
         expect(button.style!.textStyle!.resolve({})!.fontSize, 14);
         expect(tester.getSize(find.widgetWithText(TextButton, label)).height, greaterThanOrEqualTo(48));
       }
-      final triton = tester.getRect(find.text('tritoncash.ucsd.edu'));
-      final tsn = tester.getRect(find.byKey(const ValueKey('student-id-tsn')));
-      expect(triton.left, closeTo(tsn.left, 0.1));
+      final flip = tester.getRect(find.text('tap to flip'));
+      final barcodeRect = tester.getRect(find.byKey(const ValueKey('student-id-inline-barcode')));
+      expect(flip.left, closeTo(barcodeRect.left, 0.1));
       final divider = tester.widget<Divider>(find.byType(Divider));
       expect(divider.color, dark ? listTileDividerColorDark : listTileDividerColorLight);
       final barcode = tester.widget<Container>(find.byKey(const ValueKey('student-id-inline-barcode')));
@@ -414,17 +414,4 @@ class TestStudentId extends StudentIdDataProvider {
 class TestCards extends CardsDataProvider {
   @override
   Map<String, bool> get cardStates => {'student_id': true};
-}
-
-class TestUrlLauncher extends UrlLauncherPlatform {
-  String? lastUrl;
-  PreferredLaunchMode? lastMode;
-  @override
-  get linkDelegate => null;
-  @override
-  Future<bool> launchUrl(String url, LaunchOptions options) async {
-    lastUrl = url;
-    lastMode = options.mode;
-    return true;
-  }
 }

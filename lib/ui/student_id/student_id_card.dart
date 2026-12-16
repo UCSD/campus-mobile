@@ -10,7 +10,6 @@ import 'package:campus_mobile_experimental/ui/common/card_container.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 class StudentIdCard extends StatefulWidget {
   @override
@@ -119,16 +118,7 @@ class _StudentIdCardState extends State<StudentIdCard> {
     try {
       return Padding(
         padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-        child: showBack
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (studentId.hasAuthenticatedSession || studentId.hasUsableContent) _buildToggle(context),
-                  const SizedBox(height: 4),
-                  _buildBackContent(context, studentId),
-                ],
-              )
-            : _buildFrontContent(studentId, context),
+        child: showBack ? _buildBackContent(context, studentId) : _buildFrontContent(studentId, context),
       );
     } catch (e) {
       FirebaseCrashlytics.instance.recordError(
@@ -205,8 +195,8 @@ class _StudentIdCardState extends State<StudentIdCard> {
     );
   }
 
-  Widget _buildToggle(BuildContext context) => TextButton(
-    style: _linkButtonStyle(context),
+  Widget _buildToggle(BuildContext context, {bool alignLeft = false}) => TextButton(
+    style: _linkButtonStyle(context).copyWith(alignment: alignLeft ? Alignment.centerLeft : Alignment.center),
     onPressed: () => setState(() => showBack = !showBack),
     child: Text(
       'tap to flip',
@@ -233,7 +223,7 @@ class _StudentIdCardState extends State<StudentIdCard> {
   Widget _buildBackContent(BuildContext context, StudentIdDataProvider studentId) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _buildContacts(context, studentIdContacts),
+      _buildContacts(context, studentIdContacts, studentId),
       Divider(
         color: Theme.of(context).brightness == Brightness.dark ? listTileDividerColorDark : listTileDividerColorLight,
         thickness: 1,
@@ -243,39 +233,39 @@ class _StudentIdCardState extends State<StudentIdCard> {
     ],
   );
 
-  Widget _buildContacts(BuildContext context, List<StudentIdContact> contacts) => LayoutBuilder(
-    builder: (context, constraints) {
-      const spacing = 12.0;
-      final minWidth = MediaQuery.textScalerOf(context).scale(160);
-      final columns = ((constraints.maxWidth + spacing) / (minWidth + spacing)).floor().clamp(1, 3);
-      final grid = contacts.where((contact) => !contact.fullWidth).toList();
-      return Column(
-        key: const ValueKey('student-id-contacts'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var index = 0; index < grid.length; index += columns)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (var column = 0; column < columns; column++) ...[
-                    if (column > 0) const SizedBox(width: spacing),
-                    Expanded(
-                      child: index + column < grid.length
-                          ? _buildContact(context, grid[index + column])
-                          : const SizedBox.shrink(),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          for (final contact in contacts.where((contact) => contact.fullWidth))
-            Padding(padding: const EdgeInsets.only(bottom: 12), child: _buildContact(context, contact)),
-        ],
+  Widget _buildContacts(BuildContext context, List<StudentIdContact> contacts, StudentIdDataProvider studentId) =>
+      LayoutBuilder(
+        builder: (context, constraints) {
+          const spacing = 12.0;
+          final minWidth = MediaQuery.textScalerOf(context).scale(160);
+          final columns = ((constraints.maxWidth + spacing) / (minWidth + spacing)).floor().clamp(1, 3);
+          final grid = [
+            for (final contact in contacts.where((contact) => !contact.fullWidth)) _buildContact(context, contact),
+            _buildTsnContent(context, studentId),
+          ];
+          return Column(
+            key: const ValueKey('student-id-contacts'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var index = 0; index < grid.length; index += columns)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (var column = 0; column < columns; column++) ...[
+                        if (column > 0) const SizedBox(width: spacing),
+                        Expanded(child: index + column < grid.length ? grid[index + column] : const SizedBox.shrink()),
+                      ],
+                    ],
+                  ),
+                ),
+              for (final contact in contacts.where((contact) => contact.fullWidth))
+                Padding(padding: const EdgeInsets.only(bottom: 12), child: _buildContact(context, contact)),
+            ],
+          );
+        },
       );
-    },
-  );
 
   Widget _buildContact(BuildContext context, StudentIdContact contact) => Text.rich(
     key: ValueKey('student-id-contact-${contact.agencyName}'),
@@ -294,39 +284,17 @@ class _StudentIdCardState extends State<StudentIdCard> {
     ),
   );
 
-  Widget _buildIdentificationContent(BuildContext context, StudentIdDataProvider studentId) => LayoutBuilder(
-    builder: (context, constraints) {
-      final tsn = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildTsnContent(context, studentId),
-          TextButton(
-            style: _linkButtonStyle(context).copyWith(alignment: Alignment.centerLeft),
-            onPressed: () => launchUrl(Uri.https('tritoncash.ucsd.edu', ''), mode: LaunchMode.externalApplication),
-            child: const Text('tritoncash.ucsd.edu', style: TextStyle(decoration: TextDecoration.underline)),
-          ),
-        ],
-      );
-      final barcode = studentId.hasBarcode
+  Widget _buildIdentificationContent(BuildContext context, StudentIdDataProvider studentId) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      studentId.hasBarcode
           ? _buildBarcode(studentId.studentIdProfileModel)
           : studentId.isProfileLoading
           ? _sectionLoading('Loading barcode')
-          : Text('Barcode unavailable', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall);
-      if (constraints.maxWidth < MediaQuery.textScalerOf(context).scale(400)) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [barcode, const SizedBox(height: 12), tsn],
-        );
-      }
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: tsn),
-          const SizedBox(width: 12),
-          Expanded(flex: 2, child: barcode),
-        ],
-      );
-    },
+          : Text('Barcode unavailable', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+      const SizedBox(height: 12),
+      if (studentId.hasAuthenticatedSession || studentId.hasUsableContent) _buildToggle(context, alignLeft: true),
+    ],
   );
 
   Widget _buildTsnContent(BuildContext context, StudentIdDataProvider studentId) => Column(

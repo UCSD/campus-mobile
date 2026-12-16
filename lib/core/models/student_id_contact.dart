@@ -15,5 +15,5 @@ const studentIdContacts = [
   StudentIdContact('Campus Emergency Status', '888-308-8273'),
   StudentIdContact('Sexual Assault Resource Center', '858-534-5793'),
   // Current lifeline confirmed at https://www.samhsa.gov/find-help/988.
-  StudentIdContact('988 Suicide & Crisis Lifeline', '988', fullWidth: true),
+  StudentIdContact('Suicide & Crisis Lifeline', '988'),
 ];
