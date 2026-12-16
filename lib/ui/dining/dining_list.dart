@@ -57,10 +57,12 @@ class _DiningListState extends State<DiningList> {
     int size = listOfDiners.length;
     if (widget.listSize != null && widget.listSize < size) size = widget.listSize;
 
-    for (var i = 0; i < size; i++) {
-      final dining_model.DiningModel item = listOfDiners[i];
-      final tile = buildDiningTile(item, context);
-      diningTiles.add(tile);
+    if (widget.listSize != null) {
+      for (var i = 0; i < size; i++) {
+        final dining_model.DiningModel item = listOfDiners[i];
+        final tile = buildDiningTile(item, context);
+        diningTiles.add(tile);
+      }
     }
 
     // Home card: show a small message instead of an empty list
@@ -86,29 +88,32 @@ class _DiningListState extends State<DiningList> {
         : Stack(
             children: [
               ContainerView(
-                child: ListView(
+                child: ListView.separated(
                   padding: const EdgeInsets.only(left: 16, right: 16),
-                  shrinkWrap: true,
-                  children: [
-                    if (widget.showSearch) buildSearchField(context),
-                    if (listOfDiners.isEmpty)
-                      Padding(
+                  itemCount: (listOfDiners.isEmpty ? 1 : listOfDiners.length) + (widget.showSearch ? 1 : 0),
+                  itemBuilder: (context, index) {
+                    if (widget.showSearch && index == 0) return buildSearchField(context);
+                    if (listOfDiners.isEmpty) {
+                      return Padding(
                         padding: const EdgeInsets.only(top: 16),
                         child: Text(
                           emptyMessage,
                           style: Theme.of(context).textTheme.bodyLarge,
                           textAlign: TextAlign.center,
                         ),
-                      )
-                    else
-                      ...ListTile.divideTiles(
-                        tiles: diningTiles,
-                        context: context,
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? listTileDividerColorDark
-                            : listTileDividerColorLight,
-                      ),
-                  ],
+                      );
+                    }
+                    return buildDiningTile(listOfDiners[index - (widget.showSearch ? 1 : 0)], context);
+                  },
+                  separatorBuilder: (context, index) {
+                    if (widget.showSearch && index == 0) return const SizedBox.shrink();
+                    return Divider(
+                      height: 1,
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? listTileDividerColorDark
+                          : listTileDividerColorLight,
+                    );
+                  },
                 ),
               ),
               Positioned(bottom: 24, right: 24, child: PaymentFilterButton()),

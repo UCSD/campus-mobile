@@ -85,6 +85,9 @@ List<SingleChildWidget> dependentServices = [
   ChangeNotifierProxyProvider<Coordinates, DiningDataProvider>(
     create: (_) {
       var diningDataProvider = DiningDataProvider();
+
+      /// Paint the last cached response first; the fetch below replaces it.
+      diningDataProvider.loadFromCache();
       diningDataProvider.fetchDiningLocations();
       return diningDataProvider;
     },
