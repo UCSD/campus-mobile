@@ -121,6 +121,11 @@ void main() {
         }
       }
       final contacts = tester.getRect(find.byKey(const ValueKey('student-id-contacts')));
+      final lifeline = tester.getRect(find.byKey(const ValueKey('student-id-contact-988 Suicide & Crisis Lifeline')));
+      expect(lifeline.left, closeTo(contacts.left, 0.1));
+      expect(lifeline.right, closeTo(contacts.right, 0.1));
+      expect(lifeline.top, greaterThan(rects.last.bottom));
+      expect(find.textContaining('Trevor', findRichText: true), findsNothing);
       final barcode = tester.getRect(find.byKey(const ValueKey('student-id-inline-barcode')));
       final tsn = tester.getRect(find.byKey(const ValueKey('student-id-tsn')));
       expect(barcode.top, greaterThan(contacts.bottom));

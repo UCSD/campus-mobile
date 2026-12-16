@@ -16,9 +16,9 @@ Place “tap to flip” above the contact section. Use the following positions w
 | Row 2, left | Counseling and Psychological Svcs | 858-249-0030 (current app value) |
 | Row 2, center | Campus Emergency Status | 888-308-8273 |
 | Row 2, right | Sexual Assault Resource Center | 858-534-5793 |
-| Row 3, full width | National Suicide Prevention Lifeline | Photo prints 800-273-8255; confirm the current label/number before adding this entry |
+| Row 3, full width | 988 Suicide & Crisis Lifeline | 988 |
 
-The photo prints 858-534-3755 for counseling, which differs from the app. Retain existing contact values during the layout change; confirm the printed lifeline's current label and number before adding it.
+The photo prints 858-534-3755 for counseling, which differs from the app; retain the app's existing value. Use the current [988 Suicide & Crisis Lifeline](https://www.samhsa.gov/find-help/988), confirmed by SAMHSA, in the physical card's full-width lifeline position.
 
 Below the contacts, place a full-width divider, then an identification row:
 
@@ -40,7 +40,7 @@ The physical card's magnetic stripe, registration dots, printed serial number, a
 
 4. **Group the phone numbers.** Implement the explicit contact positions above, followed by the divider, identification row, and footer. Use three, two, or one contact columns according to available width and text size. Allow full wrapping and natural height; use the home page's scrolling.
 
-5. **Prepare for the future contacts API.** Resolve the printed lifeline entry and keep contact values and placement order in a structured list separate from rendering. A future AWS Lambda API will replace that data source while preserving the layout.
+5. **Prepare for the future contacts API.** Keep contact values, placement order, and the lifeline's full-width flag in a structured list separate from rendering. A future AWS Lambda API will replace that data source while preserving the layout.
 
 6. **Validate the result.** Check both flip directions, barcode loading/unavailable/rendering states, scanning-dialog behavior, TSN loading and retry states, the TritonCash link, and account changes. Test a valid TSN with failed barcode/name/photo, a missing TSN with a valid barcode and failed photo, and a retained TSN during a failed or incomplete refresh. Verify ordering in all three contact-column layouts, touch targets, accessible labels, and full contact text at 320px width and larger text sizes in light and dark mode. Manually verify scanning with a real reader. Format changed Dart files and run focused checks.
 

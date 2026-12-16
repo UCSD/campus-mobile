@@ -1,6 +1,7 @@
 import 'package:barcode_widget/barcode_widget.dart';
 import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
+import 'package:campus_mobile_experimental/core/models/student_id_contact.dart';
 import 'package:campus_mobile_experimental/core/models/student_id_name.dart';
 import 'package:campus_mobile_experimental/core/models/student_id_profile.dart';
 import 'package:campus_mobile_experimental/core/providers/cards.dart';
@@ -14,12 +15,6 @@ import 'package:url_launcher/url_launcher.dart';
 class StudentIdCard extends StatefulWidget {
   @override
   _StudentIdCardState createState() => _StudentIdCardState();
-}
-
-class _ImportantNumbers {
-  final String agencyName;
-  final String number;
-  const _ImportantNumbers(this.agencyName, this.number);
 }
 
 class _StudentIdCardState extends State<StudentIdCard> {
@@ -224,41 +219,32 @@ class _StudentIdCardState extends State<StudentIdCard> {
     ),
   );
 
-  Widget _buildBackContent(BuildContext context, StudentIdDataProvider studentId) {
-    const importantNums = [
-      _ImportantNumbers('UC San Diego Police', '858-534-4357'),
-      _ImportantNumbers('Emergency', '911'),
-      _ImportantNumbers('Community Svc. Off. Escort', '858-534-9255'),
-      _ImportantNumbers('Counseling and Psychological Svcs', '858-249-0030'),
-      _ImportantNumbers('Campus Emergency Status', '888-308-8273'),
-      _ImportantNumbers('Sexual Assault Resource Center', '858-534-5793'),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _buildContacts(context, importantNums),
-        const Divider(),
-        _buildIdentificationContent(context, studentId),
-        const SizedBox(height: 12),
-        Text(
-          'This card is the property of UC San Diego and is governed by the university and its regulations.',
-          key: const ValueKey('student-id-ownership'),
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ],
-    );
-  }
+  Widget _buildBackContent(BuildContext context, StudentIdDataProvider studentId) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _buildContacts(context, studentIdContacts),
+      const Divider(),
+      _buildIdentificationContent(context, studentId),
+      const SizedBox(height: 12),
+      Text(
+        'This card is the property of UC San Diego and is governed by the university and its regulations.',
+        key: const ValueKey('student-id-ownership'),
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+    ],
+  );
 
-  Widget _buildContacts(BuildContext context, List<_ImportantNumbers> contacts) => LayoutBuilder(
+  Widget _buildContacts(BuildContext context, List<StudentIdContact> contacts) => LayoutBuilder(
     builder: (context, constraints) {
       const spacing = 12.0;
       final minWidth = MediaQuery.textScalerOf(context).scale(160);
       final columns = ((constraints.maxWidth + spacing) / (minWidth + spacing)).floor().clamp(1, 3);
+      final grid = contacts.where((contact) => !contact.fullWidth).toList();
       return Column(
         key: const ValueKey('student-id-contacts'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var index = 0; index < contacts.length; index += columns)
+          for (var index = 0; index < grid.length; index += columns)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Row(
@@ -267,20 +253,22 @@ class _StudentIdCardState extends State<StudentIdCard> {
                   for (var column = 0; column < columns; column++) ...[
                     if (column > 0) const SizedBox(width: spacing),
                     Expanded(
-                      child: index + column < contacts.length
-                          ? _buildContact(context, contacts[index + column])
+                      child: index + column < grid.length
+                          ? _buildContact(context, grid[index + column])
                           : const SizedBox.shrink(),
                     ),
                   ],
                 ],
               ),
             ),
+          for (final contact in contacts.where((contact) => contact.fullWidth))
+            Padding(padding: const EdgeInsets.only(bottom: 12), child: _buildContact(context, contact)),
         ],
       );
     },
   );
 
-  Widget _buildContact(BuildContext context, _ImportantNumbers contact) => Text.rich(
+  Widget _buildContact(BuildContext context, StudentIdContact contact) => Text.rich(
     key: ValueKey('student-id-contact-${contact.agencyName}'),
     TextSpan(
       style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.3),
