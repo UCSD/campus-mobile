@@ -32,7 +32,7 @@ The physical card's ownership notice, magnetic stripe, registration dots, printe
 
 ## Implementation Plan
 
-1. **Separate the two sides.** Extract front and back content builders. Preserve the front's identity and academic details, with “tap to flip” below the photo. Place the back's flip control beneath the barcode. Give both controls adequate touch targets (at least 44px on iOS, 48px on Android) and accessible labels identifying the destination side.
+1. **Separate the two sides.** Extract front and back content builders. Preserve the front's identity and academic details, with “tap to flip” at the bottom right on the line below the affiliation. Place the back's flip control beneath the barcode. Give both controls adequate touch targets (at least 44px on iOS, 48px on Android) and accessible labels identifying the destination side.
 
 2. **Move the barcode to the back.** Reuse the existing barcode widget, its printed number, and the expanded scanning dialog. Move barcode-specific loading, unavailable, and error states with it; keep TSN and contacts visible when the barcode cannot be displayed. Follow the placement above; fill the barcode section's available width, black on white. Give the dialog's close button an accessible name.
 
@@ -46,7 +46,7 @@ The physical card's ownership notice, magnetic stripe, registration dots, printe
 
 ## Completion Criteria
 
-- Front shows identity details and “tap to flip” below the photo.
+- Front shows identity details and “tap to flip” at the bottom right below the affiliation.
 - Back follows the specified contact positions, with TSN beside the lifeline (below it on narrow screens) and the barcode and flip control below.
 - A profile response containing TSN displays the actual value; partial failures keep the TSN section and its retry reachable.
 - A valid TSN remains displayed during refreshes, including failed or incomplete refreshes, until sign-out or an account change.

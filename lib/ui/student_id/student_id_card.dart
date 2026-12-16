@@ -152,19 +152,7 @@ class _StudentIdCardState extends State<StudentIdCard> {
       builder: (context, constraints) => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: (constraints.maxWidth * 0.30).clamp(0.0, 120.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildPhoto(studentId, constraints.maxWidth),
-                if (studentId.hasAuthenticatedSession || studentId.hasUsableContent) ...[
-                  const SizedBox(height: 4),
-                  _buildToggle(context),
-                ],
-              ],
-            ),
-          ),
+          _buildPhoto(studentId, constraints.maxWidth),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -187,6 +175,10 @@ class _StudentIdCardState extends State<StudentIdCard> {
                 if (hasMajor) _buildMajorName(profileModel),
                 if (hasCollege) ...[if (hasMajor) const SizedBox(height: 4), _buildCollegeName(profileModel)],
                 if (studentId.isProfileLoading) _sectionLoading('Loading profile'),
+                if (studentId.hasAuthenticatedSession || studentId.hasUsableContent) ...[
+                  const SizedBox(height: 4),
+                  Align(alignment: Alignment.centerRight, child: _buildToggle(context)),
+                ],
               ],
             ),
           ),

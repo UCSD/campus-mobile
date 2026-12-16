@@ -50,12 +50,15 @@ void main() {
         .load();
   });
 
-  testWidgets('flip control stays below photo and names its destination', (tester) async {
+  testWidgets('front flip is below affiliation at the right edge and names its destination', (tester) async {
     final semantics = tester.ensureSemantics();
     await showCard(tester, TestStudentId());
     final toggle = find.widgetWithText(TextButton, 'tap to flip');
     final photo = tester.getRect(find.byKey(const ValueKey('student-id-photo')));
-    expect(tester.getRect(toggle).top, greaterThanOrEqualTo(photo.bottom));
+    final affiliation = tester.getRect(find.text('Graduate Division'));
+    expect(tester.getRect(toggle).top, greaterThanOrEqualTo(affiliation.bottom));
+    expect(tester.getRect(toggle).right, closeTo(affiliation.right, 0.1));
+    expect(tester.getRect(toggle).left, greaterThan(photo.right));
     expect(tester.getSize(toggle).height, greaterThanOrEqualTo(48));
     expect(find.bySemanticsLabel('Show back of Student ID'), findsOneWidget);
     expect(find.text('Sample Student'), findsOneWidget);
@@ -131,6 +134,10 @@ void main() {
   for (final variant in [(600.0, 1.0, 3), (390.0, 1.0, 2), (320.0, 1.0, 1), (390.0, 1.5, 1)]) {
     testWidgets('back positions fit ${variant.$3} columns at ${variant.$1}px and ${variant.$2} scale', (tester) async {
       await showCard(tester, TestStudentId(), width: variant.$1, scale: variant.$2, dark: variant.$2 > 1);
+      final affiliation = tester.getRect(find.text('Graduate Division'));
+      final frontFlip = tester.getRect(find.widgetWithText(TextButton, 'tap to flip'));
+      expect(frontFlip.top, greaterThanOrEqualTo(affiliation.bottom));
+      expect(frontFlip.right, closeTo(affiliation.right, 0.1));
       await tester.tap(find.text('tap to flip'));
       await tester.pumpAndSettle();
       final names = [
@@ -265,6 +272,10 @@ void main() {
       final bodyColor = dark ? descriptiveTextColorDark : descriptiveTextColorLight;
       expect(contrast(bodyColor, background), greaterThanOrEqualTo(4.5));
       expect(contrast(expectedLink, background), greaterThanOrEqualTo(4.5));
+      final affiliation = tester.getRect(find.text('Graduate Division'));
+      final frontFlip = tester.getRect(find.widgetWithText(TextButton, 'tap to flip'));
+      expect(frontFlip.top, greaterThanOrEqualTo(affiliation.bottom));
+      expect(frontFlip.right, closeTo(affiliation.right, 0.1));
       await capturePreview(tester, '${dark ? 'dark' : 'light'}-front');
       await tester.tap(find.text('tap to flip'));
       await tester.pumpAndSettle();
