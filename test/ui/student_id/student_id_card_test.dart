@@ -19,21 +19,29 @@ void main() {
     final flutterRoot =
         Platform.environment['FLUTTER_ROOT'] ??
         File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.parent.path;
+    final fontDirectory =
+        Platform.environment['STUDENT_ID_TEST_FONT_DIR'] ?? '$flutterRoot/bin/cache/artifacts/material_fonts';
     final roboto = FontLoader('Roboto');
     for (final name in ['roboto-regular.ttf', 'roboto-bold.ttf']) {
+      final font = File('$fontDirectory/$name');
+      // Some Flutter SDK distributions omit Roboto; use app fonts for CI layout checks.
       roboto.addFont(
-        File(
-          '$flutterRoot/bin/cache/artifacts/material_fonts/$name',
-        ).readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
+        font.existsSync()
+            ? font.readAsBytes().then((bytes) => ByteData.sublistView(bytes))
+            : rootBundle.load(
+                name == 'roboto-bold.ttf'
+                    ? 'assets/fonts/HVD Fonts - BrixSansBold.otf'
+                    : 'assets/fonts/HVD Fonts - BrixSansMedium.otf',
+              ),
       );
     }
     await roboto.load();
-    await (FontLoader('MaterialIcons')..addFont(
-          File(
-            '$flutterRoot/bin/cache/artifacts/material_fonts/materialicons-regular.otf',
-          ).readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
-        ))
-        .load();
+    final icons = File('$fontDirectory/materialicons-regular.otf');
+    if (icons.existsSync()) {
+      await (FontLoader(
+        'MaterialIcons',
+      )..addFont(icons.readAsBytes().then((bytes) => ByteData.sublistView(bytes)))).load();
+    }
     await (FontLoader(
       'Refrigerator Deluxe',
     )..addFont(rootBundle.load('assets/fonts/Refrigerator Deluxe Bold.otf'))).load();
