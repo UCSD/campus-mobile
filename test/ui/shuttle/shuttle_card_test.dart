@@ -116,6 +116,32 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final releaseDirection in [-1.0, 1.0]) {
+    final releaseName = releaseDirection > 0 ? 'rightward' : 'leftward';
+    testWidgets('$releaseName flick takes precedence after dragging the other way', (tester) async {
+      final stops = [_stop(1, 'Central Campus'), _stop(2, 'Muir'), _stop(3, 'Warren')];
+      await _showCard(tester, stops: stops, arrivals: {for (final stop in stops) stop.id: _arrivals(1)});
+
+      await tester.drag(_swipeArea(), const Offset(-250, 0));
+      await tester.pumpAndSettle();
+      expect(tester.widget<DotsIndicator>(find.byType(DotsIndicator)).position, 1);
+
+      final gesture = await tester.startGesture(tester.getCenter(_swipeArea()));
+      await gesture.moveBy(Offset(-30 * releaseDirection, 0), timeStamp: const Duration(milliseconds: 50));
+      await gesture.moveBy(Offset(-140 * releaseDirection, 0), timeStamp: const Duration(milliseconds: 100));
+      // Keep the net displacement opposite to the fast release direction.
+      await gesture.moveBy(Offset(20 * releaseDirection, 0), timeStamp: const Duration(milliseconds: 400));
+      await gesture.moveBy(Offset(20 * releaseDirection, 0), timeStamp: const Duration(milliseconds: 410));
+      await gesture.moveBy(Offset(20 * releaseDirection, 0), timeStamp: const Duration(milliseconds: 420));
+      await gesture.up(timeStamp: const Duration(milliseconds: 430));
+      await tester.pumpAndSettle();
+
+      expect(find.text(releaseDirection > 0 ? 'Central Campus' : 'Warren'), findsOneWidget);
+      expect(tester.widget<DotsIndicator>(find.byType(DotsIndicator)).position, releaseDirection > 0 ? 0 : 2);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('vertical drags do not change the shuttle stop', (tester) async {
     final stops = [_stop(1, 'Central Campus'), _stop(2, 'Muir'), _stop(3, 'Warren')];
     await _showCard(tester, stops: stops, arrivals: {for (final stop in stops) stop.id: _arrivals(3)});

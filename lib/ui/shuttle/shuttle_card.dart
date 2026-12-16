@@ -118,9 +118,14 @@ class _ShuttleCardState extends State<ShuttleCard> {
     final double velocity = details.primaryVelocity ?? 0;
     final int currentPage = _effectivePage(pageCount);
     var targetPage = currentPage;
-    if (velocity < -_swipeVelocityThreshold || _dragOffset < -_swipeThreshold) {
+    // A fast release determines direction, even when the drag started the other way.
+    if (velocity < -_swipeVelocityThreshold) {
       targetPage = currentPage + 1;
-    } else if (velocity > _swipeVelocityThreshold || _dragOffset > _swipeThreshold) {
+    } else if (velocity > _swipeVelocityThreshold) {
+      targetPage = currentPage - 1;
+    } else if (_dragOffset < -_swipeThreshold) {
+      targetPage = currentPage + 1;
+    } else if (_dragOffset > _swipeThreshold) {
       targetPage = currentPage - 1;
     }
     _dragOffset = 0;
