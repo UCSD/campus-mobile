@@ -48,16 +48,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Eighth College').hitTestable(), findsOneWidget);
       expect(find.text('Done'), findsNothing);
-      expect(find.text('University Center').hitTestable(), findsOneWidget);
-      expect(_switchFinder('Gilman').hitTestable(), findsOneWidget);
+      expect(_switchFinder('Hopkins').hitTestable(), findsOneWidget);
       expect(
         tester.widget<Text>(find.text('Eighth College')).style,
-        brightness == Brightness.dark ? textSmallMoreInfoDark : textSmallMoreInfoLight,
+        brightness == Brightness.dark ? titleMediumDark.copyWith(color: darkPrimaryColor2) : titleMediumLight,
       );
+      final headingStyle = tester.widget<Text>(find.text('Eighth College')).style!;
+      expect(headingStyle.fontSize, 22);
+      expect(headingStyle.fontWeight, FontWeight.w700);
       expect(
         tester.widget<Text>(find.text('Theatre District')).style,
-        brightness == Brightness.dark ? descriptiveTextSmallDark : descriptiveTextSmallLight,
+        brightness == Brightness.dark ? parkingStructureTextDark : parkingStructureTextLight,
       );
+      expect(tester.widget<Text>(find.text('Theatre District')).style!.fontSize, 20);
       expect(_switch(tester, 'Theatre District').inactiveTrackColor, agnosticDisabled);
       expect(tester.getSize(find.byKey(const ValueKey('Theatre District'))).height, greaterThanOrEqualTo(48));
       expect(
@@ -77,7 +80,7 @@ void main() {
           preview.dispose();
         });
       }
-      // Extra structures force scrolling even though all seven current locations now fit.
+      // Extra structures exercise scrolling beyond the current seven locations.
       parking.models.addAll([for (var i = 0; i < 5; i++) _model('Extra $i', 'North Campus')]);
       parking.notifyListeners();
       await tester.pump();

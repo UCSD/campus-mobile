@@ -141,6 +141,9 @@ const bodyMediumDark = TextStyle(
   color: descriptiveTextColorDark,
 );
 
+final parkingStructureTextLight = bodyMediumLight.copyWith(fontSize: 20);
+final parkingStructureTextDark = bodyMediumDark.copyWith(fontSize: 20);
+
 const appBarTitleStyle = TextStyle(
   fontFamily: 'Refrigerator Deluxe',
   fontSize: 30,

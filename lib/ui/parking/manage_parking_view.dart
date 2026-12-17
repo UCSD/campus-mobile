@@ -60,7 +60,10 @@ class ManageParkingView extends StatelessWidget {
               ),
               child: Semantics(
                 header: true,
-                child: Text(entry.key, style: isDark ? textSmallMoreInfoDark : textSmallMoreInfoLight),
+                child: Text(
+                  entry.key,
+                  style: isDark ? titleMediumDark.copyWith(color: darkPrimaryColor2) : titleMediumLight,
+                ),
               ),
             ),
             for (final model in entry.value)
@@ -68,7 +71,7 @@ class ManageParkingView extends StatelessWidget {
                 key: ValueKey(model.locationId),
                 dense: true,
                 contentPadding: const EdgeInsets.symmetric(horizontal: actionButtonHorizontalPadding),
-                title: Text(model.locationName, style: bodyStyle),
+                title: Text(model.locationName, style: isDark ? parkingStructureTextDark : parkingStructureTextLight),
                 trailing: CupertinoSwitch(
                   value: parking.parkingViewState[model.locationName] ?? false,
                   activeTrackColor: toggleActiveColor,
