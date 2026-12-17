@@ -47,6 +47,13 @@ class SpeedTestModel {
     this.uploadSpeed,
   });
 
+  bool get canRunSpeedTest =>
+      isUCSDWifi == true &&
+      downloadUrl != null &&
+      downloadUrl!.isNotEmpty &&
+      uploadUrl != null &&
+      uploadUrl!.isNotEmpty;
+
   factory SpeedTestModel.fromJson(
     WifiInfo? wifiInfo,
     Map<String, dynamic>? downloadJson,
@@ -54,30 +61,56 @@ class SpeedTestModel {
     bool isUCSDWifi,
   ) {
     if (wifiInfo == null) return SpeedTestModel(isUCSDWifi: false);
+
     return SpeedTestModel(
       isUCSDWifi: isUCSDWifi,
-      uploadUrl: uploadJson!["signed_url"],
-      downloadUrl: downloadJson!["signed_url"],
-      platform: Platform.isAndroid ? "Android" : "iOS",
-      ssid: wifiInfo.ssid == null ? "" : wifiInfo.ssid,
-      bssid: wifiInfo.bssid == null ? "" : wifiInfo.bssid,
-      ipAddress: wifiInfo.ipAddress == null ? "" : wifiInfo.ipAddress,
-      macAddress: wifiInfo.macAddress == null ? "" : wifiInfo.macAddress,
-      linkSpeed: wifiInfo.linkSpeed == null ? "" : wifiInfo.linkSpeed,
-      signalStrength: wifiInfo.signalStrength == null ? "" : wifiInfo.signalStrength,
-      frequency: wifiInfo.frequency == null ? "" : wifiInfo.frequency,
-      networkID: wifiInfo.networkId == null ? "" : wifiInfo.networkId,
-      isHiddenSSID: wifiInfo.isHiddenSSID == null ? "" : wifiInfo.isHiddenSSID,
-      routerIP: wifiInfo.routerIp == null ? "" : wifiInfo.routerIp,
-      channel: wifiInfo.channel == null ? "" : wifiInfo.channel,
+      downloadUrl: _readSignedUrl(downloadJson),
+      uploadUrl: _readSignedUrl(uploadJson),
+      platform: Platform.isAndroid ? 'Android' : (Platform.isIOS ? 'iOS' : 'Unknown'),
+      ssid: wifiInfo.ssid ?? '',
+      bssid: wifiInfo.bssid ?? '',
+      ipAddress: wifiInfo.ipAddress ?? '',
+      macAddress: wifiInfo.macAddress ?? '',
+      linkSpeed: wifiInfo.linkSpeed ?? '',
+      signalStrength: wifiInfo.signalStrength ?? '',
+      frequency: wifiInfo.frequency ?? '',
+      networkID: wifiInfo.networkId ?? '',
+      isHiddenSSID: wifiInfo.isHiddenSSID ?? '',
+      routerIP: wifiInfo.routerIp ?? '',
+      channel: wifiInfo.channel ?? '',
       latitude: 0.0,
       longitude: 0.0,
-      timeStamp: DateTime.fromMillisecondsSinceEpoch(DateTime.now().millisecondsSinceEpoch).toString(),
+      timeStamp: DateTime.now().toString(),
       downloadSpeed: 0.0,
       uploadSpeed: 0.0,
     );
   }
+
+  static String? _readSignedUrl(Map<String, dynamic>? json) {
+    final value = json?['signed_url'];
+    if (value is! String) return null;
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
 }
 
-SpeedTestModel speedTestModelFromJson(WifiInfo? wifiInfo, String downloadUrl, String uploadUrl, bool isUCSDWifi) =>
-    SpeedTestModel.fromJson(wifiInfo, json.decode(downloadUrl), json.decode(uploadUrl), isUCSDWifi);
+SpeedTestModel speedTestModelFromJson(
+  WifiInfo? wifiInfo,
+  dynamic downloadResponse,
+  dynamic uploadResponse,
+  bool isUCSDWifi,
+) => SpeedTestModel.fromJson(wifiInfo, _decodeJsonMap(downloadResponse), _decodeJsonMap(uploadResponse), isUCSDWifi);
+
+Map<String, dynamic>? _decodeJsonMap(dynamic response) {
+  if (response == null) return null;
+
+  dynamic decoded = response;
+  if (response is String) {
+    if (response.trim().isEmpty) return null;
+    decoded = json.decode(response);
+  }
+
+  if (decoded is Map<String, dynamic>) return decoded;
+  if (decoded is Map) return Map<String, dynamic>.from(decoded);
+  return null;
+}
