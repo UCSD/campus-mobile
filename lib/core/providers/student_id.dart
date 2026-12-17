@@ -5,14 +5,21 @@ import 'package:campus_mobile_experimental/core/models/student_id_photo.dart';
 import 'package:campus_mobile_experimental/core/models/student_id_profile.dart';
 import 'package:campus_mobile_experimental/core/providers/user.dart';
 import 'package:campus_mobile_experimental/core/services/student_id.dart';
+import 'package:campus_mobile_experimental/core/utils/api_refresh_policy.dart';
 import 'package:flutter/material.dart';
 
 class StudentIdDataProvider extends ChangeNotifier {
-  StudentIdDataProvider({StudentIdService? service}) : _studentIdService = service ?? StudentIdService();
+  StudentIdDataProvider({StudentIdService? service, ApiRefreshPolicy? policy, DateTime Function()? clock})
+    : _studentIdService = service ?? StudentIdService(),
+      _refreshGate = ApiRefreshGate(
+        () => (policy ?? ApiRefreshPolicy.instance).intervalFor(ApiRefreshFeature.studentId),
+        clock: clock,
+      );
 
   static const _apiDeadline = Duration(seconds: 60);
   static const _imageDeadline = Duration(seconds: 30);
   final StudentIdService _studentIdService;
+  final ApiRefreshGate _refreshGate;
   final _name = _StudentIdRequest();
   final _profile = _StudentIdRequest();
   final _tsn = _StudentIdRequest();
@@ -67,8 +74,9 @@ class StudentIdDataProvider extends ChangeNotifier {
       _studentPhoto = null;
       _lastUpdated = null;
     }
+    if (!sameUser || !hasUsableContent) _refreshGate.reset();
     if (session != null) {
-      _refreshAll();
+      if (!_refreshAll()) notifyListeners();
     } else {
       notifyListeners();
     }
@@ -106,19 +114,21 @@ class StudentIdDataProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _refreshAll() {
+  bool _refreshAll({bool force = false}) {
+    if (!force && !_refreshGate.tryAcquire()) return false;
     _startTsn();
     _startProfile();
     _startName();
     if (!isPhotoLoading) _startPhotoMetadata();
     notifyListeners();
+    return true;
   }
 
   /// Explicit card reloads refresh every section while retaining cached content.
   void reload() {
     _onUserChanged();
     if (_disposed || _session == null) return;
-    _refreshAll();
+    _refreshAll(force: true);
   }
 
   Map<String, String> get _headers => {'Authorization': 'Bearer ${_session!.$2}'};
