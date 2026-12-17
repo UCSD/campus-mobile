@@ -1,59 +1,51 @@
-import 'package:campus_mobile_experimental/app_constants.dart';
-import 'package:campus_mobile_experimental/ui/common/container_view.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
+import 'package:campus_mobile_experimental/core/providers/parking.dart';
+import 'package:campus_mobile_experimental/ui/common/container_view.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-class ManageParkingView extends StatefulWidget {
-  @override
-  _ManageParkingViewState createState() => _ManageParkingViewState();
-}
-
-class _ManageParkingViewState extends State<ManageParkingView> {
+class ManageParkingView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return ContainerView(child: buildLocationsList(context));
-  }
-
-  Widget buildLocationsList(BuildContext context) {
-    const List<String> parkingType = ["Neighborhoods", "Parking Structures"];
-
-    List<Widget> listTiles = [];
-    for (int i = 0; i < parkingType.length; i++) {
-      listTiles.add(
-        ListTile(
-          title: Text(parkingType[i], style: Theme.of(context).textTheme.bodyMedium),
-          trailing: Icon(Icons.arrow_forward_ios, color: dotsSelectedColorLight, size: 18.0),
-          onTap: () {
-            if (i == 0) {
-              Navigator.pushNamed(context, RoutePaths.NEIGHBORHOODS_VIEW);
-            } else if (i == 1) {
-              Navigator.pushNamed(context, RoutePaths.PARKING_STRUCTURE_VIEW);
-            }
-          },
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8.0),
-      child: ListView(
-        shrinkWrap: true,
-        children: [
-          for (int i = 0; i < listTiles.length; i++) ...[
-            listTiles[i],
-            if (i != listTiles.length - 1)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                child: Divider(
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? listTileDividerColorDark
-                      : listTileDividerColorLight,
-                  thickness: 0.5,
-                  height: 0,
+    final parking = Provider.of<ParkingDataProvider>(context);
+    final groups = parking.getStructuresByNeighborhood();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return ContainerView(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: ListView(
+          physics: const BouncingScrollPhysics(),
+          children: [
+            for (final entry in groups.entries) ...[
+              if (entry.key != groups.keys.first)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Divider(color: isDark ? listTileDividerColorDark : listTileDividerColorLight),
+                ),
+              ListTile(
+                title: Semantics(
+                  header: true,
+                  child: Text(entry.key, style: isDark ? textSubheaderDark : textSubheaderLight),
                 ),
               ),
+              for (final model in entry.value)
+                ListTile(
+                  key: ValueKey(model.locationId),
+                  title: Text(model.locationName, style: Theme.of(context).textTheme.bodyMedium),
+                  trailing: Transform.scale(
+                    scale: 0.9,
+                    child: CupertinoSwitch(
+                      value: parking.parkingViewState[model.locationName] ?? false,
+                      activeTrackColor: toggleActiveColor,
+                      inactiveTrackColor: Colors.grey.shade400,
+                      onChanged: null,
+                    ),
+                  ),
+                ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
