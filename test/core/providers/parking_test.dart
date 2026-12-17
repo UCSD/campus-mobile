@@ -10,6 +10,51 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('structure grouping is empty before loading and does not fetch', () {
+    final provider = ParkingDataProvider();
+    addTearDown(provider.dispose);
+    expect(provider.getStructuresByNeighborhood(), isEmpty);
+    expect(provider.lastUpdated, isNull);
+  });
+
+  test('groups structures alphabetically without changing models or preferences', () async {
+    await _withParking((fixture) async {
+      fixture.lots = [
+        _Lot('Z', 'zebra', neighborhood: ' alpha '),
+        _Lot('B', 'Beta', neighborhood: 'Zulu'),
+        _Lot('A', ' Alpha ', neighborhood: 'alpha'),
+        _Lot('O', 'Unnamed neighborhood', neighborhood: '   '),
+        _Lot('L', 'Surface lot', neighborhood: 'Excluded', isStructure: false),
+      ];
+      fixture.user.userProfileModel.selectedParkingLots = {'zebra': true, 'Surface lot': true};
+      await fixture.fetch();
+      final models = fixture.provider.parkingModels;
+      final selections = Map<String, bool>.from(fixture.provider.parkingViewState);
+      final groups = fixture.provider.getStructuresByNeighborhood();
+
+      expect(groups.keys, ['alpha', 'Other', 'Zulu']);
+      expect(groups['alpha']!.map((model) => model.locationName), [' Alpha ', 'zebra']);
+      expect(groups['Other']!.single.locationId, 'O');
+      expect(groups['Zulu']!.single.locationId, 'B');
+      expect(fixture.provider.parkingModels, orderedEquals(models));
+      expect(models.first.neighborhood, ' alpha ');
+      expect(fixture.provider.parkingViewState, selections);
+      expect(fixture.user.userProfileModel.selectedParkingLots, {'zebra': true, 'Surface lot': true});
+      expect(fixture.provider.selectedLots, 2);
+      expect(fixture.statusRequestCount, 1);
+      expect(fixture.spotRequestCount, 1);
+    });
+  });
+
+  test('non-structures do not create empty sections', () async {
+    await _withParking((fixture) async {
+      fixture.lots = [_Lot('L', 'Surface lot', isStructure: false)];
+      await fixture.fetch();
+      expect(fixture.provider.getStructuresByNeighborhood(), isEmpty);
+      expect(fixture.provider.parkingModels, hasLength(1));
+    });
+  });
+
   test('full load fetches lots and spot types once and applies defaults', () async {
     await _withParking((fixture) async {
       await fixture.fetch();
@@ -313,10 +358,12 @@ class _ParkingFixture {
 }
 
 class _Lot {
-  _Lot(this.locationId, this.locationName);
+  _Lot(this.locationId, this.locationName, {this.neighborhood = 'Test Neighborhood', this.isStructure = true});
 
   final String locationId;
   final String locationName;
+  final String neighborhood;
+  final bool isStructure;
   int open = 10;
   int total = 100;
 
@@ -325,8 +372,8 @@ class _Lot {
     'LocationName': locationName,
     'LocationContext': 'Test Context',
     'LocationProvider': 'Indect',
-    'neighborhood': 'Test Neighborhood',
-    'isStructure': true,
+    'neighborhood': neighborhood,
+    'isStructure': isStructure,
     'Availability': {
       for (final spot in ['A', 'B', 'S']) spot: {'Open': open, 'Total': total},
     },

@@ -228,6 +228,21 @@ class ParkingDataProvider extends ChangeNotifier {
     return totalAndOpenSpots;
   }
 
+  Map<String, List<ParkingModel>> getStructuresByNeighborhood() {
+    final groups = <String, List<ParkingModel>>{};
+    for (final model in parkingModels) {
+      if (!model.isStructure) continue;
+      final neighborhood = model.neighborhood.trim();
+      groups.putIfAbsent(neighborhood.isEmpty ? 'Other' : neighborhood, () => []).add(model);
+    }
+    final neighborhoods = groups.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return {
+      for (final neighborhood in neighborhoods)
+        neighborhood: groups[neighborhood]!
+          ..sort((a, b) => a.locationName.toLowerCase().compareTo(b.locationName.toLowerCase())),
+    };
+  }
+
   Map<String, List<String>> getParkingMap() {
     Map<String, List<String>> parkingMap = {};
     List<String> neighborhoodsToSort = [];
