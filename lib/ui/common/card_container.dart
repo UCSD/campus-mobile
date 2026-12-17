@@ -19,6 +19,7 @@ class CardContainer extends StatelessWidget {
     this.actionButtonsPadding = const EdgeInsets.only(top: 16, bottom: 16, left: 8),
     this.footer,
     this.hideMenu = false,
+    this.usePopupMenu = false,
     this.cardId,
   }) : active = active ?? false,
        super(key: key);
@@ -35,6 +36,7 @@ class CardContainer extends StatelessWidget {
   /// optional parameters
   final Map<String, Function>? overFlowMenu;
   final bool hideMenu;
+  final bool usePopupMenu;
   final List<Widget>? actionButtons;
   final EdgeInsetsGeometry actionButtonsPadding;
   final Widget? footer;
@@ -152,6 +154,20 @@ class CardContainer extends StatelessWidget {
   }
 
   Widget buildMenuOptions(Map<String, Function> menuOptions) {
+    if (usePopupMenu) {
+      return PopupMenuButton<String>(
+        tooltip: '$titleText Card Menu',
+        icon: Icon(Icons.more_vert, color: dotsUnselectedColor, size: 36),
+        itemBuilder: (_) => [
+          for (final option in menuOptions.keys)
+            PopupMenuItem<String>(
+              value: option,
+              child: Text(option, style: TextStyle(color: dotsUnselectedColor)),
+            ),
+        ],
+        onSelected: onMenuItemPressed,
+      );
+    }
     List<DropdownMenuItem<String>> menu = [];
 
     menuOptions.forEach((menuOption, func) {

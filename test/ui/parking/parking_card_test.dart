@@ -254,6 +254,59 @@ void main() {
     expect(parking.refreshModes, [true, true]);
   });
 
+  testWidgets('enabled structures follow Manage Lots neighborhood and name order', (tester) async {
+    final parking = _ParkingProvider(
+      DateTime.now(),
+      lots: ['Gilman', 'Athena', 'First Ave', 'Theatre District', 'Zebra', 'Hopkins', 'Scholars', 'South'],
+      neighborhoods: {
+        'Theatre District': 'Eighth College',
+        'South': 'Health Sciences',
+        'Athena': 'Health Sciences East',
+        'First Ave': 'Hillcrest Medical',
+        'Hopkins': 'North Campus',
+        'Zebra': 'North Campus',
+        'Scholars': 'North Torrey Pines',
+        'Gilman': 'University Center',
+      },
+      disabledLots: {'Athena'},
+    );
+    await _showCard(tester, provider: parking);
+    const expected = ['Theatre District', 'South', 'First Ave', 'Hopkins', 'Zebra', 'Scholars', 'Gilman'];
+    for (var page = 0; page < expected.length; page++) {
+      expect(find.text(expected[page].toUpperCase()).hitTestable(), findsOneWidget);
+      final dots = tester.widget<DotsIndicator>(find.byType(DotsIndicator));
+      expect(dots.position, page.toDouble());
+      expect(dots.dotsCount, expected.length);
+      if (page < expected.length - 1) {
+        await tester.drag(find.byType(PageView), const Offset(-400, 0));
+        await tester.pumpAndSettle();
+      }
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('enabling an earlier structure inserts it first while preserving the viewed lot', (tester) async {
+    final parking = _ParkingProvider(
+      DateTime.now(),
+      lots: ['Gilman', 'South', 'Theatre District'],
+      neighborhoods: {'Theatre District': 'Eighth College', 'South': 'Health Sciences', 'Gilman': 'University Center'},
+      disabledLots: {'Theatre District'},
+    );
+    await _showCard(tester, provider: parking);
+    expect(find.text('SOUTH').hitTestable(), findsOneWidget);
+    expect(tester.widget<DotsIndicator>(find.byType(DotsIndicator)).position, 0);
+    parking.disabledLots.clear();
+    parking.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.text('SOUTH').hitTestable(), findsOneWidget);
+    expect(tester.widget<DotsIndicator>(find.byType(DotsIndicator)).position, 1);
+    await tester.drag(find.byType(PageView), const Offset(400, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('THEATRE DISTRICT').hitTestable(), findsOneWidget);
+    expect(tester.widget<DotsIndicator>(find.byType(DotsIndicator)).position, 0);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('page position survives losing a selected lot', (tester) async {
     final parking = _ParkingProvider(DateTime.now(), lots: ['Athena', 'Scholars']);
     await _showCard(tester, provider: parking);
@@ -291,7 +344,7 @@ void main() {
       await reload;
       await tester.pumpAndSettle();
 
-      final expectedPage = parking.lots.indexOf('South');
+      const expectedPage = 4;
       expect(tester.widget<PageView>(find.byType(PageView)).controller!.page!.round(), expectedPage);
       expect(tester.widget<DotsIndicator>(find.byType(DotsIndicator)).position, expectedPage.toDouble());
       expect(find.text('SOUTH').hitTestable(), findsOneWidget);
@@ -306,27 +359,23 @@ void main() {
     testWidgets('viewed lot survives a refresh to ${refreshedLots.join(', ')}', (tester) async {
       final parking = _ParkingProvider(DateTime.now(), lots: ['Athena', 'Scholars', 'Gilman']);
       await _showCard(tester, provider: parking);
-      await tester.drag(find.byType(PageView), const Offset(-400, 0));
-      await tester.pumpAndSettle();
+      for (var page = 0; page < 2; page++) {
+        await tester.drag(find.byType(PageView), const Offset(-400, 0));
+        await tester.pumpAndSettle();
+      }
       expect(find.text('SCHOLARS').hitTestable(), findsOneWidget);
 
       parking.lots.replaceRange(0, parking.lots.length, refreshedLots);
       parking.notifyListeners();
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<PageView>(find.byType(PageView)).controller!.page!.round(),
-        parking.lots.indexOf('Scholars'),
-      );
+      expect(tester.widget<PageView>(find.byType(PageView)).controller!.page!.round(), refreshedLots.length - 1);
       expect(find.text('SCHOLARS').hitTestable(), findsOneWidget);
 
       // A subsequent refresh must keep the same identity after the page moved.
       parking.lots.insert(0, parking.lots.removeLast());
       parking.notifyListeners();
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<PageView>(find.byType(PageView)).controller!.page!.round(),
-        parking.lots.indexOf('Scholars'),
-      );
+      expect(tester.widget<PageView>(find.byType(PageView)).controller!.page!.round(), refreshedLots.length - 1);
       expect(find.text('SCHOLARS').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -419,13 +468,18 @@ Future<void> _showCard(
 }
 
 class _ParkingProvider extends ParkingDataProvider {
-  _ParkingProvider(this.updatedAt, {List<String>? lots}) : lots = lots ?? ['Athena', 'Scholars'];
+  _ParkingProvider(this.updatedAt, {List<String>? lots, Map<String, String>? neighborhoods, Set<String>? disabledLots})
+    : lots = lots ?? ['Athena', 'Scholars'],
+      neighborhoods = neighborhoods ?? {},
+      disabledLots = disabledLots ?? {};
 
   DateTime? updatedAt;
   bool failed = false;
   bool loading = false;
   Completer<void>? reloadGate;
   final List<String> lots;
+  final Map<String, String> neighborhoods;
+  final Set<String> disabledLots;
   final refreshModes = <bool>[];
 
   @override
@@ -455,10 +509,12 @@ class _ParkingProvider extends ParkingDataProvider {
   String? get error => null;
 
   @override
-  List<ParkingModel> get parkingModels => [for (final lot in lots) _modelFor(lot)];
+  List<ParkingModel> get parkingModels => [
+    for (final lot in lots) _modelFor(lot)..neighborhood = neighborhoods[lot] ?? 'Health Sciences',
+  ];
 
   @override
-  Map<String, bool> get parkingViewState => {for (final lot in lots) lot: true};
+  Map<String, bool> get parkingViewState => {for (final lot in lots) lot: !disabledLots.contains(lot)};
 
   @override
   Map<String, bool> get spotTypesState => {'A': true, 'B': true, 'S': true};
