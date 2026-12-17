@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:campus_mobile_experimental/core/models/location.dart';
 import 'package:campus_mobile_experimental/core/providers/dining.dart';
+import 'package:campus_mobile_experimental/core/utils/api_refresh_policy.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
@@ -180,7 +181,7 @@ void main() {
         final provider = DiningDataProvider();
         addTearDown(provider.dispose);
         final validBody = fixture.body;
-        if (hasCachedData) await provider.fetchDiningLocations();
+        if (hasCachedData) await provider.fetchDiningLocations(force: true);
 
         final box = await Hive.openBox('DiningModel');
         final previousCache = box.get('DiningModel');
@@ -194,7 +195,7 @@ void main() {
         });
         fixture.body = jsonEncode(locations);
 
-        await provider.fetchDiningLocations();
+        await provider.fetchDiningLocations(force: true);
 
         expect(provider.hasData, isTrue);
         expect(provider.diningModels.map((model) => model.name), ['Fresh Commons', 'Unknown Coordinates']);
@@ -207,7 +208,7 @@ void main() {
 
         // Returning to the prior payload must replace the unserializable data.
         fixture.body = validBody;
-        await provider.fetchDiningLocations();
+        await provider.fetchDiningLocations(force: true);
         expect(provider.diningModels.single.name, 'Fresh Commons');
         expect(box.get('DiningModel'), isNotNull);
       });
@@ -305,14 +306,14 @@ void main() {
       final loadingStates = <bool>[];
       provider.addListener(() => loadingStates.add(provider.isLoading));
 
-      await provider.fetchDiningLocations();
+      await provider.fetchDiningLocations(force: true);
       final DateTime? firstUpdated = provider.lastUpdated;
       expect(firstUpdated, isNotNull);
       expect(loadingStates, [true, false]);
       loadingStates.clear();
 
       await Future<void>.delayed(const Duration(milliseconds: 5));
-      await provider.fetchDiningLocations();
+      await provider.fetchDiningLocations(force: true);
 
       expect(fixture.requestCount, 2);
       expect(provider.lastUpdated, firstUpdated);
@@ -327,10 +328,10 @@ void main() {
       fixture.responseGate = Completer<void>();
 
       final provider = DiningDataProvider();
-      final Future<void> first = provider.fetchDiningLocations();
+      final Future<void> first = provider.fetchDiningLocations(force: true);
       await fixture.requestStarted!.future.timeout(const Duration(seconds: 5));
 
-      final Future<void> second = provider.fetchDiningLocations();
+      final Future<void> second = provider.fetchDiningLocations(force: true);
       fixture.responseGate!.complete();
       await Future.wait([first, second]);
 
@@ -338,6 +339,36 @@ void main() {
       expect(provider.isLoading, isFalse);
       expect(provider.diningModels.single.name, 'Fresh Commons');
       provider.dispose();
+    });
+  });
+
+  test('automatic refreshes are limited to once every ten minutes and manual reloads bypass the limit', () async {
+    var now = DateTime(2026, 1, 1, 12);
+    await _withDiningServer((fixture) async {
+      final provider = DiningDataProvider(policy: ApiRefreshPolicy.forTesting(), clock: () => now);
+      addTearDown(provider.dispose);
+
+      await provider.fetchDiningLocations();
+      expect(fixture.requestCount, 1);
+
+      now = now.add(const Duration(minutes: 9, seconds: 59));
+      await provider.fetchDiningLocations();
+      expect(fixture.requestCount, 1);
+
+      now = now.add(const Duration(seconds: 1));
+      await provider.fetchDiningLocations();
+      expect(fixture.requestCount, 2);
+
+      now = now.add(const Duration(minutes: 1));
+      await provider.fetchDiningLocations(force: true);
+      expect(fixture.requestCount, 3);
+
+      await provider.fetchDiningLocations();
+      expect(fixture.requestCount, 3);
+
+      now = now.add(const Duration(minutes: 10));
+      await provider.fetchDiningLocations();
+      expect(fixture.requestCount, 4);
     });
   });
 }

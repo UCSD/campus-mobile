@@ -4,6 +4,7 @@ import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/core/models/dining.dart';
 import 'package:campus_mobile_experimental/core/models/location.dart';
 import 'package:campus_mobile_experimental/core/services/dining.dart';
+import 'package:campus_mobile_experimental/core/utils/api_refresh_policy.dart';
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:hive/hive.dart';
@@ -16,7 +17,12 @@ class DiningDataProvider extends ChangeNotifier {
   static const String cacheKey = 'DiningModel';
 
   // Set all filter types to true by default
-  DiningDataProvider() {
+  DiningDataProvider({DiningService? service, ApiRefreshPolicy? policy, DateTime Function()? clock})
+    : _diningService = service ?? DiningService(),
+      _refreshGate = ApiRefreshGate(
+        () => (policy ?? ApiRefreshPolicy.instance).intervalFor(ApiRefreshFeature.dining),
+        clock: clock,
+      ) {
     DiningConstants.PAYMENT_FILTER_TYPES.forEach((type) => _diningFilterTypeStates[type] = true);
   }
 
@@ -36,10 +42,12 @@ class DiningDataProvider extends ChangeNotifier {
   Map<String, DiningModel> _filteredDiningModels = {}; // Used for displaying filtered results
 
   /// SERVICES
-  var _diningService = DiningService();
+  final DiningService _diningService;
+  final ApiRefreshGate _refreshGate;
 
-  Future<void> fetchDiningLocations() async {
+  Future<void> fetchDiningLocations({bool force = false}) async {
     if (_isLoading) return;
+    if (!_refreshGate.tryAcquire(force: force)) return;
 
     _isLoading = true;
 
