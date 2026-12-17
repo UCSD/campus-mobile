@@ -4,8 +4,10 @@ import 'dart:io';
 
 import 'package:campus_mobile_experimental/core/providers/parking.dart';
 import 'package:campus_mobile_experimental/core/providers/user.dart';
+import 'package:campus_mobile_experimental/core/models/user_profile.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -53,6 +55,53 @@ void main() {
       expect(fixture.provider.getStructuresByNeighborhood(), isEmpty);
       expect(fixture.provider.parkingModels, hasLength(1));
     });
+  });
+
+  test('toggling persists through a Hive close and reopen and a full reload', () async {
+    await _withProfileCache(
+      () => _withParking((fixture) async {
+        fixture.user.userProfileModel.selectedParkingLots = {'Athena': false, 'Scholars': false};
+        await fixture.fetch();
+        fixture.provider.toggleLot('Scholars', 0);
+        await fixture.user.pendingSave;
+        expect(fixture.provider.selectedLots, 1);
+        expect(fixture.user.userProfileModel.selectedParkingLots, {'Athena': false, 'Scholars': true});
+
+        await Hive.box<UserProfileModel?>('UserProfileModel').close();
+        final reopened = await Hive.openBox<UserProfileModel?>('UserProfileModel');
+        final saved = reopened.get('UserProfileModel')!;
+        expect(saved.selectedParkingLots, {'Athena': false, 'Scholars': true});
+        await fixture.user.updateUserProfileModel(saved);
+        await fixture.fetch();
+        expect(fixture.provider.parkingViewState, {'Athena': false, 'Scholars': true});
+        expect(fixture.provider.selectedLots, 1);
+        expect(fixture.provider.getStructuresByNeighborhood().values.single, hasLength(2));
+      }),
+    );
+  });
+
+  test('real provider enforces the global limit and persists deselection and replacement', () async {
+    await _withProfileCache(
+      () => _withParking((fixture) async {
+        fixture.lots = [for (var i = 0; i < 11; i++) _Lot('Lot $i', 'Lot $i', neighborhood: i < 6 ? 'North' : 'South')];
+        fixture.user.userProfileModel.selectedParkingLots = {for (var i = 0; i < 11; i++) 'Lot $i': i < 10};
+        await fixture.fetch();
+        fixture.provider.toggleLot('Lot 10', 10);
+        await fixture.user.pendingSave;
+        expect(fixture.provider.parkingViewState['Lot 10'], isFalse);
+        expect(fixture.provider.selectedLots, 10);
+        fixture.provider.toggleLot('Lot 0', 10);
+        await fixture.user.pendingSave;
+        expect(fixture.provider.selectedLots, 9);
+        fixture.provider.toggleLot('Lot 10', 9);
+        await fixture.user.pendingSave;
+        expect(fixture.provider.selectedLots, 10);
+        final saved = Hive.box<UserProfileModel?>('UserProfileModel').get('UserProfileModel')!;
+        expect(saved.selectedParkingLots!['Lot 0'], isFalse);
+        expect(saved.selectedParkingLots!['Lot 10'], isTrue);
+        expect(fixture.provider.getStructuresByNeighborhood().keys, ['North', 'South']);
+      }),
+    );
   });
 
   test('full load fetches lots and spot types once and applies defaults', () async {
@@ -289,7 +338,7 @@ Future<void> _withParking(Future<void> Function(_ParkingFixture) verify) => Http
         'PARKING_SERVICE_API_ENDPOINT=http://127.0.0.1:${server.port}/parking\n'
         'SPOT_TYPES_ENDPOINT=http://127.0.0.1:${server.port}/spots',
   );
-  final user = UserDataProvider();
+  final user = _SavingUser();
   final fixture = _ParkingFixture(ParkingDataProvider()..userDataProvider = user, user);
   server.listen((request) async {
     final path = request.uri.path;
@@ -331,6 +380,7 @@ Future<void> _withParking(Future<void> Function(_ParkingFixture) verify) => Http
   try {
     await verify(fixture);
   } finally {
+    await user.pendingSave;
     fixture.provider.dispose();
     user.dispose();
     await server.close(force: true);
@@ -342,7 +392,7 @@ class _ParkingFixture {
   _ParkingFixture(this.provider, this.user);
 
   final ParkingDataProvider provider;
-  final UserDataProvider user;
+  final _SavingUser user;
   int statusCode = 200;
   int spotStatusCode = 200;
   int statusRequestCount = 0;
@@ -378,4 +428,23 @@ class _Lot {
       for (final spot in ['A', 'B', 'S']) spot: {'Open': open, 'Total': total},
     },
   };
+}
+
+Future<void> _withProfileCache(Future<void> Function() verify) async {
+  final directory = await Directory.systemTemp.createTemp('parking_profile_test_');
+  Hive.init(directory.path);
+  if (!Hive.isAdapterRegistered(2)) Hive.registerAdapter(UserProfileModelAdapter());
+  try {
+    await verify();
+  } finally {
+    await Hive.close();
+    await directory.delete(recursive: true);
+  }
+}
+
+class _SavingUser extends UserDataProvider {
+  Future? pendingSave;
+
+  @override
+  Future postUserProfile(UserProfileModel profile) => pendingSave = super.postUserProfile(profile);
 }

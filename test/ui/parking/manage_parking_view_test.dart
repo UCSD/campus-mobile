@@ -4,13 +4,16 @@ import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/parking.dart';
 import 'package:campus_mobile_experimental/core/providers/parking.dart';
 import 'package:campus_mobile_experimental/core/providers/bottom_nav.dart';
+import 'package:campus_mobile_experimental/core/providers/cards.dart';
 import 'package:campus_mobile_experimental/ui/navigator/top.dart';
 import 'package:campus_mobile_experimental/ui/parking/manage_parking_view.dart';
+import 'package:campus_mobile_experimental/ui/parking/parking_card.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 
 void main() {
   setUpAll(() async {
@@ -138,6 +141,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('blank neighborhoods display under Other without a trailing divider', (tester) async {
+    await _showView(tester, _ParkingProvider([_model('Athena', '   ')]));
+    expect(find.text('Other'), findsOneWidget);
+    expect(find.text('Athena'), findsOneWidget);
+    expect(find.byType(Divider), findsNothing);
+  });
+
+  testWidgets('Manage Lots selections update the mounted Parking Card and survive reopening', (tester) async {
+    final parking = _ParkingProvider([_model('Athena', 'Health Sciences')]);
+    await _showView(tester, parking, navigate: true, card: true);
+    expect(find.text('No Lots to Display'), findsOneWidget);
+    await tester.tap(find.text('Open Manage Lots'));
+    await tester.pumpAndSettle();
+    await tester.tap(_switchFinder('Athena'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('ATHENA').hitTestable(), findsOneWidget);
+    expect(find.text('No Lots to Display'), findsNothing);
+    await tester.tap(find.text('Open Manage Lots'));
+    await tester.pumpAndSettle();
+    expect(_switch(tester, 'Athena').value, isTrue);
+    await tester.tap(_switchFinder('Athena'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('No Lots to Display'), findsOneWidget);
+    expect(parking.toggleCalls, [('Athena', 0), ('Athena', 1)]);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('initial loading shows a spinner', (tester) async {
     await _showView(tester, _ParkingProvider([])..loading = true);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -200,18 +234,32 @@ Finder _switchFinder(String name) =>
 
 CupertinoSwitch _switch(WidgetTester tester, String name) => tester.widget<CupertinoSwitch>(_switchFinder(name));
 
-Future<void> _showView(WidgetTester tester, _ParkingProvider parking, {bool navigate = false}) async {
+Future<void> _showView(
+  WidgetTester tester,
+  _ParkingProvider parking, {
+  bool navigate = false,
+  bool card = false,
+}) async {
   tester.view.physicalSize = const Size(400, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   final appBar = CustomAppBar()..changeTitle(RoutePaths.MANAGE_PARKING_VIEW);
-  final navigation = BottomNavigationBarProvider()..currentIndex = NavigatorConstants.MAP_TAB;
+  final navigation = BottomNavigationBarProvider()
+    ..currentIndex = card ? NavigatorConstants.HOME_TAB : NavigatorConstants.MAP_TAB;
+  final cards = CardsDataProvider();
+  if (card) {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final interval = VisibilityDetectorController.instance.updateInterval;
+    VisibilityDetectorController.instance.updateInterval = Duration.zero;
+    addTearDown(() => VisibilityDetectorController.instance.updateInterval = interval);
+  }
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox());
     parking.dispose();
     appBar.dispose();
     navigation.dispose();
+    cards.dispose();
   });
   await tester.pumpWidget(
     MultiProvider(
@@ -219,16 +267,26 @@ Future<void> _showView(WidgetTester tester, _ParkingProvider parking, {bool navi
         ChangeNotifierProvider<ParkingDataProvider>.value(value: parking),
         ChangeNotifierProvider<CustomAppBar>.value(value: appBar),
         ChangeNotifierProvider<BottomNavigationBarProvider>.value(value: navigation),
+        ChangeNotifierProvider<CardsDataProvider>.value(value: cards),
       ],
       child: MaterialApp(
         theme: ThemeData(
           useMaterial3: false,
           fontFamily: 'Brix Sans',
-          textTheme: TextTheme(bodyMedium: bodyMediumLight),
+          textTheme: TextTheme(
+            titleLarge: cardTitleStyleLight,
+            titleMedium: titleMediumLight,
+            titleSmall: titleSmallLight,
+            bodyMedium: bodyMediumLight,
+            labelLarge: labelLargeStyleLight,
+          ),
         ),
-        home: navigate ? _navigationHome('Previous screen') : ManageParkingView(),
+        home: navigate ? _navigationHome('Previous screen', card: card) : ManageParkingView(),
         onGenerateRoute: (settings) => settings.name == RoutePaths.BOTTOM_NAVIGATION_BAR
-            ? MaterialPageRoute(settings: settings, builder: (_) => _navigationHome('Home'))
+            ? MaterialPageRoute(
+                settings: settings,
+                builder: (_) => _navigationHome('Home', card: card),
+              )
             : app_router.Router.generateRoute(settings),
       ),
     ),
@@ -236,16 +294,19 @@ Future<void> _showView(WidgetTester tester, _ParkingProvider parking, {bool navi
   await tester.pump();
 }
 
-Widget _navigationHome(String label) => Builder(
+Widget _navigationHome(String label, {bool card = false}) => Builder(
   builder: (context) => Scaffold(
-    body: Column(
-      children: [
-        Text(label),
-        TextButton(
-          onPressed: () => Navigator.pushNamed(context, RoutePaths.MANAGE_PARKING_VIEW),
-          child: const Text('Open Manage Lots'),
-        ),
-      ],
+    body: SingleChildScrollView(
+      child: Column(
+        children: [
+          Text(label),
+          TextButton(
+            onPressed: () => Navigator.pushNamed(context, RoutePaths.MANAGE_PARKING_VIEW),
+            child: const Text('Open Manage Lots'),
+          ),
+          if (card) Padding(padding: const EdgeInsets.all(8), child: ParkingCard()),
+        ],
+      ),
     ),
   ),
 );
@@ -259,6 +320,12 @@ class _ParkingProvider extends ParkingDataProvider {
   String? failure;
   int fetchCalls = 0;
   final toggleCalls = <(String, int)>[];
+
+  @override
+  DateTime get lastUpdated => DateTime.now();
+
+  @override
+  Future<void> refreshParkingLots({bool silent = false}) async {}
 
   @override
   void toggleLot(String location, int numSelected) {
