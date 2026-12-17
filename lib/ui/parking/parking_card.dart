@@ -99,10 +99,15 @@ class _ParkingCardState extends State<ParkingCard> with WidgetsBindingObserver {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
+  List<ParkingModel> get _selectedLots => _parkingDataProvider
+      .getStructuresByNeighborhood()
+      .values
+      .expand((models) => models)
+      .where((model) => _parkingDataProvider.parkingViewState[model.locationName] == true)
+      .toList();
+
   void _clampCurrentPage({int? page}) {
-    final lots = _parkingDataProvider.parkingModels
-        .where((model) => _parkingDataProvider.parkingViewState[model.locationName] == true)
-        .toList();
+    final lots = _selectedLots;
     final index = page ?? lots.indexWhere((model) => model.locationId == _currentLotId);
     if (index >= 0) _currentPage = index;
     final int maxPage = lots.isEmpty ? 0 : lots.length - 1;
@@ -187,11 +192,7 @@ class _ParkingCardState extends State<ParkingCard> with WidgetsBindingObserver {
 
   Widget buildParkingCard(BuildContext context) {
     try {
-      List<Widget> selectedLotsViews = [];
-      for (ParkingModel model in _parkingDataProvider.parkingModels) {
-        if (_parkingDataProvider.parkingViewState[model.locationName] == true)
-          selectedLotsViews.add(CircularParkingIndicators(model: model));
-      }
+      final selectedLotsViews = [for (final model in _selectedLots) CircularParkingIndicators(model: model)];
 
       if (selectedLotsViews.isEmpty) {
         return LayoutBuilder(
@@ -224,9 +225,7 @@ class _ParkingCardState extends State<ParkingCard> with WidgetsBindingObserver {
                   _clampCurrentPage(page: index);
                 });
               },
-              itemBuilder: (context, index) {
-                return selectedLotsViews[index];
-              },
+              itemBuilder: (context, index) => selectedLotsViews[index],
             ),
           ),
           DotsIndicator(

@@ -168,7 +168,6 @@ class ParkingDataProvider extends ChangeNotifier {
   void toggleSpotSelection(String spotKey, int spotsSelected) {
     try {
       selectedSpots = spotsSelected;
-      bool originalState = _selectedSpotTypesState[spotKey]!;
 
       if (selectedSpots < MAX_SELECTED_SPOTS) {
         _selectedSpotTypesState[spotKey] = !_selectedSpotTypesState[spotKey]!;
@@ -228,38 +227,19 @@ class ParkingDataProvider extends ChangeNotifier {
     return totalAndOpenSpots;
   }
 
-  Map<String, List<String>> getParkingMap() {
-    Map<String, List<String>> parkingMap = {};
-    List<String> neighborhoodsToSort = [];
-    for (ParkingModel model in _parkingService.data!) {
-      neighborhoodsToSort.add(model.neighborhood);
+  Map<String, List<ParkingModel>> getStructuresByNeighborhood() {
+    final groups = <String, List<ParkingModel>>{};
+    for (final model in parkingModels) {
+      if (!model.isStructure) continue;
+      final neighborhood = model.neighborhood.trim();
+      groups.putIfAbsent(neighborhood.isEmpty ? 'Other' : neighborhood, () => []).add(model);
     }
-    neighborhoodsToSort.sort();
-    for (String neighborhood in neighborhoodsToSort) {
-      List<String> val = [];
-      parkingMap[neighborhood] = val;
-    }
-
-    for (ParkingModel model in _parkingService.data!) {
-      parkingMap[model.neighborhood]!.add(model.locationName);
-    }
-    return parkingMap;
-  }
-
-  List<String> getStructures() {
-    List<String> structureMap = [];
-    for (ParkingModel model in _parkingService.data!) {
-      if (model.isStructure) structureMap.add(model.locationName);
-    }
-    return structureMap;
-  }
-
-  List<String> getLots() {
-    List<String> lotMap = [];
-    for (ParkingModel model in _parkingService.data!) {
-      if (model.isStructure == false) lotMap.add(model.locationName);
-    }
-    return lotMap;
+    final neighborhoods = groups.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return {
+      for (final neighborhood in neighborhoods)
+        neighborhood: groups[neighborhood]!
+          ..sort((a, b) => a.locationName.toLowerCase().compareTo(b.locationName.toLowerCase())),
+    };
   }
 
   /// SIMPLE SETTERS
