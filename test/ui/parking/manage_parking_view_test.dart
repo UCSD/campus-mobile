@@ -43,6 +43,48 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('initial loading shows a spinner', (tester) async {
+    await _showView(tester, _ParkingProvider([])..loading = true);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(ListView), findsNothing);
+    expect(find.text('No parking structures available.'), findsNothing);
+  });
+
+  testWidgets('empty data shows an empty state', (tester) async {
+    await _showView(tester, _ParkingProvider([]));
+    expect(find.text('No parking structures available.'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(Divider), findsNothing);
+  });
+
+  testWidgets('a response containing only non-structures shows an empty state', (tester) async {
+    await _showView(tester, _ParkingProvider([_model('Surface', 'North', isStructure: false)]));
+    expect(find.text('No parking structures available.'), findsOneWidget);
+    expect(find.byType(CupertinoSwitch), findsNothing);
+  });
+
+  testWidgets('cached structures remain visible while loading', (tester) async {
+    await _showView(tester, _ParkingProvider([_model('Athena', 'Health Sciences')])..loading = true);
+    expect(find.text('Athena'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets('errors take precedence over loading and Retry reloads through the provider', (tester) async {
+    final parking = _ParkingProvider([_model('Athena', 'Health Sciences')])
+      ..loading = true
+      ..failure = 'Unavailable';
+    await _showView(tester, parking);
+    expect(find.text('An error occurred, please try again.'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Athena'), findsNothing);
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    expect(parking.fetchCalls, 1);
+    expect(find.text('Retry'), findsNothing);
+    expect(find.text('Athena'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('rebuilds sections when provider models change', (tester) async {
     final parking = _ParkingProvider([_model('Athena', 'Health Sciences')]);
     await _showView(tester, parking);
@@ -98,6 +140,23 @@ class _ParkingProvider extends ParkingDataProvider {
 
   final List<ParkingModel> models;
   final Map<String, bool> states;
+  bool loading = false;
+  String? failure;
+  int fetchCalls = 0;
+
+  @override
+  bool get isLoading => loading;
+
+  @override
+  String? get error => failure;
+
+  @override
+  Future<void> fetchParkingData() async {
+    fetchCalls++;
+    loading = false;
+    failure = null;
+    notifyListeners();
+  }
 
   @override
   List<ParkingModel> get parkingModels => models;
