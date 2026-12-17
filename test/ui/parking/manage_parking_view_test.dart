@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_router.dart' as app_router;
 import 'package:campus_mobile_experimental/app_styles.dart';
@@ -10,6 +13,7 @@ import 'package:campus_mobile_experimental/ui/parking/manage_parking_view.dart';
 import 'package:campus_mobile_experimental/ui/parking/parking_card.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -19,9 +23,58 @@ void main() {
   setUpAll(() async {
     final fonts = FontLoader('Brix Sans')
       ..addFont(rootBundle.load('assets/fonts/HVD Fonts - BrixSansMedium.otf'))
+      ..addFont(rootBundle.load('assets/fonts/HVD Fonts - BrixSansMedium-Italic.otf'))
       ..addFont(rootBundle.load('assets/fonts/HVD Fonts - BrixSansBold.otf'));
     await fonts.load();
+    await (FontLoader('MaterialIcons')..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+    await (FontLoader(
+      'Refrigerator Deluxe',
+    )..addFont(rootBundle.load('assets/fonts/Refrigerator Deluxe Bold.otf'))).load();
   });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('narrow ${brightness.name} screen fits names and scrolls all sections together', (tester) async {
+      final parking = _ParkingProvider([
+        _model('Athena', 'Health Sciences East'),
+        _model('First Ave', 'Hillcrest Medical'),
+        _model('Gilman', 'University Center'),
+        _model('Hopkins', 'North Campus'),
+        _model('Scholars', 'North Torrey Pines'),
+        _model('South', 'Health Sciences'),
+        _model('Theatre District', 'Eighth College'),
+      ])..states['Athena'] = true;
+      await _showView(tester, parking, navigate: true, size: const Size(360, 640), brightness: brightness);
+      await tester.tap(find.text('Open Manage Lots'));
+      await tester.pumpAndSettle();
+      expect(find.text('Eighth College').hitTestable(), findsOneWidget);
+      expect(find.text('Done'), findsOneWidget);
+      expect(
+        tester.getRect(find.text('Theatre District')).right,
+        lessThanOrEqualTo(tester.getRect(_switchFinder('Theatre District')).left),
+      );
+      final divider = tester.widget<Divider>(find.byType(Divider).first);
+      expect(divider.color, brightness == Brightness.dark ? listTileDividerColorDark : listTileDividerColorLight);
+      final previewDirectory = Platform.environment['PARKING_PREVIEW_DIR'];
+      if (previewDirectory != null) {
+        await tester.runAsync(() async {
+          final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('parking-preview')));
+          final preview = await boundary.toImage(pixelRatio: 2);
+          final bytes = await preview.toByteData(format: ui.ImageByteFormat.png);
+          await Directory(previewDirectory).create(recursive: true);
+          await File('$previewDirectory/${brightness.name}.png').writeAsBytes(bytes!.buffer.asUint8List());
+          preview.dispose();
+        });
+      }
+      await tester.scrollUntilVisible(_switchFinder('Gilman'), 200);
+      expect(find.text('University Center').hitTestable(), findsOneWidget);
+      expect(find.text('Eighth College').hitTestable(), findsNothing);
+      await tester.tap(_switchFinder('Gilman'));
+      await tester.pumpAndSettle();
+      expect(_switch(tester, 'Gilman').value, isTrue);
+      expect(parking.states['Athena'], isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('displays expanded neighborhood sections with sorted structure switches', (tester) async {
     final parking = _ParkingProvider([
@@ -239,8 +292,10 @@ Future<void> _showView(
   _ParkingProvider parking, {
   bool navigate = false,
   bool card = false,
+  Size size = const Size(400, 900),
+  Brightness brightness = Brightness.light,
 }) async {
-  tester.view.physicalSize = const Size(400, 900);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -269,25 +324,30 @@ Future<void> _showView(
         ChangeNotifierProvider<BottomNavigationBarProvider>.value(value: navigation),
         ChangeNotifierProvider<CardsDataProvider>.value(value: cards),
       ],
-      child: MaterialApp(
-        theme: ThemeData(
-          useMaterial3: false,
-          fontFamily: 'Brix Sans',
-          textTheme: TextTheme(
-            titleLarge: cardTitleStyleLight,
-            titleMedium: titleMediumLight,
-            titleSmall: titleSmallLight,
-            bodyMedium: bodyMediumLight,
-            labelLarge: labelLargeStyleLight,
+      child: RepaintBoundary(
+        key: const ValueKey('parking-preview'),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            useMaterial3: false,
+            brightness: brightness,
+            fontFamily: 'Brix Sans',
+            textTheme: TextTheme(
+              titleLarge: cardTitleStyleLight,
+              titleMedium: titleMediumLight,
+              titleSmall: titleSmallLight,
+              bodyMedium: brightness == Brightness.dark ? bodyMediumDark : bodyMediumLight,
+              labelLarge: labelLargeStyleLight,
+            ),
           ),
+          home: navigate ? _navigationHome('Previous screen', card: card) : ManageParkingView(),
+          onGenerateRoute: (settings) => settings.name == RoutePaths.BOTTOM_NAVIGATION_BAR
+              ? MaterialPageRoute(
+                  settings: settings,
+                  builder: (_) => _navigationHome('Home', card: card),
+                )
+              : app_router.Router.generateRoute(settings),
         ),
-        home: navigate ? _navigationHome('Previous screen', card: card) : ManageParkingView(),
-        onGenerateRoute: (settings) => settings.name == RoutePaths.BOTTOM_NAVIGATION_BAR
-            ? MaterialPageRoute(
-                settings: settings,
-                builder: (_) => _navigationHome('Home', card: card),
-              )
-            : app_router.Router.generateRoute(settings),
       ),
     ),
   );

@@ -168,7 +168,6 @@ class ParkingDataProvider extends ChangeNotifier {
   void toggleSpotSelection(String spotKey, int spotsSelected) {
     try {
       selectedSpots = spotsSelected;
-      bool originalState = _selectedSpotTypesState[spotKey]!;
 
       if (selectedSpots < MAX_SELECTED_SPOTS) {
         _selectedSpotTypesState[spotKey] = !_selectedSpotTypesState[spotKey]!;
