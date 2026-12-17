@@ -4,7 +4,6 @@ import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_provider.dart';
 import 'package:campus_mobile_experimental/app_router.dart' as campusMobileRouter;
 import 'package:campus_mobile_experimental/app_styles.dart';
-import 'package:campus_mobile_experimental/ui/common/app_snack_bar.dart';
 import 'package:campus_mobile_experimental/core/models/authentication.dart';
 import 'package:campus_mobile_experimental/core/models/tgpt_models/chat_message_persistent.dart';
 import 'package:campus_mobile_experimental/core/models/user_profile.dart';
@@ -17,6 +16,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:google_maps_flutter_android/google_maps_flutter_android.dart';
 import 'package:google_maps_flutter_platform_interface/google_maps_flutter_platform_interface.dart';
+import 'package:arcgis_maps/arcgis_maps.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -38,6 +38,17 @@ void main() async {
 
     // dotenv loading
     await dotenv.load(isOptional: true);
+
+    // Uncomment to remove the "Licensed for Developer Use Only" watermark in the ESRI Map
+    // final esriApiKey = dotenv.env['ESRI_API_KEY'];
+    // if (esriApiKey != null && esriApiKey.isNotEmpty) {
+    //   ArcGISEnvironment.apiKey = esriApiKey;
+    // }
+    //
+    // final esriLicenseKey = dotenv.env['ESRI_LICENSE_KEY'];
+    // if (esriLicenseKey != null && esriLicenseKey.isNotEmpty) {
+    //   ArcGISEnvironment.setLicense(esriLicenseKey);
+    // }
 
     /// Enable crash analytics - https://firebase.flutter.dev/docs/crashlytics/usage#toggle-crashlytics-collection
     await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(true);
@@ -88,70 +99,13 @@ Future<void> clearHiveStorage() async {
 class CampusMobile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final lightTheme = ThemeData(
-      useMaterial3: false,
-      snackBarTheme: AppSnackBar.theme,
-      primaryColor: lightPrimaryColor,
-      textTheme: lightThemeText.copyWith(
-        titleLarge: cardTitleStyleLight,
-        titleMedium: titleMediumLight,
-        titleSmall: titleSmallLight,
-        bodyLarge: heading2StyleLight,
-        bodyMedium: bodyMediumLight,
-        bodySmall: descriptiveTextSmallLight,
-        labelLarge: labelLargeStyleLight,
-        labelMedium: labelMediumStyleLight,
-        headlineMedium: headlineMediumLight,
-      ),
-      iconTheme: lightIconTheme,
-      appBarTheme: lightAppBarTheme,
-      listTileTheme: lightListTileTheme,
-      colorScheme: ColorScheme.fromSwatch(
-        primarySwatch: ColorPrimary,
-      ).copyWith(surface: lightButtonColor, brightness: Brightness.light),
-      bottomNavigationBarTheme: BottomNavigationBarThemeData(
-        unselectedItemColor: unselectedIconLightColor,
-        selectedItemColor: Colors.white,
-        backgroundColor: bottomTabBarColorLight,
-      ),
-    );
-
-    final darkTheme = ThemeData(
-      useMaterial3: false,
-      snackBarTheme: AppSnackBar.theme,
-      primaryColor: darkPrimaryColor,
-      textTheme: darkThemeText.copyWith(
-        titleLarge: cardTitleStyleDark,
-        titleMedium: titleMediumDark,
-        titleSmall: titleSmallDark,
-        bodyLarge: heading2StyleDark,
-        bodyMedium: bodyMediumDark,
-        bodySmall: descriptiveTextSmallDark,
-        labelLarge: labelLargeStyleDark,
-        labelMedium: labelMediumStyleDark,
-        headlineMedium: headlineMediumDark,
-      ),
-      iconTheme: darkIconTheme,
-      appBarTheme: darkAppBarTheme,
-      unselectedWidgetColor: darkAccentColor,
-      listTileTheme: darkListTileTheme,
-      colorScheme: ColorScheme.fromSwatch(
-        primarySwatch: ColorPrimary,
-      ).copyWith(surface: darkButtonColor, brightness: Brightness.dark),
-      bottomNavigationBarTheme: BottomNavigationBarThemeData(
-        unselectedItemColor: unselectedIconDarkColor,
-        selectedItemColor: Colors.white,
-        backgroundColor: bottomTabBarColorDark,
-      ),
-    );
-
     return MultiProvider(
       providers: providers,
       child: GetMaterialApp(
         debugShowCheckedModeBanner: true,
         title: 'UC San Diego',
-        theme: lightTheme.copyWith(colorScheme: lightTheme.colorScheme.copyWith(secondary: darkAccentColor)),
-        darkTheme: darkTheme.copyWith(colorScheme: darkTheme.colorScheme.copyWith(secondary: lightAccentColor)),
+        theme: campusMobileLightTheme,
+        darkTheme: campusMobileDarkTheme,
         themeMode: ThemeMode.system,
         initialRoute: showOnboardingScreen ? RoutePaths.ONBOARDING_LOGIN : RoutePaths.BOTTOM_NAVIGATION_BAR,
         onGenerateRoute: campusMobileRouter.Router.generateRoute,
