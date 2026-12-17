@@ -50,16 +50,18 @@ void main() {
         .load();
   });
 
-  testWidgets('front flip is below affiliation at the right edge and names its destination', (tester) async {
+  testWidgets('front flip occupies the lower-right content area and names its destination', (tester) async {
     final semantics = tester.ensureSemantics();
     await showCard(tester, TestStudentId());
-    final toggle = find.widgetWithText(TextButton, 'tap to flip');
+    final toggle = find.byKey(const ValueKey('student-id-flip'));
     final photo = tester.getRect(find.byKey(const ValueKey('student-id-photo')));
     final affiliation = tester.getRect(find.text('Graduate Division'));
-    expect(tester.getRect(toggle).top, greaterThanOrEqualTo(affiliation.bottom));
-    expect(tester.getRect(toggle).right, closeTo(affiliation.right, 0.1));
+    expect(tester.getRect(toggle).overlaps(affiliation), isFalse);
+    expect(tester.getRect(toggle).right, closeTo(tester.getRect(find.byType(Divider)).right, 0.1));
     expect(tester.getRect(toggle).left, greaterThan(photo.right));
+    expect(tester.getRect(toggle).bottom, greaterThanOrEqualTo(photo.bottom));
     expect(tester.getSize(toggle).height, greaterThanOrEqualTo(48));
+    expect(find.byIcon(Icons.swap_horiz), findsOneWidget);
     expect(find.bySemanticsLabel('Show back of Student ID'), findsOneWidget);
     expect(find.text('Sample Student'), findsOneWidget);
     expect(find.text('Computer Science'), findsOneWidget);
@@ -68,16 +70,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Show front of Student ID'), findsOneWidget);
     expect(find.text('Sample Student'), findsNothing);
-    await tester.tap(find.text('tap to flip'));
+    await tester.tap(find.text('Flip'));
     await tester.pumpAndSettle();
     expect(find.text('Sample Student'), findsOneWidget);
     expect(tester.takeException(), isNull);
     semantics.dispose();
   });
 
+  testWidgets('front flip uses the bottom of the photo area when details are short', (tester) async {
+    final student = TestStudentId()
+      ..profile.classificationType = ''
+      ..profile.collegeCurrent = '';
+    await showCard(tester, student);
+    final photo = tester.getRect(find.byKey(const ValueKey('student-id-photo')));
+    final flip = tester.getRect(find.byKey(const ValueKey('student-id-flip')));
+    expect(flip.bottom, closeTo(photo.bottom, 0.1));
+    expect(flip.overlaps(tester.getRect(find.text('Computer Science'))), isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('back barcode opens the accessible scanning dialog', (tester) async {
     await showCard(tester, TestStudentId());
-    await tester.tap(find.text('tap to flip'));
+    await tester.tap(find.text('Flip'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('student-id-inline-barcode')), findsOneWidget);
     await tester.tap(find.text('tap for easier scanning'));
@@ -94,7 +108,7 @@ void main() {
     final student = TestStudentId()..profile.barcode = '';
     await showCard(tester, student);
     expect(find.text('Barcode unavailable'), findsNothing);
-    await tester.tap(find.text('tap to flip'));
+    await tester.tap(find.text('Flip'));
     await tester.pumpAndSettle();
     expect(find.text('Barcode unavailable'), findsOneWidget);
     expect(find.byKey(const ValueKey('student-id-tsn')), findsOneWidget);
@@ -111,7 +125,7 @@ void main() {
       ..profile.tsn = ''
       ..tsnLoading = true;
     await showCard(tester, student);
-    await tester.tap(find.text('tap to flip'));
+    await tester.tap(find.text('Flip'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Loading...', findRichText: true), findsOneWidget);
     expect(find.text('Retry TSN'), findsNothing);
@@ -135,10 +149,10 @@ void main() {
     testWidgets('back positions fit ${variant.$3} columns at ${variant.$1}px and ${variant.$2} scale', (tester) async {
       await showCard(tester, TestStudentId(), width: variant.$1, scale: variant.$2, dark: variant.$2 > 1);
       final affiliation = tester.getRect(find.text('Graduate Division'));
-      final frontFlip = tester.getRect(find.widgetWithText(TextButton, 'tap to flip'));
-      expect(frontFlip.top, greaterThanOrEqualTo(affiliation.bottom));
-      expect(frontFlip.right, closeTo(affiliation.right, 0.1));
-      await tester.tap(find.text('tap to flip'));
+      final frontFlip = tester.getRect(find.byKey(const ValueKey('student-id-flip')));
+      expect(frontFlip.overlaps(affiliation), isFalse);
+      expect(frontFlip.right, closeTo(tester.getRect(find.byType(Divider)).right, 0.1));
+      await tester.tap(find.text('Flip'));
       await tester.pumpAndSettle();
       final names = [
         'UC San Diego Police',
@@ -171,10 +185,10 @@ void main() {
         expect(tsn.top, greaterThan(lifeline.bottom));
       }
       expect(find.text('tritoncash.ucsd.edu'), findsNothing);
-      expect(find.text('tap to flip'), findsOneWidget);
-      final flip = tester.getRect(find.widgetWithText(TextButton, 'tap to flip'));
+      expect(find.text('Flip'), findsOneWidget);
+      final flip = tester.getRect(find.byKey(const ValueKey('student-id-flip')));
       expect(flip.left, greaterThan(barcode.right));
-      expect(flip.center.dy, closeTo(barcode.center.dy, 0.1));
+      expect(flip.bottom, closeTo(barcode.bottom, 0.1));
       for (final element in find.byType(RichText).evaluate()) {
         final paragraph = element.renderObject;
         if (paragraph is RenderParagraph)
@@ -186,15 +200,15 @@ void main() {
 
   testWidgets('back flip is beside the barcode and returns to the front', (tester) async {
     await showCard(tester, TestStudentId());
-    await tester.tap(find.text('tap to flip'));
+    await tester.tap(find.text('Flip'));
     await tester.pumpAndSettle();
     expect(find.text('tritoncash.ucsd.edu'), findsNothing);
     final barcode = tester.getRect(find.byKey(const ValueKey('student-id-inline-barcode')));
-    final flip = tester.getRect(find.text('tap to flip'));
+    final flip = tester.getRect(find.byKey(const ValueKey('student-id-flip')));
     expect(flip.left, greaterThan(barcode.right));
-    expect(flip.center.dy, closeTo(barcode.center.dy, 0.1));
-    await tester.ensureVisible(find.text('tap to flip'));
-    await tester.tap(find.text('tap to flip'));
+    expect(flip.bottom, closeTo(barcode.bottom, 0.1));
+    await tester.ensureVisible(find.text('Flip'));
+    await tester.tap(find.text('Flip'));
     await tester.pumpAndSettle();
     expect(find.text('Sample Student'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -206,7 +220,7 @@ void main() {
         ..nameAvailable = false
         ..profile = StudentIdProfileModel(tsn: tsn);
       await showCard(tester, student);
-      await tester.tap(find.text('tap to flip'));
+      await tester.tap(find.text('Flip'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('student-id-tsn')), findsOneWidget);
       expect(find.byKey(const ValueKey('student-id-contacts')), findsOneWidget);
@@ -219,7 +233,7 @@ void main() {
   testWidgets('scanning dialog stops displaying barcode after a session change', (tester) async {
     final student = TestStudentId();
     await showCard(tester, student);
-    await tester.tap(find.text('tap to flip'));
+    await tester.tap(find.text('Flip'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('tap for easier scanning'));
     await tester.tap(find.text('tap for easier scanning'));
@@ -238,7 +252,7 @@ void main() {
       await showCard(tester, TestStudentId());
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-      await tester.tap(find.text('tap to flip'));
+      await tester.tap(find.text('Flip'));
       await tester.pumpAndSettle();
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
@@ -251,7 +265,7 @@ void main() {
   for (final size in [const Size(320, 900), const Size(900, 500)]) {
     testWidgets('scanning dialog fits ${size.width}x${size.height}', (tester) async {
       await showCard(tester, TestStudentId(), width: size.width, height: size.height);
-      await tester.tap(find.text('tap to flip'));
+      await tester.tap(find.text('Flip'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('tap for easier scanning'));
       await tester.tap(find.text('tap for easier scanning'));
@@ -274,22 +288,34 @@ void main() {
       expect(contrast(bodyColor, background), greaterThanOrEqualTo(4.5));
       expect(contrast(expectedLink, background), greaterThanOrEqualTo(4.5));
       final affiliation = tester.getRect(find.text('Graduate Division'));
-      final frontFlip = tester.getRect(find.widgetWithText(TextButton, 'tap to flip'));
-      expect(frontFlip.top, greaterThanOrEqualTo(affiliation.bottom));
-      expect(frontFlip.right, closeTo(affiliation.right, 0.1));
+      final frontFlip = tester.getRect(find.byKey(const ValueKey('student-id-flip')));
+      expect(frontFlip.overlaps(affiliation), isFalse);
+      expect(frontFlip.right, closeTo(tester.getRect(find.byType(Divider)).right, 0.1));
+      final flipButton = tester.widget<OutlinedButton>(find.byKey(const ValueKey('student-id-flip')));
+      final flipStyle = flipButton.style!;
+      final flipForeground = flipStyle.foregroundColor!.resolve({})!;
+      final flipBackground = flipStyle.backgroundColor!.resolve({})!;
+      expect(flipForeground, dark ? darkPrimaryColor2 : lightPrimaryColor);
+      expect(flipBackground, background);
+      expect(contrast(flipForeground, flipBackground), greaterThanOrEqualTo(4.5));
+      expect(contrast(flipStyle.side!.resolve({})!.color, flipBackground), greaterThanOrEqualTo(3));
+      expect(flipStyle.textStyle!.resolve({})!.decoration, isNot(TextDecoration.underline));
+      final cardSurface = find.descendant(of: find.byType(Card), matching: find.byType(Material)).first;
+      expect(tester.getRect(cardSurface).bottom - frontFlip.bottom, closeTo(8, 0.1));
       await capturePreview(tester, '${dark ? 'dark' : 'light'}-front');
-      await tester.tap(find.text('tap to flip'));
+      await tester.tap(find.text('Flip'));
       await tester.pumpAndSettle();
-      for (final label in ['tap to flip', 'tap for easier scanning', 'Retry TSN']) {
+      for (final label in ['tap for easier scanning', 'Retry TSN']) {
         final button = tester.widget<TextButton>(find.widgetWithText(TextButton, label));
         expect(button.style!.foregroundColor!.resolve({}), expectedLink);
         expect(button.style!.textStyle!.resolve({})!.fontSize, 14);
         expect(tester.getSize(find.widgetWithText(TextButton, label)).height, greaterThanOrEqualTo(48));
       }
-      final flip = tester.getRect(find.text('tap to flip'));
+      final flip = tester.getRect(find.byKey(const ValueKey('student-id-flip')));
       final barcodeRect = tester.getRect(find.byKey(const ValueKey('student-id-inline-barcode')));
       expect(flip.left, greaterThan(barcodeRect.right));
-      expect(flip.center.dy, closeTo(barcodeRect.center.dy, 0.1));
+      expect(flip.bottom, closeTo(barcodeRect.bottom, 0.1));
+      expect(tester.getRect(cardSurface).bottom - flip.bottom, closeTo(16, 0.1));
       final divider = tester.widget<Divider>(find.byType(Divider));
       expect(divider.color, dark ? listTileDividerColorDark : listTileDividerColorLight);
       final barcode = tester.widget<Container>(find.byKey(const ValueKey('student-id-inline-barcode')));

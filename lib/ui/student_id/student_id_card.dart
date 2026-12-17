@@ -101,7 +101,7 @@ class _StudentIdCardState extends State<StudentIdCard> {
 
     return CardContainer(
       cardId: CARD_ID,
-      actionButtonsPadding: const EdgeInsets.only(top: 8, bottom: 8, left: 8),
+      actionButtonsPadding: EdgeInsets.only(top: showBack ? 8 : 0, bottom: 8, left: 8),
       active: context.select((CardsDataProvider p) => p.cardStates[CARD_ID] ?? false),
       hide: () => Provider.of<CardsDataProvider>(context, listen: false).toggleCard(CARD_ID),
       reload: () => Provider.of<StudentIdDataProvider>(context, listen: false).fetchData(),
@@ -148,58 +148,99 @@ class _StudentIdCardState extends State<StudentIdCard> {
     final profileModel = studentId.studentIdProfileModel;
     final hasMajor = profileModel.major.isNotEmpty;
     final hasCollege = profileModel.collegeCurrent.isNotEmpty;
+    final canFlip = studentId.hasAuthenticatedSession || studentId.hasUsableContent;
     return LayoutBuilder(
-      builder: (context, constraints) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildPhoto(studentId, constraints.maxWidth),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (studentId.hasName || !studentId.isNameLoading) _buildName(nameModel),
-                if (studentId.isNameLoading) _sectionLoading('Loading name'),
-                if (profileModel.classificationType.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  _buildClassificationTitle(profileModel),
-                ],
-                if (hasMajor || hasCollege)
-                  Divider(
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? listTileDividerColorDark
-                        : listTileDividerColorLight,
-                    thickness: 1,
-                    height: 16,
-                  ),
-                if (hasMajor) _buildMajorName(profileModel),
-                if (hasCollege) ...[if (hasMajor) const SizedBox(height: 4), _buildCollegeName(profileModel)],
-                if (studentId.isProfileLoading) _sectionLoading('Loading profile'),
-                if (studentId.hasAuthenticatedSession || studentId.hasUsableContent) ...[
-                  const SizedBox(height: 4),
-                  Align(alignment: Alignment.centerRight, child: _buildToggle(context)),
-                ],
-              ],
-            ),
+      builder: (context, constraints) {
+        final detailsWidth = constraints.maxWidth - _photoWidth(constraints.maxWidth) - 12;
+        final inlineFlip = detailsWidth >= MediaQuery.textScalerOf(context).scale(120) + 80;
+        final affiliation = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (hasMajor) _buildMajorName(profileModel),
+            if (hasCollege) ...[if (hasMajor) const SizedBox(height: 4), _buildCollegeName(profileModel)],
+            if (studentId.isProfileLoading) _sectionLoading('Loading profile'),
+          ],
+        );
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(alignment: Alignment.topLeft, widthFactor: 1, child: _buildPhoto(studentId, constraints.maxWidth)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (studentId.hasName || !studentId.isNameLoading) _buildName(nameModel),
+                    if (studentId.isNameLoading) _sectionLoading('Loading name'),
+                    if (profileModel.classificationType.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      _buildClassificationTitle(profileModel),
+                    ],
+                    if (hasMajor || hasCollege)
+                      Divider(
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? listTileDividerColorDark
+                            : listTileDividerColorLight,
+                        thickness: 1,
+                        height: 16,
+                      ),
+                    Expanded(
+                      child: inlineFlip
+                          ? Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(child: affiliation),
+                                if (canFlip) ...[
+                                  const SizedBox(width: 12),
+                                  Align(alignment: Alignment.bottomRight, child: _buildToggle(context)),
+                                ],
+                              ],
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                affiliation,
+                                const Spacer(),
+                                if (canFlip)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Align(alignment: Alignment.bottomRight, child: _buildToggle(context)),
+                                  ),
+                              ],
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _buildToggle(BuildContext context) => TextButton(
-    style: _linkButtonStyle(context),
-    onPressed: () => setState(() => showBack = !showBack),
-    child: Text(
-      'tap to flip',
-      semanticsLabel: showBack ? 'Show front of Student ID' : 'Show back of Student ID',
-      textAlign: TextAlign.center,
-      style: (Theme.of(context).brightness == Brightness.dark ? linkTextDark : linkTextLight).copyWith(
-        fontSize: 14,
-        height: 1.3,
+  Widget _buildToggle(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return OutlinedButton.icon(
+      key: const ValueKey('student-id-flip'),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: isDark ? darkPrimaryColor2 : lightPrimaryColor,
+        backgroundColor: isDark ? darkPrimaryBgColor : lightAccentColor,
+        side: BorderSide(color: isDark ? linkTextColorDark : linkTextColorLight),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        minimumSize: const Size(64, 36),
+        tapTargetSize: MaterialTapTargetSize.padded,
+        visualDensity: VisualDensity.standard,
+        textStyle: const TextStyle(fontFamily: 'Brix Sans', fontSize: 14, fontWeight: FontWeight.w500, height: 1.3),
       ),
-    ),
-  );
+      onPressed: () => setState(() => showBack = !showBack),
+      icon: const Icon(Icons.swap_horiz, size: 20),
+      label: Text('Flip', semanticsLabel: showBack ? 'Show front of Student ID' : 'Show back of Student ID'),
+    );
+  }
 
   ButtonStyle _linkButtonStyle(BuildContext context) => TextButton.styleFrom(
     foregroundColor: Theme.of(context).brightness == Brightness.dark ? linkTextColorDark : linkTextColorLight,
@@ -286,7 +327,7 @@ class _StudentIdCardState extends State<StudentIdCard> {
           child: const Text('tap for easier scanning', style: TextStyle(decoration: TextDecoration.underline)),
         ),
       Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
             child: studentId.hasBarcode
@@ -301,7 +342,7 @@ class _StudentIdCardState extends State<StudentIdCard> {
           ),
           if (studentId.hasAuthenticatedSession || studentId.hasUsableContent) ...[
             const SizedBox(width: 12),
-            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 112), child: _buildToggle(context)),
+            _buildToggle(context),
           ],
         ],
       ),
@@ -354,7 +395,7 @@ class _StudentIdCardState extends State<StudentIdCard> {
   );
 
   Widget _buildPhoto(StudentIdDataProvider studentId, double availableWidth) {
-    final width = (availableWidth * 0.30).clamp(0.0, 120.0);
+    final width = _photoWidth(availableWidth);
     return SizedBox(
       key: const ValueKey('student-id-photo'),
       width: width,
@@ -378,6 +419,8 @@ class _StudentIdCardState extends State<StudentIdCard> {
       ),
     );
   }
+
+  double _photoWidth(double availableWidth) => (availableWidth * 0.30).clamp(0.0, 120.0);
 
   Widget _buildName(StudentIdNameModel nameModel) => Text(
     nameModel.displayName.isNotEmpty ? nameModel.displayName : 'Name unavailable',
