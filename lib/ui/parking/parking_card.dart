@@ -7,6 +7,7 @@ import 'package:campus_mobile_experimental/core/models/parking.dart';
 import 'package:campus_mobile_experimental/core/providers/bottom_nav.dart';
 import 'package:campus_mobile_experimental/core/providers/cards.dart';
 import 'package:campus_mobile_experimental/core/providers/parking.dart';
+import 'package:campus_mobile_experimental/core/utils/api_refresh_policy.dart';
 import 'package:campus_mobile_experimental/ui/common/action_button.dart';
 import 'package:campus_mobile_experimental/ui/common/action_link.dart';
 import 'package:campus_mobile_experimental/ui/common/card_container.dart';
@@ -24,7 +25,7 @@ class ParkingCard extends StatefulWidget {
 
 class _ParkingCardState extends State<ParkingCard> with WidgetsBindingObserver {
   static const CARD_ID = 'parking';
-  static const _refreshInterval = Duration(seconds: 90);
+  Duration get _refreshInterval => ApiRefreshPolicy.instance.intervalFor(ApiRefreshFeature.parking);
 
   late ParkingDataProvider _parkingDataProvider;
   late CardsDataProvider _cardsDataProvider;
@@ -129,7 +130,7 @@ class _ParkingCardState extends State<ParkingCard> with WidgetsBindingObserver {
       cardId: CARD_ID,
       titleText: CardTitleConstants.TITLE_MAP[CARD_ID]!,
       isLoading: _parkingDataProvider.isLoading,
-      reload: () => {_parkingDataProvider.fetchParkingData()},
+      reload: () => {_parkingDataProvider.fetchParkingData(force: true)},
       errorText: _parkingDataProvider.error,
       child: () => buildParkingCard(context),
       active: _cardsDataProvider.cardStates[CARD_ID] ?? false,
