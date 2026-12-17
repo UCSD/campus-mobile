@@ -158,7 +158,7 @@ class Router {
       case RoutePaths.MANAGE_PARKING_VIEW:
         return MaterialPageRoute(
           builder: (context) {
-            Provider.of<CustomAppBar>(context).changeTitle(settings.name);
+            Provider.of<CustomAppBar>(context).changeTitle(settings.name, done: true);
             return ManageParkingView();
           },
         );

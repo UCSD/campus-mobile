@@ -1,7 +1,9 @@
 import 'package:campus_mobile_experimental/app_constants.dart';
+import 'package:campus_mobile_experimental/app_router.dart' as app_router;
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/parking.dart';
 import 'package:campus_mobile_experimental/core/providers/parking.dart';
+import 'package:campus_mobile_experimental/core/providers/bottom_nav.dart';
 import 'package:campus_mobile_experimental/ui/navigator/top.dart';
 import 'package:campus_mobile_experimental/ui/parking/manage_parking_view.dart';
 import 'package:flutter/cupertino.dart';
@@ -98,6 +100,44 @@ void main() {
     expect(parking.states['Athena'], isFalse);
   });
 
+  testWidgets('Manage Lots opens the grouped route directly and Back pops it', (tester) async {
+    final parking = _ParkingProvider([_model('Athena', 'Health Sciences')]);
+    await _showView(tester, parking, navigate: true);
+    await tester.tap(find.text('Open Manage Lots'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ManageParkingView), findsOneWidget);
+    expect(find.text('MANAGE LOTS'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Athena'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Previous screen'), findsOneWidget);
+    expect(find.byType(ManageParkingView), findsNothing);
+    expect(parking.fetchCalls, 0);
+  });
+
+  testWidgets('Done selects Home and clears the route stack without saving again', (tester) async {
+    final parking = _ParkingProvider([_model('Athena', 'Health Sciences')]);
+    await _showView(tester, parking, navigate: true);
+    await tester.tap(find.text('Open Manage Lots'));
+    await tester.pumpAndSettle();
+    await tester.tap(_switchFinder('Athena'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('Home'), findsOneWidget);
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    expect(navigator.canPop(), isFalse);
+    final context = tester.element(find.text('Home'));
+    expect(context.read<BottomNavigationBarProvider>().currentIndex, NavigatorConstants.HOME_TAB);
+    expect(parking.toggleCalls, [('Athena', 0)]);
+    expect(parking.fetchCalls, 0);
+    await tester.tap(find.text('Open Manage Lots'));
+    await tester.pumpAndSettle();
+    expect(_switch(tester, 'Athena').value, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('initial loading shows a spinner', (tester) async {
     await _showView(tester, _ParkingProvider([])..loading = true);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -160,22 +200,25 @@ Finder _switchFinder(String name) =>
 
 CupertinoSwitch _switch(WidgetTester tester, String name) => tester.widget<CupertinoSwitch>(_switchFinder(name));
 
-Future<void> _showView(WidgetTester tester, _ParkingProvider parking) async {
+Future<void> _showView(WidgetTester tester, _ParkingProvider parking, {bool navigate = false}) async {
   tester.view.physicalSize = const Size(400, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   final appBar = CustomAppBar()..changeTitle(RoutePaths.MANAGE_PARKING_VIEW);
+  final navigation = BottomNavigationBarProvider()..currentIndex = NavigatorConstants.MAP_TAB;
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox());
     parking.dispose();
     appBar.dispose();
+    navigation.dispose();
   });
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ChangeNotifierProvider<ParkingDataProvider>.value(value: parking),
         ChangeNotifierProvider<CustomAppBar>.value(value: appBar),
+        ChangeNotifierProvider<BottomNavigationBarProvider>.value(value: navigation),
       ],
       child: MaterialApp(
         theme: ThemeData(
@@ -183,12 +226,29 @@ Future<void> _showView(WidgetTester tester, _ParkingProvider parking) async {
           fontFamily: 'Brix Sans',
           textTheme: TextTheme(bodyMedium: bodyMediumLight),
         ),
-        home: ManageParkingView(),
+        home: navigate ? _navigationHome('Previous screen') : ManageParkingView(),
+        onGenerateRoute: (settings) => settings.name == RoutePaths.BOTTOM_NAVIGATION_BAR
+            ? MaterialPageRoute(settings: settings, builder: (_) => _navigationHome('Home'))
+            : app_router.Router.generateRoute(settings),
       ),
     ),
   );
   await tester.pump();
 }
+
+Widget _navigationHome(String label) => Builder(
+  builder: (context) => Scaffold(
+    body: Column(
+      children: [
+        Text(label),
+        TextButton(
+          onPressed: () => Navigator.pushNamed(context, RoutePaths.MANAGE_PARKING_VIEW),
+          child: const Text('Open Manage Lots'),
+        ),
+      ],
+    ),
+  ),
+);
 
 class _ParkingProvider extends ParkingDataProvider {
   _ParkingProvider(this.models) : states = {for (final model in models) model.locationName: false};
