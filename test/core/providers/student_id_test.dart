@@ -79,6 +79,82 @@ void main() {
     expect(provider.tsnError, isNull);
   });
 
+  test('explicit reload retains cached TSN until a different successful response arrives', () async {
+    final service = FakeStudentIdService()..tsnValue = '001234567';
+    final provider = StudentIdDataProvider(service: service)..userDataProvider = TestUser();
+    addTearDown(provider.dispose);
+    await provider.whenSettled();
+    final displayedValues = [provider.tsn];
+    provider.addListener(() {
+      if (displayedValues.last != provider.tsn) displayedValues.add(provider.tsn);
+    });
+
+    service.tsnPending = Completer<String>();
+    provider.reload();
+    expect(service.tsnCalls, 2);
+    expect(service.profileCalls, 2);
+    expect(service.photoCalls, 2);
+    expect(provider.isTsnLoading, isTrue);
+    expect(provider.tsn, '001234567');
+    service.tsnPending!.complete('001234567');
+    await provider.whenSettled();
+    expect(displayedValues, ['001234567']);
+    expect(provider.tsnError, isNull);
+
+    service.tsnPending = Completer<String>();
+    provider.reload();
+    expect(provider.tsn, '001234567');
+    service.tsnPending!.complete('009876543');
+    await provider.whenSettled();
+    expect(provider.tsn, '009876543');
+    expect(displayedValues, ['001234567', '009876543']);
+
+    service.tsnPending = Completer<String>();
+    provider.reload();
+    service.tsnPending!.completeError(StateError('Failed reload'));
+    await provider.whenSettled();
+    expect(provider.tsn, '009876543');
+    expect(provider.tsnError, isNotNull);
+
+    service.tsnPending = null;
+    service.tsnValue = '';
+    provider.reload();
+    await provider.whenSettled();
+    expect(provider.tsn, '009876543');
+    expect(displayedValues, ['001234567', '009876543']);
+  });
+
+  test('repeated explicit reloads share the active TSN request', () async {
+    final service = FakeStudentIdService()..tsnValue = '001234567';
+    final provider = StudentIdDataProvider(service: service)..userDataProvider = TestUser();
+    addTearDown(provider.dispose);
+    await provider.whenSettled();
+    service.tsnPending = Completer<String>();
+    provider.reload();
+    provider.reload();
+    expect(service.tsnCalls, 2);
+    expect(provider.tsn, '001234567');
+    service.tsnPending!.complete('009876543');
+    await provider.whenSettled();
+    expect(provider.tsn, '009876543');
+  });
+
+  testWidgets('reload timeout and its late response retain the cached TSN', (tester) async {
+    final service = FakeStudentIdService()..tsnValue = '001234567';
+    final provider = StudentIdDataProvider(service: service)..userDataProvider = TestUser();
+    addTearDown(provider.dispose);
+    await provider.whenSettled();
+    service.tsnPending = Completer<String>();
+    provider.reload();
+    await tester.pump(const Duration(seconds: 61));
+    expect(provider.isTsnLoading, isFalse);
+    expect(provider.tsnError, isNotNull);
+    expect(provider.tsn, '001234567');
+    service.tsnPending!.complete('009876543');
+    await tester.pump();
+    expect(provider.tsn, '001234567');
+  });
+
   test('sign-out clears TSN and stale responses cannot cross accounts', () async {
     final service = FakeStudentIdService()..tsnPending = Completer<String>();
     final oldRequest = service.tsnPending!;

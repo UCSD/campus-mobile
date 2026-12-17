@@ -6,9 +6,11 @@ import 'package:campus_mobile_experimental/core/models/student_id_name.dart';
 import 'package:campus_mobile_experimental/core/models/student_id_profile.dart';
 import 'package:campus_mobile_experimental/core/providers/cards.dart';
 import 'package:campus_mobile_experimental/core/providers/student_id.dart';
+import 'package:campus_mobile_experimental/ui/common/app_snack_bar.dart';
 import 'package:campus_mobile_experimental/ui/common/card_container.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 class StudentIdCard extends StatefulWidget {
@@ -101,10 +103,11 @@ class _StudentIdCardState extends State<StudentIdCard> {
 
     return CardContainer(
       cardId: CARD_ID,
+      usePopupMenu: true,
       actionButtonsPadding: EdgeInsets.only(top: showBack ? 8 : 0, bottom: 8, left: 8),
       active: context.select((CardsDataProvider p) => p.cardStates[CARD_ID] ?? false),
       hide: () => Provider.of<CardsDataProvider>(context, listen: false).toggleCard(CARD_ID),
-      reload: () => Provider.of<StudentIdDataProvider>(context, listen: false).fetchData(),
+      reload: () => Provider.of<StudentIdDataProvider>(context, listen: false).reload(),
       isLoading: !studentId.hasAuthenticatedSession && !studentId.hasUsableContent && studentId.hasPendingWork,
       titleText: CardTitleConstants.TITLE_MAP[CARD_ID]!,
       errorText: !studentId.hasAuthenticatedSession && !studentId.hasUsableContent && !studentId.hasPendingWork
@@ -309,10 +312,7 @@ class _StudentIdCardState extends State<StudentIdCard> {
           text: '${contact.agencyName}\n',
           style: const TextStyle(fontWeight: FontWeight.w700),
         ),
-        TextSpan(
-          text: contact.number,
-          style: contact.number == '911' ? const TextStyle(fontWeight: FontWeight.w700) : null,
-        ),
+        TextSpan(text: contact.number),
       ],
     ),
   );
@@ -320,12 +320,12 @@ class _StudentIdCardState extends State<StudentIdCard> {
   Widget _buildIdentificationContent(BuildContext context, StudentIdDataProvider studentId) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (studentId.hasBarcode)
-        TextButton(
-          style: _linkButtonStyle(context),
-          onPressed: () => createAlertDialog(context),
-          child: const Text('tap for easier scanning', style: TextStyle(decoration: TextDecoration.underline)),
-        ),
+      // if (studentId.hasBarcode)
+      //   TextButton(
+      //     style: _linkButtonStyle(context),
+      //     onPressed: () => createAlertDialog(context),
+      //     child: const Text('tap for easier scanning', style: TextStyle(decoration: TextDecoration.underline)),
+      //   ),
       Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -349,38 +349,81 @@ class _StudentIdCardState extends State<StudentIdCard> {
     ],
   );
 
-  Widget _buildTsnContent(BuildContext context, StudentIdDataProvider studentId) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text.rich(
-        key: const ValueKey('student-id-tsn'),
-        TextSpan(
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.3),
+  Widget _buildTsnContent(BuildContext context, StudentIdDataProvider studentId) {
+    final details = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('TSN', style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.3, fontWeight: FontWeight.w700)),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            const TextSpan(
-              text: 'TSN\n',
-              style: TextStyle(fontWeight: FontWeight.w700),
+            Flexible(
+              child: Text(
+                studentId.hasTsn
+                    ? studentId.tsn
+                    : studentId.isTsnLoading
+                    ? 'Loading...'
+                    : 'unavailable',
+                key: const ValueKey('student-id-tsn-number'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.3),
+              ),
             ),
-            TextSpan(
-              text: studentId.hasTsn
-                  ? studentId.tsn
-                  : studentId.isTsnLoading
-                  ? 'Loading...'
-                  : 'unavailable',
-            ),
+            if (studentId.hasTsn) ...[
+              const SizedBox(width: 8),
+              Icon(
+                Icons.content_copy,
+                size: 18,
+                color: Theme.of(context).brightness == Brightness.dark ? linkTextColorDark : linkTextColorLight,
+              ),
+            ],
           ],
         ),
-      ),
-      if (studentId.hasTsn && studentId.tsnError != null)
-        Text('Could not refresh TSN', style: Theme.of(context).textTheme.bodySmall),
-      if (!studentId.isTsnLoading && (!studentId.hasTsn || studentId.tsnError != null))
-        TextButton(
-          style: _linkButtonStyle(context).copyWith(alignment: Alignment.centerLeft),
-          onPressed: studentId.fetchTsn,
-          child: const Text('Retry TSN', style: TextStyle(decoration: TextDecoration.underline)),
-        ),
-    ],
-  );
+      ],
+    );
+    return Column(
+      key: const ValueKey('student-id-tsn'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (studentId.hasTsn)
+          Tooltip(
+            message: 'Copy TSN',
+            excludeFromSemantics: true,
+            child: Semantics(
+              button: true,
+              label: 'Copy TSN ${studentId.tsn}',
+              excludeSemantics: true,
+              onTap: () => _copyTsn(context, studentId.tsn),
+              child: InkWell(
+                onTap: () => _copyTsn(context, studentId.tsn),
+                child: ConstrainedBox(constraints: const BoxConstraints(minWidth: 48, minHeight: 48), child: details),
+              ),
+            ),
+          )
+        else
+          details,
+        if (!studentId.isTsnLoading && !studentId.hasTsn)
+          TextButton(
+            style: _linkButtonStyle(context).copyWith(alignment: Alignment.centerLeft),
+            onPressed: studentId.fetchTsn,
+            child: const Text('Retry TSN', style: TextStyle(decoration: TextDecoration.underline)),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _copyTsn(BuildContext context, String tsn) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: tsn));
+    } on PlatformException {
+      if (context.mounted) AppSnackBar.show(context, 'Could not copy TSN. Please try again.');
+      return;
+    }
+    if (context.mounted) {
+      AppSnackBar.show(context, 'TSN copied to clipboard', duration: const Duration(seconds: 2));
+    }
+  }
 
   Widget _sectionLoading(String label) => Semantics(
     label: label,

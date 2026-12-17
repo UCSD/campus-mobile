@@ -114,6 +114,13 @@ class StudentIdDataProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Explicit card reloads refresh every section while retaining cached content.
+  void reload() {
+    _onUserChanged();
+    if (_disposed || _session == null) return;
+    _refreshAll();
+  }
+
   Map<String, String> get _headers => {'Authorization': 'Bearer ${_session!.$2}'};
 
   void fetchTsn() {
@@ -128,7 +135,7 @@ class StudentIdDataProvider extends ChangeNotifier {
     _track(
       _loadApi<String>(_tsn, () => _studentIdService.fetchStudentIdTsn(_headers), (replacement) {
         if (replacement.isEmpty) return false;
-        _studentTsn = replacement;
+        if (replacement != _studentTsn) _studentTsn = replacement;
         return true;
       }),
     );

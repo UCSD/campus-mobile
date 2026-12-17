@@ -5,6 +5,7 @@ import 'package:campus_mobile_experimental/core/models/student_id_name.dart';
 import 'package:campus_mobile_experimental/core/models/student_id_profile.dart';
 import 'package:campus_mobile_experimental/core/providers/cards.dart';
 import 'package:campus_mobile_experimental/core/providers/student_id.dart';
+import 'package:campus_mobile_experimental/ui/common/card_container.dart';
 import 'package:campus_mobile_experimental/ui/student_id/student_id_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -94,7 +95,8 @@ void main() {
     await tester.tap(find.text('Flip'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('student-id-inline-barcode')), findsOneWidget);
-    await tester.tap(find.text('tap for easier scanning'));
+    expect(find.text('tap for easier scanning'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('student-id-inline-barcode')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('student-id-scanning-area')), findsOneWidget);
     expect(find.byTooltip('Close barcode'), findsOneWidget);
@@ -120,6 +122,80 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('copy TSN preserves leading zeros and confirms the clipboard write', (tester) async {
+    String? copiedText;
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copiedText = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final student = TestStudentId()..profile.tsn = '001234567';
+    await showCard(tester, student);
+    await tester.tap(find.text('Flip'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('Copy TSN'));
+    expect(tester.getSize(find.byTooltip('Copy TSN')).width, greaterThanOrEqualTo(48));
+    expect(tester.getSize(find.byTooltip('Copy TSN')).height, greaterThanOrEqualTo(48));
+    expectTsnCopyPlacement(tester, student.tsn);
+    await tester.tap(find.byTooltip('Copy TSN'));
+    await tester.pumpAndSettle();
+    expect(copiedText, '001234567');
+    expect(find.text('TSN copied to clipboard'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('copy TSN reports a clipboard failure without claiming success', (tester) async {
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') throw PlatformException(code: 'clipboard-unavailable');
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await showCard(tester, TestStudentId());
+    await tester.tap(find.text('Flip'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('Copy TSN'));
+    await tester.tap(find.byTooltip('Copy TSN'));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not copy TSN. Please try again.'), findsOneWidget);
+    expect(find.text('TSN copied to clipboard'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final width in [240.0, 320.0, 360.0, 390.0, 448.0, 600.0, 768.0, 1280.0]) {
+    for (final scale in [1.0, 1.5, 2.0, 3.0]) {
+      for (final dark in [false, true]) {
+        for (final fontFamily in ['Roboto', 'Brix Sans']) {
+          testWidgets('TSN copy aligns at ${width}px, ${scale}x, $fontFamily, ${dark ? 'dark' : 'light'}', (
+            tester,
+          ) async {
+            final student = TestStudentId()..profile.tsn = width == 448 ? '2000272535' : '012345678901';
+            await showCard(tester, student, width: width, scale: scale, dark: dark, fontFamily: fontFamily);
+            await tester.ensureVisible(find.text('Flip'));
+            await tester.tap(find.text('Flip'));
+            await tester.pumpAndSettle();
+            expectTsnCopyPlacement(tester, student.tsn);
+            final field = tester.getRect(find.byKey(const ValueKey('student-id-tsn')));
+            final number = tester.getRect(find.byKey(const ValueKey('student-id-tsn-number')));
+            final button = tester.getRect(find.byTooltip('Copy TSN'));
+            expect(button.width, greaterThanOrEqualTo(48));
+            expect(button.height, greaterThanOrEqualTo(48));
+            expect(field.contains(number.topLeft), isTrue);
+            expect(field.contains(number.bottomRight - const Offset(0.01, 0.01)), isTrue);
+            expect(field.contains(button.topLeft), isTrue);
+            expect(field.contains(button.bottomRight - const Offset(0.01, 0.01)), isTrue);
+            expect(tester.takeException(), isNull);
+            if (fontFamily == 'Roboto' && ((width == 448 && scale == 1) || (width == 240 && scale == 3))) {
+              await capturePreview(tester, 'responsive-${width.toInt()}-${scale.toInt()}-${dark ? 'dark' : 'light'}');
+            }
+          });
+        }
+      }
+    }
+  }
+
   testWidgets('TSN loading, retry and retained refresh states stay reachable', (tester) async {
     final student = TestStudentId()
       ..profile.tsn = ''
@@ -128,11 +204,13 @@ void main() {
     await tester.tap(find.text('Flip'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Loading...', findRichText: true), findsOneWidget);
+    expect(find.byTooltip('Copy TSN'), findsNothing);
     expect(find.text('Retry TSN'), findsNothing);
     student.tsnLoading = false;
     student.notifyListeners();
     await tester.pump();
     await tester.ensureVisible(find.text('Retry TSN'));
+    expect(find.byTooltip('Copy TSN'), findsNothing);
     await tester.tap(find.text('Retry TSN'));
     expect(student.tsnRetries, 1);
     student.profile.tsn = '001234567';
@@ -140,8 +218,46 @@ void main() {
     student.notifyListeners();
     await tester.pump();
     expect(find.textContaining('001234567', findRichText: true), findsOneWidget);
-    expect(find.text('Could not refresh TSN'), findsOneWidget);
-    expect(find.text('Retry TSN'), findsOneWidget);
+    expect(find.byTooltip('Copy TSN'), findsOneWidget);
+    expect(find.text('Could not refresh TSN'), findsNothing);
+    expect(find.text('Retry TSN'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Student ID menu remains usable on a narrow screen with large text', (tester) async {
+    await showCard(tester, TestStudentId(), width: 240, scale: 3);
+    await tester.ensureVisible(find.byTooltip('STUDENT ID Card Menu'));
+    await tester.tap(find.byTooltip('STUDENT ID Card Menu'));
+    await tester.pumpAndSettle();
+    expect(find.text('reload card'), findsOneWidget);
+    expect(find.text('hide card'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('card reload keeps cached TSN and copy layout stable during refresh and failure', (tester) async {
+    final student = TestStudentId();
+    await showCard(tester, student);
+    await tester.tap(find.text('Flip'));
+    await tester.pumpAndSettle();
+    final initialValue = student.tsn;
+    final initialField = tester.getRect(find.byKey(const ValueKey('student-id-tsn')));
+    final initialCopy = tester.getRect(find.byIcon(Icons.content_copy));
+    tester.widget<CardContainer>(find.byType(CardContainer)).reload();
+    await tester.pump();
+    expect(student.reloads, 1);
+    expect(find.text(initialValue), findsOneWidget);
+    expect(find.text('Loading...'), findsNothing);
+    expect(tester.getRect(find.byKey(const ValueKey('student-id-tsn'))), initialField);
+    expect(tester.getRect(find.byIcon(Icons.content_copy)), initialCopy);
+    student.tsnLoading = false;
+    student.tsnFailure = 'Failed refresh';
+    student.notifyListeners();
+    await tester.pump();
+    expect(find.text(initialValue), findsOneWidget);
+    expect(find.text('Could not refresh TSN'), findsNothing);
+    expect(find.text('Retry TSN'), findsNothing);
+    expect(tester.getRect(find.byKey(const ValueKey('student-id-tsn'))), initialField);
+    expect(tester.getRect(find.byIcon(Icons.content_copy)), initialCopy);
     expect(tester.takeException(), isNull);
   });
 
@@ -235,8 +351,8 @@ void main() {
     await showCard(tester, student);
     await tester.tap(find.text('Flip'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('tap for easier scanning'));
-    await tester.tap(find.text('tap for easier scanning'));
+    await tester.ensureVisible(find.byKey(const ValueKey('student-id-inline-barcode')));
+    await tester.tap(find.byKey(const ValueKey('student-id-inline-barcode')));
     await tester.pumpAndSettle();
     student.testSession++;
     student.notifyListeners();
@@ -267,8 +383,8 @@ void main() {
       await showCard(tester, TestStudentId(), width: size.width, height: size.height);
       await tester.tap(find.text('Flip'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('tap for easier scanning'));
-      await tester.tap(find.text('tap for easier scanning'));
+      await tester.ensureVisible(find.byKey(const ValueKey('student-id-inline-barcode')));
+      await tester.tap(find.byKey(const ValueKey('student-id-inline-barcode')));
       await tester.pumpAndSettle();
       final rotation = tester.widget<RotatedBox>(
         find.descendant(of: find.byKey(const ValueKey('student-id-scanning-area')), matching: find.byType(RotatedBox)),
@@ -305,17 +421,15 @@ void main() {
       await capturePreview(tester, '${dark ? 'dark' : 'light'}-front');
       await tester.tap(find.text('Flip'));
       await tester.pumpAndSettle();
-      for (final label in ['tap for easier scanning', 'Retry TSN']) {
-        final button = tester.widget<TextButton>(find.widgetWithText(TextButton, label));
-        expect(button.style!.foregroundColor!.resolve({}), expectedLink);
-        expect(button.style!.textStyle!.resolve({})!.fontSize, 14);
-        expect(tester.getSize(find.widgetWithText(TextButton, label)).height, greaterThanOrEqualTo(48));
-      }
+      expect(find.text('Retry TSN'), findsNothing);
+      expect(find.text('Could not refresh TSN'), findsNothing);
+      expect(tester.widget<Icon>(find.byIcon(Icons.content_copy)).color, expectedLink);
       final flip = tester.getRect(find.byKey(const ValueKey('student-id-flip')));
       final barcodeRect = tester.getRect(find.byKey(const ValueKey('student-id-inline-barcode')));
       expect(flip.left, greaterThan(barcodeRect.right));
       expect(flip.bottom, closeTo(barcodeRect.bottom, 0.1));
       expect(tester.getRect(cardSurface).bottom - flip.bottom, closeTo(16, 0.1));
+      expectTsnCopyPlacement(tester, student.tsn);
       final divider = tester.widget<Divider>(find.byType(Divider));
       expect(divider.color, dark ? listTileDividerColorDark : listTileDividerColorLight);
       final barcode = tester.widget<Container>(find.byKey(const ValueKey('student-id-inline-barcode')));
@@ -327,6 +441,17 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+}
+
+void expectTsnCopyPlacement(WidgetTester tester, String tsn) {
+  final numberFinder = find.byKey(const ValueKey('student-id-tsn-number'));
+  expect(tester.widget<Text>(numberFinder).data, tsn);
+  final number = tester.getRect(numberFinder);
+  final label = tester.getRect(find.text('TSN'));
+  expect(number.top, closeTo(label.bottom, 0.1));
+  final copyIcon = tester.getRect(find.byIcon(Icons.content_copy));
+  expect(copyIcon.left - number.right, closeTo(8, 0.1));
+  expect(copyIcon.center.dy, closeTo(number.center.dy, 0.1));
 }
 
 double contrast(Color a, Color b) {
@@ -354,6 +479,7 @@ Future<void> showCard(
   double height = 1000,
   double scale = 1,
   bool dark = false,
+  String? fontFamily,
 }) async {
   tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
@@ -376,7 +502,7 @@ Future<void> showCard(
             titleSmall: dark ? titleSmallDark : titleSmallLight,
             bodyLarge: dark ? heading2StyleDark : heading2StyleLight,
             bodyMedium: dark ? bodyMediumDark : bodyMediumLight,
-            bodySmall: dark ? descriptiveTextSmallDark : descriptiveTextSmallLight,
+            bodySmall: (dark ? descriptiveTextSmallDark : descriptiveTextSmallLight).copyWith(fontFamily: fontFamily),
             labelLarge: dark ? labelLargeStyleDark : labelLargeStyleLight,
             labelMedium: dark ? labelMediumStyleDark : labelMediumStyleLight,
             headlineMedium: dark ? headlineMediumDark : headlineMediumLight,
@@ -419,6 +545,7 @@ class TestStudentId extends StudentIdDataProvider {
   bool tsnLoading = false;
   String? tsnFailure;
   int tsnRetries = 0;
+  int reloads = 0;
   int testSession = 0;
   bool nameAvailable = true;
   @override
@@ -435,6 +562,13 @@ class TestStudentId extends StudentIdDataProvider {
   bool get hasAuthenticatedSession => true;
   @override
   void fetchTsn() => tsnRetries++;
+  @override
+  void reload() {
+    reloads++;
+    tsnLoading = true;
+    notifyListeners();
+  }
+
   @override
   StudentIdProfileModel get studentIdProfileModel => profile;
   @override
