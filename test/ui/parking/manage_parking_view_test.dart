@@ -47,7 +47,7 @@ void main() {
       await tester.tap(find.text('Open Manage Lots'));
       await tester.pumpAndSettle();
       expect(find.text('Eighth College').hitTestable(), findsOneWidget);
-      expect(find.text('Done'), findsOneWidget);
+      expect(find.text('Done'), findsNothing);
       expect(
         tester.getRect(find.text('Theatre District')).right,
         lessThanOrEqualTo(tester.getRect(_switchFinder('Theatre District')).left),
@@ -163,7 +163,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ManageParkingView), findsOneWidget);
     expect(find.text('MANAGE LOTS'), findsOneWidget);
-    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Done'), findsNothing);
     expect(find.text('Athena'), findsOneWidget);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
@@ -172,20 +172,21 @@ void main() {
     expect(parking.fetchCalls, 0);
   });
 
-  testWidgets('Done selects Home and clears the route stack without saving again', (tester) async {
+  testWidgets('Back preserves selections and returns without changing tabs or saving again', (tester) async {
     final parking = _ParkingProvider([_model('Athena', 'Health Sciences')]);
     await _showView(tester, parking, navigate: true);
     await tester.tap(find.text('Open Manage Lots'));
     await tester.pumpAndSettle();
     await tester.tap(_switchFinder('Athena'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Done'));
+    expect(find.text('Done'), findsNothing);
+    await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Previous screen'), findsOneWidget);
     final navigator = tester.state<NavigatorState>(find.byType(Navigator));
     expect(navigator.canPop(), isFalse);
-    final context = tester.element(find.text('Home'));
-    expect(context.read<BottomNavigationBarProvider>().currentIndex, NavigatorConstants.HOME_TAB);
+    final context = tester.element(find.text('Previous screen'));
+    expect(context.read<BottomNavigationBarProvider>().currentIndex, NavigatorConstants.MAP_TAB);
     expect(parking.toggleCalls, [('Athena', 0)]);
     expect(parking.fetchCalls, 0);
     await tester.tap(find.text('Open Manage Lots'));
