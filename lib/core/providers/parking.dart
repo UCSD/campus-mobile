@@ -4,9 +4,22 @@ import 'package:campus_mobile_experimental/core/models/spot_types.dart';
 import 'package:campus_mobile_experimental/core/providers/user.dart';
 import 'package:campus_mobile_experimental/core/services/parking.dart';
 import 'package:campus_mobile_experimental/core/services/spot_types.dart';
+import 'package:campus_mobile_experimental/core/utils/api_refresh_policy.dart';
 import 'package:flutter/material.dart';
 
 class ParkingDataProvider extends ChangeNotifier {
+  ParkingDataProvider({
+    ParkingService? parkingService,
+    SpotTypesService? spotTypesService,
+    ApiRefreshPolicy? policy,
+    DateTime Function()? clock,
+  }) : _parkingService = parkingService ?? ParkingService(),
+       _spotTypesService = spotTypesService ?? SpotTypesService(),
+       _refreshGate = ApiRefreshGate(
+         () => (policy ?? ApiRefreshPolicy.instance).intervalFor(ApiRefreshFeature.parking),
+         clock: clock,
+       );
+
   /// STATES
   bool _isLoading = false;
   bool _isFetching = false;
@@ -28,11 +41,13 @@ class ParkingDataProvider extends ChangeNotifier {
   late UserDataProvider _userDataProvider;
 
   /// SERVICES
-  var _parkingService = ParkingService();
-  var _spotTypesService = SpotTypesService();
+  final ParkingService _parkingService;
+  final SpotTypesService _spotTypesService;
+  final ApiRefreshGate _refreshGate;
 
-  Future<void> fetchParkingData() async {
+  Future<void> fetchParkingData({bool force = false}) async {
     if (_isFetching) return;
+    if (!_refreshGate.tryAcquire(force: force)) return;
     _isFetching = true;
     _isLoading = true;
     _error = null;
@@ -49,10 +64,11 @@ class ParkingDataProvider extends ChangeNotifier {
     }
   }
 
-  /// Refreshes occupancy only. The card's 90 second timer uses this so a
+  /// Refreshes occupancy only. The card's timer uses this so a
   /// poll can never reset the user's lot or spot selections.
-  Future<void> refreshParkingLots({bool silent = false}) async {
+  Future<void> refreshParkingLots({bool silent = false, bool force = false}) async {
     if (_isFetching) return;
+    if (!_refreshGate.tryAcquire(force: force)) return;
     _isFetching = true;
     try {
       if (!silent) {

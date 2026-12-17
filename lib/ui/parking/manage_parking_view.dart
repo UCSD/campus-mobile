@@ -24,7 +24,7 @@ class ManageParkingView extends StatelessWidget {
           children: [
             Text('An error occurred, please try again.', style: bodyStyle),
             TextButton(
-              onPressed: parking.fetchParkingData,
+              onPressed: () => parking.fetchParkingData(force: true),
               child: Text('Retry', style: isDark ? notificationsTitleDark : notificationsTitleLight),
             ),
           ],

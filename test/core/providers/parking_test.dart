@@ -160,6 +160,37 @@ void main() {
     });
   });
 
+  test('automatic parking refreshes are limited to once a minute and manual reloads bypass the limit', () async {
+    var now = DateTime(2026, 1, 1, 12);
+    await _withParking((fixture) async {
+      await fixture.fetch(force: false);
+      expect(fixture.statusRequestCount, 1);
+      expect(fixture.spotRequestCount, 1);
+
+      now = now.add(const Duration(seconds: 59));
+      await fixture.fetch(force: false);
+      await fixture.refresh(silent: true, force: false);
+      expect(fixture.statusRequestCount, 1);
+      expect(fixture.spotRequestCount, 1);
+
+      now = now.add(const Duration(seconds: 1));
+      await fixture.refresh(silent: true, force: false);
+      expect(fixture.statusRequestCount, 2);
+      expect(fixture.spotRequestCount, 1);
+
+      await fixture.refresh(silent: true, force: false);
+      expect(fixture.statusRequestCount, 2);
+
+      await fixture.fetch(force: true);
+      expect(fixture.statusRequestCount, 3);
+      expect(fixture.spotRequestCount, 2);
+
+      await fixture.refresh(silent: true, force: false);
+      expect(fixture.statusRequestCount, 3);
+      expect(fixture.spotRequestCount, 2);
+    }, clock: () => now);
+  });
+
   test('failed silent refresh keeps the last good data and reports a soft failure until recovery', () async {
     await _withParking((fixture) async {
       await fixture.fetch();
@@ -330,63 +361,64 @@ void main() {
 // Flutter otherwise blocks test HTTP.
 class _LocalHttpOverrides extends HttpOverrides {}
 
-Future<void> _withParking(Future<void> Function(_ParkingFixture) verify) => HttpOverrides.runZoned(() async {
-  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-  dotenv.testLoad(
-    fileInput:
-        'DEFAULT_TIMEOUT=5000\n'
-        'PARKING_SERVICE_API_ENDPOINT=http://127.0.0.1:${server.port}/parking\n'
-        'SPOT_TYPES_ENDPOINT=http://127.0.0.1:${server.port}/spots',
-  );
-  final user = _SavingUser();
-  final fixture = _ParkingFixture(ParkingDataProvider()..userDataProvider = user, user);
-  server.listen((request) async {
-    final path = request.uri.path;
-    if (path == '/parking/status') {
-      fixture.statusRequestCount++;
-      final started = fixture.requestStarted;
-      if (started != null && !started.isCompleted) started.complete();
-      await fixture.responseGate?.future;
-      request.response.statusCode = fixture.statusCode;
-      request.response.headers.contentType = ContentType.json;
-      request.response.write(
-        fixture.statusCode == 200
-            ? jsonEncode(fixture.lots.map((lot) => lot.toJson()).toList())
-            : jsonEncode({'error': 'unavailable'}),
+Future<void> _withParking(Future<void> Function(_ParkingFixture) verify, {DateTime Function()? clock}) =>
+    HttpOverrides.runZoned(() async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      dotenv.testLoad(
+        fileInput:
+            'DEFAULT_TIMEOUT=5000\n'
+            'PARKING_SERVICE_API_ENDPOINT=http://127.0.0.1:${server.port}/parking\n'
+            'SPOT_TYPES_ENDPOINT=http://127.0.0.1:${server.port}/spots',
       );
-    } else if (path == '/spots') {
-      fixture.spotRequestCount++;
-      request.response.statusCode = fixture.spotStatusCode;
-      request.response.headers.contentType = ContentType.json;
-      request.response.write(
-        jsonEncode({
-          'spots': [
-            for (final key in ['A', 'B', 'S'])
-              {
-                'key': key,
-                'name': 'Spot $key',
-                'logo_background_color': '#000000',
-                'logo_text': key,
-                'logo_text_color': '#FFFFFF',
-              },
-          ],
-        }),
-      );
-    } else {
-      request.response.statusCode = 404;
-    }
-    await request.response.close();
-  });
-  try {
-    await verify(fixture);
-  } finally {
-    await user.pendingSave;
-    fixture.provider.dispose();
-    user.dispose();
-    await server.close(force: true);
-    dotenv.clean();
-  }
-}, createHttpClient: (context) => _LocalHttpOverrides().createHttpClient(context));
+      final user = _SavingUser();
+      final fixture = _ParkingFixture(ParkingDataProvider(clock: clock)..userDataProvider = user, user);
+      server.listen((request) async {
+        final path = request.uri.path;
+        if (path == '/parking/status') {
+          fixture.statusRequestCount++;
+          final started = fixture.requestStarted;
+          if (started != null && !started.isCompleted) started.complete();
+          await fixture.responseGate?.future;
+          request.response.statusCode = fixture.statusCode;
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(
+            fixture.statusCode == 200
+                ? jsonEncode(fixture.lots.map((lot) => lot.toJson()).toList())
+                : jsonEncode({'error': 'unavailable'}),
+          );
+        } else if (path == '/spots') {
+          fixture.spotRequestCount++;
+          request.response.statusCode = fixture.spotStatusCode;
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(
+            jsonEncode({
+              'spots': [
+                for (final key in ['A', 'B', 'S'])
+                  {
+                    'key': key,
+                    'name': 'Spot $key',
+                    'logo_background_color': '#000000',
+                    'logo_text': key,
+                    'logo_text_color': '#FFFFFF',
+                  },
+              ],
+            }),
+          );
+        } else {
+          request.response.statusCode = 404;
+        }
+        await request.response.close();
+      });
+      try {
+        await verify(fixture);
+      } finally {
+        await user.pendingSave;
+        fixture.provider.dispose();
+        user.dispose();
+        await server.close(force: true);
+        dotenv.clean();
+      }
+    }, createHttpClient: (context) => _LocalHttpOverrides().createHttpClient(context));
 
 class _ParkingFixture {
   _ParkingFixture(this.provider, this.user);
@@ -401,10 +433,11 @@ class _ParkingFixture {
   Completer<void>? requestStarted;
   Completer<void>? responseGate;
 
-  Future<void> fetch() => provider.fetchParkingData().timeout(const Duration(seconds: 5));
+  Future<void> fetch({bool force = true}) =>
+      provider.fetchParkingData(force: force).timeout(const Duration(seconds: 5));
 
-  Future<void> refresh({bool silent = false}) =>
-      provider.refreshParkingLots(silent: silent).timeout(const Duration(seconds: 5));
+  Future<void> refresh({bool silent = false, bool force = true}) =>
+      provider.refreshParkingLots(silent: silent, force: force).timeout(const Duration(seconds: 5));
 }
 
 class _Lot {

@@ -7,6 +7,7 @@ import 'package:campus_mobile_experimental/core/models/spot_types.dart';
 import 'package:campus_mobile_experimental/core/providers/bottom_nav.dart';
 import 'package:campus_mobile_experimental/core/providers/cards.dart';
 import 'package:campus_mobile_experimental/core/providers/parking.dart';
+import 'package:campus_mobile_experimental/ui/common/card_container.dart';
 import 'package:campus_mobile_experimental/ui/common/last_updated_widget.dart';
 import 'package:campus_mobile_experimental/ui/parking/parking_card.dart';
 import 'package:dots_indicator/dots_indicator.dart';
@@ -74,16 +75,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('enabled card refreshes silently every 90 seconds', (tester) async {
+  testWidgets('enabled card refreshes silently every minute', (tester) async {
     final parking = _ParkingProvider(DateTime.now());
     await _showCard(tester, provider: parking);
 
-    await tester.pump(const Duration(seconds: 89));
+    await tester.pump(const Duration(seconds: 59));
     expect(parking.refreshModes, isEmpty);
     await tester.pump(const Duration(seconds: 1));
     expect(parking.refreshModes, [true]);
-    await tester.pump(const Duration(seconds: 90));
+    await tester.pump(const Duration(seconds: 60));
     expect(parking.refreshModes, [true, true]);
+  });
+
+  testWidgets('manual card reload bypasses the automatic refresh limit', (tester) async {
+    final parking = _ParkingProvider(DateTime.now());
+    await _showCard(tester, provider: parking);
+
+    tester.widget<CardContainer>(find.byType(CardContainer)).reload();
+    await tester.pump();
+    expect(parking.fetchForces, [true]);
   });
 
   testWidgets('offscreen parking card does not poll or refresh stale data', (tester) async {
@@ -101,7 +111,7 @@ void main() {
     final scroll = ScrollController();
     addTearDown(scroll.dispose);
     await _showCard(tester, provider: parking, scrollController: scroll);
-    await tester.pump(const Duration(seconds: 60));
+    await tester.pump(const Duration(seconds: 30));
 
     scroll.jumpTo(700);
     await tester.pump();
@@ -115,14 +125,14 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(parking.refreshModes, [true]);
-    await tester.pump(const Duration(seconds: 90));
+    await tester.pump(const Duration(seconds: 60));
     expect(parking.refreshModes, [true, true]);
   });
 
   testWidgets('a covering route pauses polling and popping it resumes polling', (tester) async {
     final parking = _ParkingProvider(DateTime.now());
     await _showCard(tester, provider: parking);
-    await tester.pump(const Duration(seconds: 60));
+    await tester.pump(const Duration(seconds: 30));
     final navigator = tester.state<NavigatorState>(find.byType(Navigator));
     navigator.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Manage lots'))));
     // Cross the old timer deadline before rebuilding the covered Home route.
@@ -135,7 +145,7 @@ void main() {
     navigator.pop();
     await tester.pumpAndSettle();
     expect(parking.refreshModes, [true]);
-    await tester.pump(const Duration(seconds: 90));
+    await tester.pump(const Duration(seconds: 60));
     expect(parking.refreshModes, [true, true]);
   });
 
@@ -152,7 +162,7 @@ void main() {
     final parking = _ParkingProvider(DateTime.now());
     final cards = CardsDataProvider();
     await _showCard(tester, provider: parking, cardsProvider: cards);
-    await tester.pump(const Duration(seconds: 90));
+    await tester.pump(const Duration(seconds: 60));
     expect(parking.refreshModes, [true]);
 
     cards.cardStates['parking'] = false;
@@ -177,7 +187,7 @@ void main() {
     final parking = _ParkingProvider(DateTime.now());
     final navigation = BottomNavigationBarProvider();
     await _showCard(tester, provider: parking, navigationProvider: navigation);
-    await tester.pump(const Duration(seconds: 60));
+    await tester.pump(const Duration(seconds: 30));
 
     navigation.currentIndex = NavigatorConstants.MAP_TAB;
     // Advance through the old deadline before rebuilding to check live tab state.
@@ -188,7 +198,7 @@ void main() {
 
     navigation.currentIndex = NavigatorConstants.HOME_TAB;
     await tester.pump();
-    await tester.pump(const Duration(seconds: 89));
+    await tester.pump(const Duration(seconds: 59));
     expect(parking.refreshModes, isEmpty);
     await tester.pump(const Duration(seconds: 1));
     expect(parking.refreshModes, [true]);
@@ -207,21 +217,21 @@ void main() {
     testWidgets('${state.name} pauses polling and resuming restarts it', (tester) async {
       final parking = _ParkingProvider(DateTime.now());
       await _showCard(tester, provider: parking);
-      await tester.pump(const Duration(seconds: 60));
+      await tester.pump(const Duration(seconds: 30));
 
       tester.binding.handleAppLifecycleStateChanged(state);
       await tester.pump(const Duration(minutes: 3));
       expect(parking.refreshModes, isEmpty);
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pump(const Duration(seconds: 89));
+      await tester.pump(const Duration(seconds: 59));
       expect(parking.refreshModes, isEmpty);
       await tester.pump(const Duration(seconds: 1));
       expect(parking.refreshModes, [true]);
     });
   }
 
-  for (final age in <Duration?>[null, const Duration(seconds: 90), const Duration(minutes: 5)]) {
+  for (final age in <Duration?>[null, const Duration(seconds: 60), const Duration(minutes: 5)]) {
     testWidgets('activation promptly refreshes ${age == null ? 'missing' : '$age old'} data', (tester) async {
       final parking = _ParkingProvider(age == null ? null : DateTime.now().subtract(age));
       await _showCard(tester, provider: parking);
@@ -250,7 +260,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(parking.refreshModes, [true]);
-    await tester.pump(const Duration(seconds: 90));
+    await tester.pump(const Duration(seconds: 60));
     expect(parking.refreshModes, [true, true]);
   });
 
@@ -481,14 +491,16 @@ class _ParkingProvider extends ParkingDataProvider {
   final Map<String, String> neighborhoods;
   final Set<String> disabledLots;
   final refreshModes = <bool>[];
+  final fetchForces = <bool>[];
 
   @override
-  Future<void> refreshParkingLots({bool silent = false}) async {
+  Future<void> refreshParkingLots({bool silent = false, bool force = false}) async {
     refreshModes.add(silent);
   }
 
   @override
-  Future<void> fetchParkingData() async {
+  Future<void> fetchParkingData({bool force = false}) async {
+    fetchForces.add(force);
     loading = true;
     notifyListeners();
     await reloadGate?.future;

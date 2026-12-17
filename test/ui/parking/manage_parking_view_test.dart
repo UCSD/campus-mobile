@@ -305,6 +305,7 @@ void main() {
     await tester.tap(find.text('Retry'));
     await tester.pump();
     expect(parking.fetchCalls, 1);
+    expect(parking.fetchForces, [true]);
     expect(find.text('Retry'), findsNothing);
     expect(find.text('Athena'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -427,13 +428,14 @@ class _ParkingProvider extends ParkingDataProvider {
   bool loading = false;
   String? failure;
   int fetchCalls = 0;
+  final fetchForces = <bool>[];
   final toggleCalls = <(String, int)>[];
 
   @override
   DateTime get lastUpdated => DateTime.now();
 
   @override
-  Future<void> refreshParkingLots({bool silent = false}) async {}
+  Future<void> refreshParkingLots({bool silent = false, bool force = false}) async {}
 
   @override
   void toggleLot(String location, int numSelected) {
@@ -449,8 +451,9 @@ class _ParkingProvider extends ParkingDataProvider {
   String? get error => failure;
 
   @override
-  Future<void> fetchParkingData() async {
+  Future<void> fetchParkingData({bool force = false}) async {
     fetchCalls++;
+    fetchForces.add(force);
     loading = false;
     failure = null;
     notifyListeners();
