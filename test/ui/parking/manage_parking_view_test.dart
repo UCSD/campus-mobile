@@ -48,6 +48,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Eighth College').hitTestable(), findsOneWidget);
       expect(find.text('Done'), findsNothing);
+      expect(find.text('University Center').hitTestable(), findsOneWidget);
+      expect(_switchFinder('Gilman').hitTestable(), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.text('Eighth College')).style,
+        brightness == Brightness.dark ? textSmallMoreInfoDark : textSmallMoreInfoLight,
+      );
+      expect(
+        tester.widget<Text>(find.text('Theatre District')).style,
+        brightness == Brightness.dark ? descriptiveTextSmallDark : descriptiveTextSmallLight,
+      );
+      expect(_switch(tester, 'Theatre District').inactiveTrackColor, agnosticDisabled);
+      expect(tester.getSize(find.byKey(const ValueKey('Theatre District'))).height, greaterThanOrEqualTo(48));
       expect(
         tester.getRect(find.text('Theatre District')).right,
         lessThanOrEqualTo(tester.getRect(_switchFinder('Theatre District')).left),
@@ -65,13 +77,40 @@ void main() {
           preview.dispose();
         });
       }
+      // Extra structures force scrolling even though all seven current locations now fit.
+      parking.models.addAll([for (var i = 0; i < 5; i++) _model('Extra $i', 'North Campus')]);
+      parking.notifyListeners();
+      await tester.pump();
       await tester.scrollUntilVisible(_switchFinder('Gilman'), 200);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(_switchFinder('Gilman'));
+      await tester.pumpAndSettle();
       expect(find.text('University Center').hitTestable(), findsOneWidget);
       expect(find.text('Eighth College').hitTestable(), findsNothing);
       await tester.tap(_switchFinder('Gilman'));
       await tester.pumpAndSettle();
       expect(_switch(tester, 'Gilman').value, isTrue);
       expect(parking.states['Athena'], isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final brightness in Brightness.values) {
+    testWidgets('long names fit beside switches with enlarged text in ${brightness.name} theme', (tester) async {
+      const name = 'Theatre District Parking Structure';
+      await _showView(
+        tester,
+        _ParkingProvider([_model(name, 'A neighborhood with a longer name')]),
+        size: const Size(360, 640),
+        brightness: brightness,
+        textScaler: TextScaler.linear(1.5),
+      );
+      expect(find.text(name).hitTestable(), findsOneWidget);
+      expect(tester.getRect(find.text(name)).right, lessThanOrEqualTo(tester.getRect(_switchFinder(name)).left));
+      expect(tester.getSize(find.byKey(const ValueKey(name))).height, greaterThanOrEqualTo(48));
+      await tester.tap(_switchFinder(name));
+      await tester.pumpAndSettle();
+      expect(_switch(tester, name).value, isTrue);
       expect(tester.takeException(), isNull);
     });
   }
@@ -295,6 +334,7 @@ Future<void> _showView(
   bool card = false,
   Size size = const Size(400, 900),
   Brightness brightness = Brightness.light,
+  TextScaler textScaler = TextScaler.noScaling,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -329,6 +369,10 @@ Future<void> _showView(
         key: const ValueKey('parking-preview'),
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+            child: child!,
+          ),
           theme: ThemeData(
             useMaterial3: false,
             brightness: brightness,

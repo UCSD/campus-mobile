@@ -15,68 +15,82 @@ class ManageParkingView extends StatelessWidget {
   }
 
   Widget _buildBody(BuildContext context, ParkingDataProvider parking) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bodyStyle = isDark ? descriptiveTextSmallDark : descriptiveTextSmallLight;
     if (parking.error != null) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('An error occurred, please try again.'),
-            TextButton(onPressed: parking.fetchParkingData, child: const Text('Retry')),
+            Text('An error occurred, please try again.', style: bodyStyle),
+            TextButton(
+              onPressed: parking.fetchParkingData,
+              child: Text('Retry', style: isDark ? notificationsTitleDark : notificationsTitleLight),
+            ),
           ],
         ),
       );
     }
     if (parking.isLoading && parking.parkingModels.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return Center(child: CircularProgressIndicator(color: isDark ? secondaryColorDark : secondaryColorLight));
     }
     final groups = parking.getStructuresByNeighborhood();
-    if (groups.isEmpty) return const Center(child: Text('No parking structures available.'));
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (groups.isEmpty) return Center(child: Text('No parking structures available.', style: bodyStyle));
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding: const EdgeInsets.symmetric(horizontal: cardPaddingInner),
       child: ListView(
+        padding: EdgeInsets.zero,
         physics: const BouncingScrollPhysics(),
         children: [
           for (final entry in groups.entries) ...[
             if (entry.key != groups.keys.first)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Divider(color: isDark ? listTileDividerColorDark : listTileDividerColorLight),
+                padding: const EdgeInsets.symmetric(horizontal: actionButtonHorizontalPadding),
+                child: Divider(
+                  height: cardPaddingInner,
+                  color: isDark ? listTileDividerColorDark : listTileDividerColorLight,
+                ),
               ),
-            ListTile(
-              title: Semantics(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                actionButtonHorizontalPadding,
+                cardPaddingInner,
+                actionButtonHorizontalPadding,
+                0,
+              ),
+              child: Semantics(
                 header: true,
-                child: Text(entry.key, style: isDark ? textSubheaderDark : textSubheaderLight),
+                child: Text(entry.key, style: isDark ? textSmallMoreInfoDark : textSmallMoreInfoLight),
               ),
             ),
             for (final model in entry.value)
               ListTile(
                 key: ValueKey(model.locationId),
-                title: Text(model.locationName, style: Theme.of(context).textTheme.bodyMedium),
-                trailing: Transform.scale(
-                  scale: 0.9,
-                  child: CupertinoSwitch(
-                    value: parking.parkingViewState[model.locationName] ?? false,
-                    activeTrackColor: toggleActiveColor,
-                    inactiveTrackColor: Colors.grey.shade400,
-                    onChanged: (value) {
-                      final selectedCount = parking.parkingViewState.values.where((selected) => selected).length;
-                      if (value && selectedCount >= ParkingDataProvider.MAX_SELECTED_LOTS) {
-                        showDialog(
-                          context: context,
-                          builder: (context) => AlertDialogWidget(
-                            type: MessageTypeConstants.ERROR,
-                            icon: Icons.block_flipped,
-                            title: ParkingConstants.LOT_MAX_TITLE,
-                            description: ParkingConstants.LOT_MAX_DESC,
-                            onClose: () => Navigator.of(context).pop(),
-                          ),
-                        );
-                        return;
-                      }
-                      parking.toggleLot(model.locationName, selectedCount);
-                    },
-                  ),
+                dense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: actionButtonHorizontalPadding),
+                title: Text(model.locationName, style: bodyStyle),
+                trailing: CupertinoSwitch(
+                  value: parking.parkingViewState[model.locationName] ?? false,
+                  activeTrackColor: toggleActiveColor,
+                  inactiveTrackColor: agnosticDisabled,
+                  thumbColor: lightAccentColor,
+                  onChanged: (value) {
+                    final selectedCount = parking.parkingViewState.values.where((selected) => selected).length;
+                    if (value && selectedCount >= ParkingDataProvider.MAX_SELECTED_LOTS) {
+                      showDialog(
+                        context: context,
+                        builder: (context) => AlertDialogWidget(
+                          type: MessageTypeConstants.ERROR,
+                          icon: Icons.block_flipped,
+                          title: ParkingConstants.LOT_MAX_TITLE,
+                          description: ParkingConstants.LOT_MAX_DESC,
+                          onClose: () => Navigator.of(context).pop(),
+                        ),
+                      );
+                      return;
+                    }
+                    parking.toggleLot(model.locationName, selectedCount);
+                  },
                 ),
               ),
           ],
