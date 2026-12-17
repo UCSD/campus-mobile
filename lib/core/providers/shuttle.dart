@@ -5,9 +5,17 @@ import 'package:campus_mobile_experimental/core/models/shuttle_arrival.dart';
 import 'package:campus_mobile_experimental/core/models/shuttle_stop.dart';
 import 'package:campus_mobile_experimental/core/providers/user.dart';
 import 'package:campus_mobile_experimental/core/services/shuttle.dart';
+import 'package:campus_mobile_experimental/core/utils/api_refresh_policy.dart';
 import 'package:flutter/material.dart';
 
 class ShuttleDataProvider extends ChangeNotifier {
+  ShuttleDataProvider({ShuttleService? service, ApiRefreshPolicy? policy, DateTime Function()? clock})
+    : _shuttleService = service ?? ShuttleService(),
+      _refreshGate = ApiRefreshGate(
+        () => (policy ?? ApiRefreshPolicy.instance).intervalFor(ApiRefreshFeature.shuttle),
+        clock: clock,
+      );
+
   /// STATES
   bool _isLoading = false;
   String? _error;
@@ -23,9 +31,12 @@ class ShuttleDataProvider extends ChangeNotifier {
   UserDataProvider? userDataProvider;
 
   /// SERVICES
-  var _shuttleService = ShuttleService();
+  final ShuttleService _shuttleService;
+  final ApiRefreshGate _refreshGate;
 
-  void fetchStops(bool reloading) async {
+  Future<void> fetchStops(bool reloading, {bool force = false}) async {
+    if (_isLoading || !_refreshGate.tryAcquire(force: force)) return;
+
     _isLoading = true;
     _error = null;
     notifyListeners();
