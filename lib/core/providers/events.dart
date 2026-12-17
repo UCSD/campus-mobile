@@ -1,9 +1,17 @@
 import 'package:campus_mobile_experimental/core/models/events.dart';
 import 'package:campus_mobile_experimental/core/services/events.dart';
+import 'package:campus_mobile_experimental/core/utils/api_refresh_policy.dart';
 import 'package:flutter/material.dart';
 import 'package:hive/hive.dart';
 
 class EventsDataProvider extends ChangeNotifier {
+  EventsDataProvider({EventsService? service, ApiRefreshPolicy? policy, DateTime Function()? clock})
+    : _eventsService = service ?? EventsService(),
+      _refreshGate = ApiRefreshGate(
+        () => (policy ?? ApiRefreshPolicy.instance).intervalFor(ApiRefreshFeature.events),
+        clock: clock,
+      );
+
   /// STATES
   bool _isLoading = false;
   String? _refreshingCardId;
@@ -15,7 +23,8 @@ class EventsDataProvider extends ChangeNotifier {
   List<EventModel> _eventsModels = [];
 
   /// SERVICES
-  var _eventsService = EventsService();
+  final EventsService _eventsService;
+  final ApiRefreshGate _refreshGate;
 
   /// The single apply step for both the cache path and the network path.
   /// An empty list is a valid applied model.
@@ -52,8 +61,9 @@ class EventsDataProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchEvents() async {
+  Future<void> fetchEvents({bool force = false}) async {
     if (_isLoading) return;
+    if (!_refreshGate.tryAcquire(force: force)) return;
 
     _isLoading = true;
 
@@ -110,7 +120,7 @@ class EventsDataProvider extends ChangeNotifier {
 
     _refreshingCardId = cardId;
     try {
-      await fetchEvents();
+      await fetchEvents(force: true);
     } finally {
       _refreshingCardId = null;
       notifyListeners();

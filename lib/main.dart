@@ -7,6 +7,7 @@ import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/authentication.dart';
 import 'package:campus_mobile_experimental/core/models/tgpt_models/chat_message_persistent.dart';
 import 'package:campus_mobile_experimental/core/models/user_profile.dart';
+import 'package:campus_mobile_experimental/core/utils/api_refresh_policy.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
@@ -70,6 +71,7 @@ Future<void> initializeHive() async {
 
 Future<void> initializeApp() async {
   final prefs = await SharedPreferences.getInstance();
+  unawaited(ApiRefreshConfigService().load());
 
   // TODO: fix this. We don't need two different persistent flags... - December 2025
   if (prefs.getBool('first_run') ?? true) {
