@@ -3,11 +3,19 @@ import 'package:campus_mobile_experimental/core/models/classes.dart';
 import 'package:campus_mobile_experimental/core/models/scheduled_class.dart';
 import 'package:campus_mobile_experimental/core/providers/user.dart';
 import 'package:campus_mobile_experimental/core/services/classes.dart';
+import 'package:campus_mobile_experimental/core/utils/api_refresh_policy.dart';
 import 'package:flutter/material.dart';
 import 'package:hive/hive.dart';
 import 'package:intl/intl.dart';
 
 class ClassScheduleDataProvider extends ChangeNotifier {
+  ClassScheduleDataProvider({ClassScheduleService? service, ApiRefreshPolicy? policy, DateTime Function()? clock})
+    : _classScheduleService = service ?? ClassScheduleService(),
+      _refreshGate = ApiRefreshGate(
+        () => (policy ?? ApiRefreshPolicy.instance).intervalFor(ApiRefreshFeature.classes),
+        clock: clock,
+      );
+
   /// STATES
   bool _isLoading = false;
   String? _refreshingCardId;
@@ -50,7 +58,8 @@ class ClassScheduleDataProvider extends ChangeNotifier {
   late UserDataProvider _userDataProvider;
 
   /// SERVICES
-  var _classScheduleService = ClassScheduleService();
+  final ClassScheduleService _classScheduleService;
+  final ApiRefreshGate _refreshGate;
 
   /// Resets the day maps and rebuilds them from the given model.
   void _applyModel(ClassScheduleModel model) {
@@ -105,6 +114,7 @@ class ClassScheduleDataProvider extends ChangeNotifier {
     }
 
     if (!wasLoggedIn && isLoggedIn) {
+      _refreshGate.reset();
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final studentId = _userDataProvider.studentIdDataProvider;
         if (studentId != null) {
@@ -124,15 +134,18 @@ class ClassScheduleDataProvider extends ChangeNotifier {
     fetchData();
   }
 
-  Future<void> fetchData() async {
+  Future<void> fetchData({bool force = false}) async {
     if (_isLoading) return;
+
+    final bool isLoggedIn = _userDataProvider.isLoggedIn;
+    if (isLoggedIn && !_refreshGate.tryAcquire(force: force)) return;
 
     _selectedCourse = 0;
     _isLoading = true;
     _error = null;
     notifyListeners();
 
-    if (!_userDataProvider.isLoggedIn) {
+    if (!isLoggedIn) {
       // TODO: determine what error to show to the user - December 2025
       _isLoading = false;
       notifyListeners();
@@ -320,6 +333,7 @@ class ClassScheduleDataProvider extends ChangeNotifier {
 
   Future<void> reset() async {
     _sessionGeneration++;
+    _refreshGate.reset();
     _modelInitialized = false;
     _fetchStarted = false;
     _isLoading = false;
@@ -355,7 +369,7 @@ class ClassScheduleDataProvider extends ChangeNotifier {
 
     _refreshingCardId = cardId;
     try {
-      await fetchData();
+      await fetchData(force: true);
     } finally {
       _refreshingCardId = null;
       _linkedRefreshActive = false;
