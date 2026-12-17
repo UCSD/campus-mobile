@@ -458,7 +458,7 @@ class _ShuttleProvider extends ShuttleDataProvider {
   String? get error => null;
 
   @override
-  void fetchStops(bool reloading) async {
+  Future<void> fetchStops(bool reloading, {bool force = false}) async {
     fetchCalls.add(reloading);
   }
 }

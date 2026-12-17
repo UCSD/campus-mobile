@@ -94,7 +94,7 @@ class _ShuttleCardState extends State<ShuttleCard> {
       hide: () => Provider.of<CardsDataProvider>(context, listen: false).toggleCard(cardId),
       reload: () {
         _resetPage();
-        Provider.of<ShuttleDataProvider>(context, listen: false).fetchStops(true);
+        Provider.of<ShuttleDataProvider>(context, listen: false).fetchStops(true, force: true);
       },
       isLoading: _shuttleCardDataProvider.isLoading,
       titleText: CardTitleConstants.TITLE_MAP[cardId]!,
