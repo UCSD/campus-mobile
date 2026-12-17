@@ -327,7 +327,7 @@ class _StudentIdCardState extends State<StudentIdCard> {
       //     child: const Text('tap for easier scanning', style: TextStyle(decoration: TextDecoration.underline)),
       //   ),
       Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
             child: studentId.hasBarcode

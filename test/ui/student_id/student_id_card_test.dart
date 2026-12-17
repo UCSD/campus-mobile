@@ -304,7 +304,7 @@ void main() {
       expect(find.text('Flip'), findsOneWidget);
       final flip = tester.getRect(find.byKey(const ValueKey('student-id-flip')));
       expect(flip.left, greaterThan(barcode.right));
-      expect(flip.bottom, closeTo(barcode.bottom, 0.1));
+      expect(flip.center.dy, closeTo(barcode.center.dy, 0.1));
       for (final element in find.byType(RichText).evaluate()) {
         final paragraph = element.renderObject;
         if (paragraph is RenderParagraph)
@@ -314,7 +314,7 @@ void main() {
     });
   }
 
-  testWidgets('back flip is beside the barcode and returns to the front', (tester) async {
+  testWidgets('back flip is vertically centered beside the barcode and returns to the front', (tester) async {
     await showCard(tester, TestStudentId());
     await tester.tap(find.text('Flip'));
     await tester.pumpAndSettle();
@@ -322,7 +322,7 @@ void main() {
     final barcode = tester.getRect(find.byKey(const ValueKey('student-id-inline-barcode')));
     final flip = tester.getRect(find.byKey(const ValueKey('student-id-flip')));
     expect(flip.left, greaterThan(barcode.right));
-    expect(flip.bottom, closeTo(barcode.bottom, 0.1));
+    expect(flip.center.dy, closeTo(barcode.center.dy, 0.1));
     await tester.ensureVisible(find.text('Flip'));
     await tester.tap(find.text('Flip'));
     await tester.pumpAndSettle();
@@ -427,8 +427,8 @@ void main() {
       final flip = tester.getRect(find.byKey(const ValueKey('student-id-flip')));
       final barcodeRect = tester.getRect(find.byKey(const ValueKey('student-id-inline-barcode')));
       expect(flip.left, greaterThan(barcodeRect.right));
-      expect(flip.bottom, closeTo(barcodeRect.bottom, 0.1));
-      expect(tester.getRect(cardSurface).bottom - flip.bottom, closeTo(16, 0.1));
+      expect(flip.center.dy, closeTo(barcodeRect.center.dy, 0.1));
+      expect(tester.getRect(cardSurface).bottom - barcodeRect.bottom, closeTo(16, 0.1));
       expectTsnCopyPlacement(tester, student.tsn);
       final divider = tester.widget<Divider>(find.byType(Divider));
       expect(divider.color, dark ? listTileDividerColorDark : listTileDividerColorLight);
