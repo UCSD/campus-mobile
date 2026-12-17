@@ -35,7 +35,7 @@ class _EmployeeIdCardState extends State<EmployeeIdCard> {
       cardId: cardId,
       active: context.select((CardsDataProvider p) => p.cardStates[cardId] ?? false),
       hide: () => Provider.of<CardsDataProvider>(context, listen: false).toggleCard(cardId),
-      reload: () => Provider.of<EmployeeIdDataProvider>(context, listen: false).fetchData(),
+      reload: () => Provider.of<EmployeeIdDataProvider>(context, listen: false).fetchData(force: true),
       isLoading: Provider.of<EmployeeIdDataProvider>(context).isLoading,
       titleText: CardTitleConstants.TITLE_MAP[cardId]!,
       errorText: Provider.of<EmployeeIdDataProvider>(context).error,
