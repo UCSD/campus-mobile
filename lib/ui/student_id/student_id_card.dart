@@ -150,6 +150,7 @@ class _StudentIdCardState extends State<StudentIdCard> {
   Widget _buildFrontContent(StudentIdDataProvider studentId, BuildContext context) {
     final nameModel = studentId.studentIdNameModel;
     final profileModel = studentId.studentIdProfileModel;
+    print('\x1B[34mclassificationType: ${profileModel.classificationType}\x1B[0m');
     final hasMajor = profileModel.major.isNotEmpty;
     final hasCollege = profileModel.collegeCurrent.isNotEmpty;
     final canFlip = studentId.hasAuthenticatedSession || studentId.hasUsableContent;
@@ -178,10 +179,8 @@ class _StudentIdCardState extends State<StudentIdCard> {
                   children: [
                     if (studentId.hasName || !studentId.isNameLoading) _buildName(nameModel),
                     if (studentId.isNameLoading) _sectionLoading('Loading name'),
-                    if (profileModel.classificationType.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      _buildClassificationTitle(profileModel),
-                    ],
+                    const SizedBox(height: 4),
+                    _buildClassificationTitle(profileModel),
                     if (hasMajor || hasCollege)
                       Divider(
                         color: Theme.of(context).brightness == Brightness.dark
@@ -464,7 +463,11 @@ class _StudentIdCardState extends State<StudentIdCard> {
   );
 
   Widget _buildClassificationTitle(StudentIdProfileModel profileModel) => Text(
-    profileModel.classificationType,
+    profileModel.classificationType.isEmpty
+        ? 'Student'
+        : profileModel.classificationType == 'Staff'
+        ? 'Student and Staff'
+        : profileModel.classificationType,
     style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 14, height: 1.3),
     maxLines: 2,
     overflow: TextOverflow.ellipsis,
