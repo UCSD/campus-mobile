@@ -6,7 +6,7 @@ Match the physical card's information grouping: keep the photo, name, and affili
 
 ## Back Layout
 
-Place “tap to flip” at the bottom right beneath the barcode. Put TSN in the empty column immediately to the right of the lifeline. Use the following positions when three readable columns fit; each contact has its label above its number.
+Place “tap to flip” to the right of the barcode in the same row. Put TSN in the empty column immediately to the right of the lifeline. Use the following positions when three readable columns fit; each contact has its label above its number.
 
 | Position | Detail | Number |
 | --- | --- | --- |
@@ -23,8 +23,8 @@ The photo prints 858-534-3755 for counseling, which differs from the app; retain
 
 Below the contacts and TSN, place a full-width divider, then:
 
-- **Full width:** barcode on white, its printed number directly beneath, and the existing scanning action within this section.
-- **Below the barcode, right aligned:** “tap to flip”, replacing the website link.
+- **Left, expanded area:** barcode on white, with its printed number directly beneath. Place the scanning instruction above the row; both it and the barcode open the scanning dialog.
+- **Right, same row as the barcode:** “tap to flip”, replacing the website link. Allow its label to wrap at larger text sizes.
 
 For two columns, use rows Police/Emergency, Escort/Counseling, Campus Emergency Status/Sexual Assault, then Lifeline/TSN. For one column, use that same reading order, with TSN directly below the lifeline. Leave unused cells in the final row empty. Left-align text, allow full wrapping and variable row heights, and retain emphasis on 911. The barcode and flip control remain below this section at every screen size.
 
@@ -32,7 +32,7 @@ The physical card's ownership notice, magnetic stripe, registration dots, printe
 
 ## Implementation Plan
 
-1. **Separate the two sides.** Extract front and back content builders. Preserve the front's identity and academic details, with “tap to flip” at the bottom right on the line below the affiliation. Place the back's flip control at the bottom right beneath the barcode. Give both controls adequate touch targets (at least 44px on iOS, 48px on Android) and accessible labels identifying the destination side.
+1. **Separate the two sides.** Extract front and back content builders. Preserve the front's identity and academic details, with “tap to flip” at the bottom right on the line below the affiliation. Place the back's flip control to the right of the barcode in the same row. Give both controls adequate touch targets (at least 44px on iOS, 48px on Android) and accessible labels identifying the destination side.
 
 2. **Move the barcode to the back.** Reuse the existing barcode widget, its printed number, and the expanded scanning dialog. Move barcode-specific loading, unavailable, and error states with it; keep TSN and contacts visible when the barcode cannot be displayed. Follow the placement above; fill the barcode section's available width, black on white. Give the dialog's close button an accessible name.
 
@@ -59,7 +59,7 @@ The physical card's ownership notice, magnetic stripe, registration dots, printe
 ## Validation Results
 
 - All six implementation steps are complete, with a separate commit for each step.
-- 34 focused tests pass: TSN mapping/recovery/session handling, front/back layout, accessibility, scanning dialogs, theme contrast, link behavior, and existing home scrolling.
+- 35 focused tests pass: TSN mapping/recovery/session handling, front/back layout (including 320px width at 200% text size), accessibility, scanning dialogs, theme contrast, link behavior, and existing home scrolling.
 - Static analysis reports no issues in the seven changed Dart files; formatting and whitespace checks pass.
-- The user confirmed that both the back-side barcode and expanded scanning view scan successfully with a real reader.
+- The user confirmed that the narrower inline barcode in the side-by-side layout scans with a real reader; the expanded scanning view was also confirmed.
 - The TSN source is the user-confirmed string `pid` from the user-profile response. The current 988 lifeline is verified against SAMHSA's linked guidance.

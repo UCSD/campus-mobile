@@ -279,14 +279,32 @@ class _StudentIdCardState extends State<StudentIdCard> {
   Widget _buildIdentificationContent(BuildContext context, StudentIdDataProvider studentId) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      studentId.hasBarcode
-          ? _buildBarcode(studentId.studentIdProfileModel)
-          : studentId.isProfileLoading
-          ? _sectionLoading('Loading barcode')
-          : Text('Barcode unavailable', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
-      const SizedBox(height: 12),
-      if (studentId.hasAuthenticatedSession || studentId.hasUsableContent)
-        Align(alignment: Alignment.centerRight, child: _buildToggle(context)),
+      if (studentId.hasBarcode)
+        TextButton(
+          style: _linkButtonStyle(context),
+          onPressed: () => createAlertDialog(context),
+          child: const Text('tap for easier scanning', style: TextStyle(decoration: TextDecoration.underline)),
+        ),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: studentId.hasBarcode
+                ? _buildBarcode(studentId.studentIdProfileModel)
+                : studentId.isProfileLoading
+                ? _sectionLoading('Loading barcode')
+                : Text(
+                    'Barcode unavailable',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+          ),
+          if (studentId.hasAuthenticatedSession || studentId.hasUsableContent) ...[
+            const SizedBox(width: 12),
+            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 112), child: _buildToggle(context)),
+          ],
+        ],
+      ),
     ],
   );
 
@@ -397,15 +415,6 @@ class _StudentIdCardState extends State<StudentIdCard> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'tap for easier scanning',
-          textAlign: TextAlign.center,
-          style: (Theme.of(context).brightness == Brightness.dark ? linkTextDark : linkTextLight).copyWith(
-            fontSize: 14,
-            height: 1.3,
-          ),
-        ),
-        const SizedBox(height: 8),
         Container(
           key: const ValueKey('student-id-inline-barcode'),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
