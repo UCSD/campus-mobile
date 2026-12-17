@@ -9,6 +9,8 @@ import 'package:flutter/foundation.dart';
 class ParkingDataProvider extends ChangeNotifier {
   /// STATES
   bool _isLoading = false;
+  bool _isFetching = false;
+  bool _refreshFailed = false;
   DateTime? _lastUpdated;
   String? _error;
   int selectedLots = 0, selectedSpots = 0;
@@ -214,6 +216,7 @@ class ParkingDataProvider extends ChangeNotifier {
 
   ///SIMPLE GETTERS
   get isLoading => _isLoading;
+  get refreshFailed => _refreshFailed;
   get error => _error;
   get lastUpdated => _lastUpdated;
   Map<String, bool> get spotTypesState => _selectedSpotTypesState;

@@ -1,13 +1,17 @@
 import 'package:barcode_widget/barcode_widget.dart';
 import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
+import 'package:campus_mobile_experimental/core/models/student_id_contact.dart';
 import 'package:campus_mobile_experimental/core/models/student_id_name.dart';
 import 'package:campus_mobile_experimental/core/models/student_id_profile.dart';
 import 'package:campus_mobile_experimental/core/providers/cards.dart';
 import 'package:campus_mobile_experimental/core/providers/student_id.dart';
+import 'package:campus_mobile_experimental/ui/common/action_button.dart';
+import 'package:campus_mobile_experimental/ui/common/app_snack_bar.dart';
 import 'package:campus_mobile_experimental/ui/common/card_container.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 class StudentIdCard extends StatefulWidget {
@@ -17,6 +21,7 @@ class StudentIdCard extends StatefulWidget {
 
 class _StudentIdCardState extends State<StudentIdCard> {
   static const CARD_ID = "student_id";
+  bool showBack = false;
 
   /// Pop up barcode
   createAlertDialog(BuildContext context) {
@@ -44,8 +49,9 @@ class _StudentIdCardState extends State<StudentIdCard> {
                 )
               : const Text('Barcode unavailable', style: TextStyle(color: Colors.black)),
           actions: <Widget>[
-            TextButton(
-              child: Icon(Icons.close, color: Colors.black),
+            IconButton(
+              tooltip: 'Close barcode',
+              icon: Icon(Icons.close, color: Colors.black),
               onPressed: () {
                 Navigator.of(context).pop();
               },
@@ -98,13 +104,14 @@ class _StudentIdCardState extends State<StudentIdCard> {
 
     return CardContainer(
       cardId: CARD_ID,
-      actionButtonsPadding: const EdgeInsets.only(top: 8, bottom: 8, left: 8),
+      usePopupMenu: true,
+      actionButtonsPadding: EdgeInsets.only(top: showBack ? 8 : 0, bottom: 8, left: 8),
       active: context.select((CardsDataProvider p) => p.cardStates[CARD_ID] ?? false),
       hide: () => Provider.of<CardsDataProvider>(context, listen: false).toggleCard(CARD_ID),
-      reload: () => Provider.of<StudentIdDataProvider>(context, listen: false).fetchData(),
-      isLoading: !studentId.hasUsableContent && studentId.hasPendingWork,
+      reload: () => Provider.of<StudentIdDataProvider>(context, listen: false).reload(),
+      isLoading: !studentId.hasAuthenticatedSession && !studentId.hasUsableContent && studentId.hasPendingWork,
       titleText: CardTitleConstants.TITLE_MAP[CARD_ID]!,
-      errorText: !studentId.hasUsableContent && !studentId.hasPendingWork
+      errorText: !studentId.hasAuthenticatedSession && !studentId.hasUsableContent && !studentId.hasPendingWork
           ? 'An error occurred, please try again.'
           : null,
       child: () => buildCardContent(studentId, context),
@@ -113,54 +120,9 @@ class _StudentIdCardState extends State<StudentIdCard> {
 
   Widget buildCardContent(StudentIdDataProvider studentId, BuildContext context) {
     try {
-      final nameModel = studentId.studentIdNameModel;
-      final profileModel = studentId.studentIdProfileModel;
-      final hasClassification = profileModel.classificationType.isNotEmpty;
-      final hasMajor = profileModel.major.isNotEmpty;
-      final hasCollege = profileModel.collegeCurrent.isNotEmpty;
       return Padding(
         padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-        child: LayoutBuilder(
-          builder: (context, constraints) => Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildPhoto(studentId, constraints.maxWidth),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    if (studentId.hasName || !studentId.isNameLoading) _buildName(nameModel),
-                    if (studentId.isNameLoading) _sectionLoading('Loading name'),
-                    if (hasClassification) ...[const SizedBox(height: 4), _buildClassificationTitle(profileModel)],
-                    if (hasMajor || hasCollege)
-                      Divider(
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? listTileDividerColorDark
-                            : listTileDividerColorLight,
-                        thickness: 1,
-                        height: 16,
-                      ),
-                    if (hasMajor) _buildMajorName(profileModel),
-                    if (hasCollege) ...[if (hasMajor) const SizedBox(height: 4), _buildCollegeName(profileModel)],
-                    if (studentId.isProfileLoading) _sectionLoading('Loading profile'),
-                    if (studentId.hasBarcode) ...[
-                      const SizedBox(height: 8),
-                      _buildBarcode(profileModel),
-                    ] else if (!studentId.isProfileLoading) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        'Barcode unavailable',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+        child: showBack ? _buildBackContent(context, studentId) : _buildFrontContent(studentId, context),
       );
     } catch (e) {
       FirebaseCrashlytics.instance.recordError(
@@ -185,6 +147,273 @@ class _StudentIdCardState extends State<StudentIdCard> {
     }
   }
 
+  Widget _buildFrontContent(StudentIdDataProvider studentId, BuildContext context) {
+    final nameModel = studentId.studentIdNameModel;
+    final profileModel = studentId.studentIdProfileModel;
+    final hasMajor = profileModel.major.isNotEmpty;
+    final hasCollege = profileModel.collegeCurrent.isNotEmpty;
+    final canFlip = studentId.hasAuthenticatedSession || studentId.hasUsableContent;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final detailsWidth = constraints.maxWidth - _photoWidth(constraints.maxWidth) - 12;
+        final inlineFlip = detailsWidth >= MediaQuery.textScalerOf(context).scale(120) + 80;
+        final affiliation = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (hasMajor) _buildMajorName(profileModel),
+            if (hasCollege) ...[if (hasMajor) const SizedBox(height: 4), _buildCollegeName(profileModel)],
+            if (studentId.isProfileLoading) _sectionLoading('Loading profile'),
+          ],
+        );
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(alignment: Alignment.topLeft, widthFactor: 1, child: _buildPhoto(studentId, constraints.maxWidth)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (studentId.hasName || !studentId.isNameLoading) _buildName(nameModel),
+                    if (studentId.isNameLoading) _sectionLoading('Loading name'),
+                    if (profileModel.classificationType.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      _buildClassificationTitle(profileModel),
+                    ],
+                    if (hasMajor || hasCollege)
+                      Divider(
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? listTileDividerColorDark
+                            : listTileDividerColorLight,
+                        thickness: 1,
+                        height: 16,
+                      ),
+                    Expanded(
+                      child: inlineFlip
+                          ? Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(child: affiliation),
+                                if (canFlip) ...[
+                                  const SizedBox(width: 12),
+                                  Align(alignment: Alignment.bottomRight, child: _buildToggle(context)),
+                                ],
+                              ],
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                affiliation,
+                                const Spacer(),
+                                if (canFlip)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Align(alignment: Alignment.bottomRight, child: _buildToggle(context)),
+                                  ),
+                              ],
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildToggle(BuildContext context) => ActionButton(
+    key: const ValueKey('student-id-flip'),
+    buttonText: 'FLIP',
+    compact: true,
+    trailingIcon: Icons.swap_horiz,
+    semanticsLabel: showBack ? 'Show front of Student ID' : 'Show back of Student ID',
+    onPressed: () => setState(() => showBack = !showBack),
+  );
+
+  ButtonStyle _linkButtonStyle(BuildContext context) => TextButton.styleFrom(
+    foregroundColor: Theme.of(context).brightness == Brightness.dark ? linkTextColorDark : linkTextColorLight,
+    textStyle: (Theme.of(context).brightness == Brightness.dark ? linkTextDark : linkTextLight).copyWith(
+      fontSize: 14,
+      height: 1.3,
+      decoration: TextDecoration.none,
+    ),
+    padding: EdgeInsets.zero,
+    minimumSize: const Size(48, 48),
+  );
+
+  Widget _buildBackContent(BuildContext context, StudentIdDataProvider studentId) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _buildContacts(context, studentIdContacts, studentId),
+      Divider(
+        color: Theme.of(context).brightness == Brightness.dark ? listTileDividerColorDark : listTileDividerColorLight,
+        thickness: 1,
+        height: 16,
+      ),
+      _buildIdentificationContent(context, studentId),
+    ],
+  );
+
+  Widget _buildContacts(BuildContext context, List<StudentIdContact> contacts, StudentIdDataProvider studentId) =>
+      LayoutBuilder(
+        builder: (context, constraints) {
+          const spacing = 12.0;
+          final minWidth = MediaQuery.textScalerOf(context).scale(160);
+          final columns = ((constraints.maxWidth + spacing) / (minWidth + spacing)).floor().clamp(1, 3);
+          final grid = [
+            for (final contact in contacts.where((contact) => !contact.fullWidth)) _buildContact(context, contact),
+            _buildTsnContent(context, studentId),
+          ];
+          return Column(
+            key: const ValueKey('student-id-contacts'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var index = 0; index < grid.length; index += columns)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (var column = 0; column < columns; column++) ...[
+                        if (column > 0) const SizedBox(width: spacing),
+                        Expanded(child: index + column < grid.length ? grid[index + column] : const SizedBox.shrink()),
+                      ],
+                    ],
+                  ),
+                ),
+              for (final contact in contacts.where((contact) => contact.fullWidth))
+                Padding(padding: const EdgeInsets.only(bottom: 12), child: _buildContact(context, contact)),
+            ],
+          );
+        },
+      );
+
+  Widget _buildContact(BuildContext context, StudentIdContact contact) => Text.rich(
+    key: ValueKey('student-id-contact-${contact.agencyName}'),
+    TextSpan(
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.3),
+      children: [
+        TextSpan(
+          text: '${contact.agencyName}\n',
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        TextSpan(text: contact.number),
+      ],
+    ),
+  );
+
+  Widget _buildIdentificationContent(BuildContext context, StudentIdDataProvider studentId) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      // if (studentId.hasBarcode)
+      //   TextButton(
+      //     style: _linkButtonStyle(context),
+      //     onPressed: () => createAlertDialog(context),
+      //     child: const Text('tap for easier scanning', style: TextStyle(decoration: TextDecoration.underline)),
+      //   ),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: studentId.hasBarcode
+                ? _buildBarcode(studentId.studentIdProfileModel)
+                : studentId.isProfileLoading
+                ? _sectionLoading('Loading barcode')
+                : Text(
+                    'Barcode unavailable',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+          ),
+          if (studentId.hasAuthenticatedSession || studentId.hasUsableContent) ...[
+            const SizedBox(width: 12),
+            _buildToggle(context),
+          ],
+        ],
+      ),
+    ],
+  );
+
+  Widget _buildTsnContent(BuildContext context, StudentIdDataProvider studentId) {
+    final details = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('TSN', style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.3, fontWeight: FontWeight.w700)),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Flexible(
+              child: Text(
+                studentId.hasTsn
+                    ? studentId.tsn
+                    : studentId.isTsnLoading
+                    ? 'Loading...'
+                    : 'unavailable',
+                key: const ValueKey('student-id-tsn-number'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.3),
+              ),
+            ),
+            if (studentId.hasTsn) ...[
+              const SizedBox(width: 8),
+              Icon(
+                Icons.content_copy,
+                size: 18,
+                color: Theme.of(context).brightness == Brightness.dark ? linkTextColorDark : linkTextColorLight,
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+    return Column(
+      key: const ValueKey('student-id-tsn'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (studentId.hasTsn)
+          Tooltip(
+            message: 'Copy TSN',
+            excludeFromSemantics: true,
+            child: Semantics(
+              button: true,
+              label: 'Copy TSN ${studentId.tsn}',
+              excludeSemantics: true,
+              onTap: () => _copyTsn(context, studentId.tsn),
+              child: InkWell(
+                onTap: () => _copyTsn(context, studentId.tsn),
+                child: ConstrainedBox(constraints: const BoxConstraints(minWidth: 48, minHeight: 48), child: details),
+              ),
+            ),
+          )
+        else
+          details,
+        if (!studentId.isTsnLoading && !studentId.hasTsn)
+          TextButton(
+            style: _linkButtonStyle(context).copyWith(alignment: Alignment.centerLeft),
+            onPressed: studentId.fetchTsn,
+            child: const Text('Retry TSN', style: TextStyle(decoration: TextDecoration.underline)),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _copyTsn(BuildContext context, String tsn) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: tsn));
+    } on PlatformException {
+      if (context.mounted) AppSnackBar.show(context, 'Could not copy TSN. Please try again.');
+      return;
+    }
+    if (context.mounted) {
+      AppSnackBar.show(context, 'TSN copied to clipboard', duration: const Duration(seconds: 2));
+    }
+  }
+
   Widget _sectionLoading(String label) => Semantics(
     label: label,
     child: Align(
@@ -198,7 +427,7 @@ class _StudentIdCardState extends State<StudentIdCard> {
   );
 
   Widget _buildPhoto(StudentIdDataProvider studentId, double availableWidth) {
-    final width = (availableWidth * 0.30).clamp(0.0, 120.0);
+    final width = _photoWidth(availableWidth);
     return SizedBox(
       key: const ValueKey('student-id-photo'),
       width: width,
@@ -222,6 +451,8 @@ class _StudentIdCardState extends State<StudentIdCard> {
       ),
     );
   }
+
+  double _photoWidth(double availableWidth) => (availableWidth * 0.30).clamp(0.0, 120.0);
 
   Widget _buildName(StudentIdNameModel nameModel) => Text(
     nameModel.displayName.isNotEmpty ? nameModel.displayName : 'Name unavailable',
@@ -254,20 +485,11 @@ class _StudentIdCardState extends State<StudentIdCard> {
   );
 
   Widget _buildBarcode(StudentIdProfileModel profileModel) => TextButton(
-    style: TextButton.styleFrom(padding: EdgeInsets.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+    style: _linkButtonStyle(context),
     onPressed: () => createAlertDialog(context),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'tap for easier scanning',
-          textAlign: TextAlign.center,
-          style: (Theme.of(context).brightness == Brightness.dark ? linkTextDark : linkTextLight).copyWith(
-            fontSize: 14,
-            height: 1.3,
-          ),
-        ),
-        const SizedBox(height: 8),
         Container(
           key: const ValueKey('student-id-inline-barcode'),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

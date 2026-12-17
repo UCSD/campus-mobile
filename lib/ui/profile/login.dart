@@ -1,6 +1,7 @@
 import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/providers/user.dart';
+import 'package:campus_mobile_experimental/core/services/remembered_username.dart';
 import 'package:campus_mobile_experimental/ui/common/alert_dialog_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -14,6 +15,9 @@ class Login extends StatefulWidget {
 class _LoginState extends State<Login> {
   /// STATES
   var _passwordObscured = true;
+  bool _rememberUsername = false;
+  bool _rememberUsernameTouched = false;
+  bool _emailFieldTouched = false;
 
   /// PROVIDERS
   late UserDataProvider _userDataProvider;
@@ -21,6 +25,41 @@ class _LoginState extends State<Login> {
   /// SERVICES
   final _emailTextFieldController = TextEditingController();
   final _passwordTextFieldController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreRememberedUsername();
+  }
+
+  /// Prefills the last remembered email, without ever overwriting input the
+  /// user already started typing while the preferences read resolved.
+  Future<void> _restoreRememberedUsername() async {
+    final remembered = await RememberedUsername.read();
+    if (!mounted) return;
+    setState(() {
+      if (!_rememberUsernameTouched) _rememberUsername = remembered != null;
+      if (remembered != null && !_emailFieldTouched && _emailTextFieldController.text.isEmpty) {
+        _emailTextFieldController.value = TextEditingValue(
+          text: remembered,
+          selection: TextSelection.collapsed(offset: remembered.length),
+        );
+      }
+    });
+  }
+
+  /// Unchecking forgets the email immediately, so "unchecked" always means
+  /// nothing is stored rather than waiting for the next submit.
+  Future<void> _setRememberUsername(bool value) async {
+    _rememberUsernameTouched = true;
+    setState(() => _rememberUsername = value);
+    if (!value) await RememberedUsername.clear();
+  }
+
+  /// Runs on submit so a wrong password does not cost the user the email
+  /// they just typed.
+  Future<void> _persistRememberedUsername() =>
+      _rememberUsername ? RememberedUsername.save(_emailTextFieldController.text) : RememberedUsername.clear();
 
   @override
   void didChangeDependencies() {
@@ -46,7 +85,7 @@ class _LoginState extends State<Login> {
 
   Widget buildLoggedInWidget(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(15.0, 15.0, 0, 0),
+      padding: const EdgeInsets.fromLTRB(15.0, 15.0, 15.0, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -79,14 +118,20 @@ class _LoginState extends State<Login> {
 
   Widget buildUserProfileTile(BuildContext context) {
     return ListTile(
+      contentPadding: EdgeInsets.zero,
+      minLeadingWidth: 24,
+      horizontalTitleGap: 8,
       leading: Icon(Icons.check_circle, color: Colors.green),
-      title: Transform.translate(
-        offset: Offset(-24, 0),
+      title: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
         child: Text(
           _userDataProvider.userProfileModel.username != null
               ? parseUsername(_userDataProvider.userProfileModel.username!)
               : "",
           style: bodyMediumLight,
+          maxLines: 1,
+          softWrap: false,
         ),
       ),
       trailing: TextButton(
@@ -99,11 +144,23 @@ class _LoginState extends State<Login> {
 
   Future<void> executeLogout() async {
     _passwordTextFieldController.clear();
-    _emailTextFieldController.clear();
     await _userDataProvider.logout(clearChatHistory: true);
+
+    /// Logging out ends the session, not the preference: the email stays
+    /// filled in for the next sign-in, which is the point of MA-777.
+    final remembered = await RememberedUsername.read();
+    if (!mounted) return;
+    _emailFieldTouched = false;
+    _emailTextFieldController.value = TextEditingValue(
+      text: remembered ?? '',
+      selection: TextSelection.collapsed(offset: remembered?.length ?? 0),
+    );
+    setState(() => _rememberUsername = remembered != null);
   }
 
   Widget buildLoginWidget() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final checkboxColor = isDark ? darkPrimaryColor2 : lightPrimaryColor;
     return Padding(
       padding: const EdgeInsets.fromLTRB(15.0, 15.0, 15.0, 0),
       child: Column(
@@ -125,6 +182,7 @@ class _LoginState extends State<Login> {
             ),
             keyboardType: TextInputType.emailAddress,
             controller: _emailTextFieldController,
+            onChanged: (_) => _emailFieldTouched = true,
           ),
           SizedBox(height: 10),
           TextField(
@@ -152,7 +210,33 @@ class _LoginState extends State<Login> {
             obscureText: _passwordObscured,
             controller: _passwordTextFieldController,
           ),
-          SizedBox(height: 10),
+          SizedBox(height: 4),
+          Row(
+            children: <Widget>[
+              SizedBox(
+                width: 32,
+                height: 32,
+                child: Checkbox(
+                  value: _rememberUsername,
+                  activeColor: checkboxColor,
+                  checkColor: isDark ? lightPrimaryColor : lightTextColor,
+                  side: BorderSide(color: checkboxColor, width: 2),
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  onChanged: (value) => _setRememberUsername(value ?? false),
+                ),
+              ),
+              SizedBox(width: 4),
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _setRememberUsername(!_rememberUsername),
+                  child: Text('Remember username', style: Theme.of(context).textTheme.bodyMedium),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 6),
           Row(
             children: <Widget>[
               Expanded(
@@ -171,7 +255,8 @@ class _LoginState extends State<Login> {
                     ),
                     onPressed: _userDataProvider.isLoading
                         ? null
-                        : () {
+                        : () async {
+                            await _persistRememberedUsername();
                             _userDataProvider
                                 .manualLogin(_emailTextFieldController.text, _passwordTextFieldController.text)
                                 .then((isLoggedIn) {
