@@ -1,6 +1,8 @@
+import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/providers/parking.dart';
 import 'package:campus_mobile_experimental/ui/common/container_view.dart';
+import 'package:campus_mobile_experimental/ui/common/alert_dialog_widget.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -57,7 +59,23 @@ class ManageParkingView extends StatelessWidget {
                     value: parking.parkingViewState[model.locationName] ?? false,
                     activeTrackColor: toggleActiveColor,
                     inactiveTrackColor: Colors.grey.shade400,
-                    onChanged: null,
+                    onChanged: (value) {
+                      final selectedCount = parking.parkingViewState.values.where((selected) => selected).length;
+                      if (value && selectedCount >= ParkingDataProvider.MAX_SELECTED_LOTS) {
+                        showDialog(
+                          context: context,
+                          builder: (context) => AlertDialogWidget(
+                            type: MessageTypeConstants.ERROR,
+                            icon: Icons.block_flipped,
+                            title: ParkingConstants.LOT_MAX_TITLE,
+                            description: ParkingConstants.LOT_MAX_DESC,
+                            onClose: () => Navigator.of(context).pop(),
+                          ),
+                        );
+                        return;
+                      }
+                      parking.toggleLot(model.locationName, selectedCount);
+                    },
                   ),
                 ),
               ),

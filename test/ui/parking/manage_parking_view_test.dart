@@ -43,6 +43,61 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('switches update the provider without keeping separate selection state', (tester) async {
+    final parking = _ParkingProvider([_model('Athena', 'Health Sciences')]);
+    await _showView(tester, parking);
+    await tester.tap(_switchFinder('Athena'));
+    await tester.pumpAndSettle();
+    expect(parking.toggleCalls, [('Athena', 0)]);
+    expect(parking.states['Athena'], isTrue);
+    expect(_switch(tester, 'Athena').value, isTrue);
+    await tester.tap(_switchFinder('Athena'));
+    await tester.pumpAndSettle();
+    expect(parking.toggleCalls.last, ('Athena', 1));
+    expect(_switch(tester, 'Athena').value, isFalse);
+  });
+
+  testWidgets('the global limit spans neighborhoods and allows deselection then replacement', (tester) async {
+    final parking = _ParkingProvider([
+      for (var i = 0; i < 11; i++) _model('Structure ${i.toString().padLeft(2, '0')}', i < 6 ? 'North' : 'South'),
+    ]);
+    for (var i = 0; i < 10; i++) {
+      parking.states['Structure ${i.toString().padLeft(2, '0')}'] = true;
+    }
+    await _showView(tester, parking);
+    await tester.scrollUntilVisible(_switchFinder('Structure 10'), 300);
+    await tester.tap(_switchFinder('Structure 10'));
+    await tester.pumpAndSettle();
+    expect(find.text(ParkingConstants.LOT_MAX_TITLE), findsOneWidget);
+    expect(find.text(ParkingConstants.LOT_MAX_DESC), findsOneWidget);
+    expect(parking.toggleCalls, isEmpty);
+    expect(parking.states['Structure 10'], isFalse);
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    await tester.tap(_switchFinder('Structure 09'));
+    await tester.pumpAndSettle();
+    expect(parking.toggleCalls, [('Structure 09', 10)]);
+    expect(parking.states.values.where((value) => value), hasLength(9));
+    await tester.tap(_switchFinder('Structure 10'));
+    await tester.pumpAndSettle();
+    expect(parking.toggleCalls.last, ('Structure 10', 9));
+    expect(parking.states.values.where((value) => value), hasLength(10));
+    expect(_switch(tester, 'Structure 10').value, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the limit counts current selections outside the displayed sections', (tester) async {
+    final parking = _ParkingProvider([_model('Athena', 'Health Sciences')]);
+    await _showView(tester, parking);
+    // Change live state without rebuilding to ensure callbacks do not use a captured count.
+    parking.states.addAll({for (var i = 0; i < 10; i++) 'Hidden $i': true});
+    await tester.tap(_switchFinder('Athena'));
+    await tester.pumpAndSettle();
+    expect(find.text(ParkingConstants.LOT_MAX_TITLE), findsOneWidget);
+    expect(parking.toggleCalls, isEmpty);
+    expect(parking.states['Athena'], isFalse);
+  });
+
   testWidgets('initial loading shows a spinner', (tester) async {
     await _showView(tester, _ParkingProvider([])..loading = true);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -143,6 +198,14 @@ class _ParkingProvider extends ParkingDataProvider {
   bool loading = false;
   String? failure;
   int fetchCalls = 0;
+  final toggleCalls = <(String, int)>[];
+
+  @override
+  void toggleLot(String location, int numSelected) {
+    toggleCalls.add((location, numSelected));
+    states[location] = !(states[location] ?? false);
+    notifyListeners();
+  }
 
   @override
   bool get isLoading => loading;
