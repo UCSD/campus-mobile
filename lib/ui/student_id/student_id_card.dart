@@ -6,6 +6,7 @@ import 'package:campus_mobile_experimental/core/models/student_id_name.dart';
 import 'package:campus_mobile_experimental/core/models/student_id_profile.dart';
 import 'package:campus_mobile_experimental/core/providers/cards.dart';
 import 'package:campus_mobile_experimental/core/providers/student_id.dart';
+import 'package:campus_mobile_experimental/ui/common/action_button.dart';
 import 'package:campus_mobile_experimental/ui/common/app_snack_bar.dart';
 import 'package:campus_mobile_experimental/ui/common/card_container.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
@@ -224,26 +225,14 @@ class _StudentIdCardState extends State<StudentIdCard> {
     );
   }
 
-  Widget _buildToggle(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return OutlinedButton.icon(
-      key: const ValueKey('student-id-flip'),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: isDark ? darkPrimaryColor2 : lightPrimaryColor,
-        backgroundColor: isDark ? darkPrimaryBgColor : lightAccentColor,
-        side: BorderSide(color: isDark ? linkTextColorDark : linkTextColorLight),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        minimumSize: const Size(64, 36),
-        tapTargetSize: MaterialTapTargetSize.padded,
-        visualDensity: VisualDensity.standard,
-        textStyle: const TextStyle(fontFamily: 'Brix Sans', fontSize: 14, fontWeight: FontWeight.w500, height: 1.3),
-      ),
-      onPressed: () => setState(() => showBack = !showBack),
-      icon: const Icon(Icons.swap_horiz, size: 20),
-      label: Text('Flip', semanticsLabel: showBack ? 'Show front of Student ID' : 'Show back of Student ID'),
-    );
-  }
+  Widget _buildToggle(BuildContext context) => ActionButton(
+    key: const ValueKey('student-id-flip'),
+    buttonText: 'FLIP',
+    compact: true,
+    trailingIcon: Icons.swap_horiz,
+    semanticsLabel: showBack ? 'Show front of Student ID' : 'Show back of Student ID',
+    onPressed: () => setState(() => showBack = !showBack),
+  );
 
   ButtonStyle _linkButtonStyle(BuildContext context) => TextButton.styleFrom(
     foregroundColor: Theme.of(context).brightness == Brightness.dark ? linkTextColorDark : linkTextColorLight,
