@@ -20,6 +20,10 @@ class EsriMapSearchService {
   /// Base API URL endpoint.
   static const String BASE_URL = 'https://appzxi70zi.execute-api.us-west-2.amazonaws.com/test/ArcGIS-Map';
 
+  static const Duration _defaultRequestTimeout = Duration(seconds: 10);
+
+  static const Duration mapPointRequestTimeout = Duration(seconds: 20);
+
   /// SharedPreferences key used to persist recent searches.
   static const String RECENT_SEARCHES_KEY = 'esri_map_recent_searches';
 
@@ -41,9 +45,13 @@ class EsriMapSearchService {
   // ---------------------------------------------------------------------------
 
   /// Performs an HTTP GET request to the specified [path] with optional query [params].
-  static Future<Map<String, dynamic>> apiGet(String path, [Map<String, String>? params]) async {
+  static Future<Map<String, dynamic>> apiGet(
+    String path, [
+    Map<String, String>? params,
+    Duration timeout = _defaultRequestTimeout,
+  ]) async {
     final uri = Uri.parse('$BASE_URL/$path').replace(queryParameters: params);
-    final response = await http.get(uri).timeout(const Duration(seconds: 10));
+    final response = await http.get(uri).timeout(timeout);
     final isResNotOk = response.statusCode != 200;
     if (isResNotOk) throw Exception('API error ${response.statusCode}: ${response.body}');
     return jsonDecode(response.body) as Map<String, dynamic>;
@@ -125,9 +133,9 @@ class EsriMapSearchService {
       case 'asset':
         return loadMapPointAsset(source.value!);
       case 'poiClass':
-        return queryPOIsByClass(source.value!, limit: source.limit);
+        return queryPOIsByClass(source.value!, limit: source.limit, timeout: mapPointRequestTimeout);
       case 'poiQuery':
-        return queryPOIs(source.value!, limit: source.limit);
+        return queryPOIs(source.value!, limit: source.limit, timeout: mapPointRequestTimeout);
       case 'poiClasses':
         return loadPoiClasses(source.values, limit: source.limit);
       case 'sources':
@@ -158,21 +166,31 @@ class EsriMapSearchService {
   }
 
   /// Queries POIs matching the search string [query], up to [limit] results.
-  static Future<List<MapSearchResult>> queryPOIs(String query, {int limit = 500}) async {
-    final data = await apiGet('poi', {'q': query, 'limit': '$limit'});
+  static Future<List<MapSearchResult>> queryPOIs(
+    String query, {
+    int limit = 500,
+    Duration timeout = _defaultRequestTimeout,
+  }) async {
+    final data = await apiGet('poi', {'q': query, 'limit': '$limit'}, timeout);
     return parsePOIResults(data);
   }
 
   /// Queries POIs belonging to a specific [classValue] (e.g. "Dining", "Parking"),
   /// up to [limit] results.
-  static Future<List<MapSearchResult>> queryPOIsByClass(String classValue, {int limit = 500}) async {
-    final data = await apiGet('poi', {'class': classValue, 'limit': '$limit'});
+  static Future<List<MapSearchResult>> queryPOIsByClass(
+    String classValue, {
+    int limit = 500,
+    Duration timeout = _defaultRequestTimeout,
+  }) async {
+    final data = await apiGet('poi', {'class': classValue, 'limit': '$limit'}, timeout);
     return parsePOIResults(data);
   }
 
   /// Queries several POI classes in parallel and deduplicates the results.
   static Future<List<MapSearchResult>> loadPoiClasses(List<String> classes, {required int limit}) async {
-    final lists = await Future.wait(classes.map((value) => queryPOIsByClass(value, limit: limit)));
+    final lists = await Future.wait(
+      classes.map((value) => queryPOIsByClass(value, limit: limit, timeout: mapPointRequestTimeout)),
+    );
     return dedupeMapPointResults(lists.expand((list) => list));
   }
 
