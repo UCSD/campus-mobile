@@ -467,6 +467,8 @@ class _StudentIdCardState extends State<StudentIdCard> {
         ? 'Student'
         : profileModel.classificationType == 'Staff'
         ? 'Student and Staff'
+        : profileModel.classificationType == 'Faculty'
+        ? 'Student and Faculty'
         : profileModel.classificationType,
     style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 14, height: 1.3),
     maxLines: 2,
