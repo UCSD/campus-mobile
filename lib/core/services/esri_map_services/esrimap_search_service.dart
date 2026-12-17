@@ -9,7 +9,6 @@ import 'dart:math' as math;
 
 import 'package:arcgis_maps/arcgis_maps.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_config.dart';
-import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_study_exceptions.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/map_search_result.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -299,26 +298,6 @@ class EsriMapSearchService {
       debugPrint('Food search leg failed: $e');
       return null;
     }
-  }
-
-  /// Fetches the hand-audited Study exception entries in parallel, keeping
-  /// only results whose names match an entry exactly. Each entry is guarded
-  /// so one failed request does not drop the others.
-  static Future<List<MapSearchResult>> fetchStudyExceptions() async {
-    final lists = await Future.wait(
-      StudyExceptions.entries.map((entry) async {
-        try {
-          final results = entry.source == StudyExceptionSource.poi
-              ? await queryPOIs(entry.queryTerm)
-              : await queryBuildings(entry.queryTerm);
-          return results.where((r) => entry.matches(r.name)).toList();
-        } catch (e) {
-          debugPrint('Study exception query failed (${entry.queryTerm}): $e');
-          return const <MapSearchResult>[];
-        }
-      }),
-    );
-    return lists.expand((results) => results).toList();
   }
 
   /// Loads cached building footprints from SharedPreferences.

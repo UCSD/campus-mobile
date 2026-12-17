@@ -2331,7 +2331,7 @@ class _EsriMapState extends State<EsriMap>
           // label and keeps the payload small; mergeStudyResults validates
           // subtitles for precision.
           _studyLeg(EsriMapSearchService.queryPOIs('Computer Lab')),
-          _studyLeg(EsriMapSearchService.fetchStudyExceptions()),
+          _studyLeg(EsriMapSearchService.loadMapPointAsset('assets/esri_map_assets/studyExceptions.json')),
         ]);
         allResults = EsriMapSearchService.mergeStudyResults(
           libraryBuildings: legs[0],
