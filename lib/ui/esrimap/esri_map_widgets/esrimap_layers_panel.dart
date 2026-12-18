@@ -69,8 +69,8 @@ class EsriMapLayersPanel extends StatelessWidget {
     final subtitleColor = isDark ? Colors.grey[400]! : Colors.grey[600]!;
     final accent = isDark ? const Color(0xFFFFCD00) : Colors.lightBlue[300]!;
 
-    Widget sectionLabel(String text) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+    Widget sectionLabel(String text, {EdgeInsets padding = const EdgeInsets.fromLTRB(16, 8, 16, 8)}) => Padding(
+      padding: padding,
       child: Text(
         text,
         style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: textColor),
@@ -279,12 +279,13 @@ class EsriMapLayersPanel extends StatelessWidget {
                         if (FeatureFlags.MAP_OPERATIONAL_LAYERS_ENABLED) ...[
                           const Divider(height: 24, indent: 16, endIndent: 16),
 
-                          sectionLabel('Map Details'),
+                          sectionLabel('Map Details', padding: const EdgeInsets.fromLTRB(16, 4, 16, 14)),
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             child: SingleChildScrollView(
                               scrollDirection: Axis.horizontal,
                               child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   for (final entry in config.layers.entries.where((e) {
                                     var key = e.key;
