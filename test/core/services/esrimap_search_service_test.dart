@@ -157,4 +157,90 @@ void main() {
       ),
     ),
   );
+
+  test('fetchRecreationResults keeps curated, trailhead, and athletic rows and drops non-exact matches', () {
+    Map<String, dynamic> row(String name, double lat) => {'name': name, 'latitude': lat, 'longitude': -117.23};
+    return http.runWithClient(
+      () async {
+        final results = await EsriMapSearchService.fetchRecreationResults();
+        expect(
+          results.map((r) => r.name),
+          unorderedEquals(['TEC Cafe', 'RIMAC', 'Triton Track', 'Sun God Stroll Trailhead']),
+        );
+      },
+      () => MockClient((request) async {
+        final params = request.url.queryParameters;
+        final isBuildings = request.url.path.endsWith('/buildings');
+        final results = switch ((isBuildings, params['class'], params['q'])) {
+          (false, 'Recreation Facilities', _) => [row('Sun God Stroll Trailhead', 32.1)],
+          (false, 'Athletic Facilities', _) => [row('Triton Track', 32.2)],
+          (false, _, 'TEC Cafe') => [row('TEC Cafe', 32.3), row('TEC Cafe Annex Hydration', 32.4)],
+          (true, _, 'RIMAC') => [row('RIMAC', 32.5), row('North Campus Restrooms Building', 32.6)],
+          _ => <Map<String, dynamic>>[],
+        };
+        return http.Response(jsonEncode({'results': results}), 200);
+      }),
+    );
+  });
+
+  test(
+    'fetchRecreationResults throws when every request fails',
+    () => http.runWithClient(
+      () => expectLater(EsriMapSearchService.fetchRecreationResults(), throwsException),
+      () => MockClient((request) async => http.Response('Unavailable', 503)),
+    ),
+  );
+
+  // Class requests carry `class`; curated requests carry `q`.
+  for (final (failing, expected) in [
+    ('class', ['TEC Cafe', 'RIMAC']),
+    ('q', ['Sun God Stroll Trailhead', 'Triton Track']),
+  ]) {
+    test(
+      'fetchRecreationResults keeps the surviving legs when $failing requests fail',
+      () => http.runWithClient(
+        () async {
+          final results = await EsriMapSearchService.fetchRecreationResults();
+          expect(results.map((r) => r.name), unorderedEquals(expected));
+        },
+        () => MockClient((request) async {
+          final params = request.url.queryParameters;
+          if (params.containsKey(failing)) return http.Response('Unavailable', 503);
+          Map<String, dynamic> row(String name, double lat) => {'name': name, 'latitude': lat, 'longitude': -117.23};
+          final isBuildings = request.url.path.endsWith('/buildings');
+          final results = switch ((isBuildings, params['class'], params['q'])) {
+            (false, 'Recreation Facilities', _) => [row('Sun God Stroll Trailhead', 32.1)],
+            (false, 'Athletic Facilities', _) => [row('Triton Track', 32.2)],
+            (false, _, 'TEC Cafe') => [row('TEC Cafe', 32.3)],
+            (true, _, 'RIMAC') => [row('RIMAC', 32.5)],
+            _ => <Map<String, dynamic>>[],
+          };
+          return http.Response(jsonEncode({'results': results}), 200);
+        }),
+      ),
+    );
+  }
+
+  test(
+    'fetchRecreationResults lets the curated building win over a same-place POI',
+    () => http.runWithClient(
+      () async {
+        final results = await EsriMapSearchService.fetchRecreationResults();
+        expect(results.map((r) => r.name), ['RIMAC']);
+        expect(results.single.source, MapSearchSource.building);
+      },
+      () => MockClient((request) async {
+        final params = request.url.queryParameters;
+        final rimac = {'name': 'RIMAC', 'latitude': 32.5, 'longitude': -117.23};
+        final isCuratedBuilding = request.url.path.endsWith('/buildings') && params['q'] == 'RIMAC';
+        final isAthleticPoi = params['class'] == 'Athletic Facilities';
+        return http.Response(
+          jsonEncode({
+            'results': isCuratedBuilding || isAthleticPoi ? [rimac] : [],
+          }),
+          200,
+        );
+      }),
+    ),
+  );
 }

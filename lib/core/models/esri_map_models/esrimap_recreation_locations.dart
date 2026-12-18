@@ -1,0 +1,93 @@
+/// ============================================================================
+/// File: esrimap_recreation_locations.dart
+/// Description: Hand-audited UCSD Recreation locations, queried alongside the
+///              Recreation and Athletic POI classes by the Recreation quick
+///              search.
+/// ============================================================================
+///
+/// Provenance: hand-compiled from https://recreation.ucsd.edu/facilities/ and
+/// https://recreation.ucsd.edu/tec/ against a live API audit on 2026-12-18;
+/// every matchName was verified against a live response. Backend data
+/// enrichment is the proper long-term fix. This table should shrink over time,
+/// not grow.
+///
+/// Known gaps: these Recreation locations do not exist in the backend, so they
+/// cannot appear in the quick search until the backend adds them. Do not
+/// hard-code coordinates for them; each becomes a one-line entry once it exists.
+/// - TEC2
+/// - Triton Fit Park
+/// - Muir Basketball Courts
+/// - Muir Roller Rink
+/// - Muir Sand Volleyball Courts
+/// - Triton Bar Park
+/// - Warren/Coast Tennis/Pickleball Courts
+/// - Triton Soccer Stadium
+/// - Triton Softball Field
+
+import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_study_exceptions.dart';
+
+/// The hand-audited location table for the Recreation quick search.
+///
+/// Reuses [StudyException] and [StudyExceptionSource] as-is: the entry shape
+/// (query term, source, exact match names, note) is identical.
+class RecreationLocations {
+  /// All Recreation entries, in table order.
+  static const List<StudyException> entries = [
+    StudyException(
+      queryTerm: 'RIMAC',
+      source: StudyExceptionSource.buildings,
+      matchNames: ['RIMAC'],
+      note: 'RIMAC: includes LionTree Arena; other buildings matching the query are excluded by the exact match',
+    ),
+    StudyException(
+      queryTerm: 'RIMAC Annex',
+      source: StudyExceptionSource.buildings,
+      matchNames: ['RIMAC Annex'],
+      note: 'RIMAC Annex: proxy for Triton Esports Center (TEC) and Glider Lounge',
+    ),
+    StudyException(
+      queryTerm: 'TEC Cafe',
+      source: StudyExceptionSource.poi,
+      matchNames: ['TEC Cafe'],
+      note: 'filed under Dining and Beverage - Coffee; description "TEC Cafe in RIMAC Annex"',
+    ),
+    StudyException(
+      queryTerm: 'Main Gym',
+      source: StudyExceptionSource.buildings,
+      matchNames: ['Main Gymnasium'],
+      note: 'Main Gymnasium: proxy for Spa and Triton Fit Park',
+    ),
+    StudyException(
+      queryTerm: 'Natatorium',
+      source: StudyExceptionSource.buildings,
+      matchNames: ['Natatorium'],
+      note: 'Main Gym complex, indoor pool',
+    ),
+    StudyException(
+      queryTerm: 'Recreation Gymnasium',
+      source: StudyExceptionSource.buildings,
+      matchNames: ['Recreation Gymnasium'],
+      note: 'Main Gym complex; not on the Rec facilities page',
+    ),
+    StudyException(
+      queryTerm: 'Canyonview',
+      source: StudyExceptionSource.buildings,
+      matchNames: ['Canyonview Aquatic and Climbing Wall Facility'],
+      note:
+          'Canyonview Aquatic Center: proxy for pool, Canyonview Fitness Gym, and Outback Climbing Center; '
+          'the administration and filter buildings are excluded by the exact match',
+    ),
+    StudyException(
+      queryTerm: 'Outback Adventures',
+      source: StudyExceptionSource.buildings,
+      matchNames: ['Outback Adventures'],
+      note: 'Outback Adventures Rental Shop',
+    ),
+    StudyException(
+      queryTerm: 'Mission Bay',
+      source: StudyExceptionSource.buildings,
+      matchNames: ['Mission Bay Aquatic'],
+      note: 'Mission Bay Aquatic Center; off campus',
+    ),
+  ];
+}
