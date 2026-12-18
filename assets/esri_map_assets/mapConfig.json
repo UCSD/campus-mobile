@@ -237,7 +237,7 @@
     },
     "studentResidentPoints": {
       "label":           "Student Resident Points",
-      "thumbnailAsset":  "assets/esri_map_assets/default-thumbnail.png",
+      "thumbnailAsset":  "assets/esri_map_assets/residential-thumbnail.png",
       "source":          "mapPointDetail",
       "dataSource": [
         {
@@ -286,7 +286,7 @@
           "value": "assets/esri_map_assets/residentialExceptions.json"
         }
       ],
-      "color":           "#4CAF50",
+      "color":           "#FC8900",
       "icon":            "place",
       "refreshInterval": 0,
       "popup":           false
