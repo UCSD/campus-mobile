@@ -1,0 +1,395 @@
+{
+ "source": "recorded campus REST solve (not SDK recorder output)",
+ "capturedOn": "2026-12-17",
+ "request": {
+  "endpoint": "Campus_Wayfinding_Network/NAServer/Route/solve",
+  "travelMode": "Walking (id 1)",
+  "origin": {
+   "name": "Geisel Library",
+   "lng": -117.23758039,
+   "lat": 32.88117324
+  },
+  "destination": {
+   "name": "Geisel Library",
+   "lng": -117.23758039,
+   "lat": 32.88117324
+  },
+  "directionsOutputType": "esriDOTFeatureSets",
+  "directionsLanguage": "en",
+  "outSR": "service default"
+ },
+ "expected": {
+  "limitation": "Both stops snap to the same network point: Total_WalkingMinutes 0, routes geometry has zero paths, only Depart/Stop direction points, no direction lines.",
+  "spatialReference": {
+   "wkid": 102646,
+   "latestWkid": 2230
+  },
+  "totalWalkingMinutes": 0,
+  "sumManeuverMeters": 0
+ },
+ "response": {
+  "routes": {
+   "hasM": true,
+   "fieldAliases": {
+    "ObjectID": "ObjectID",
+    "Name": "Name",
+    "FirstStopID": "FirstStopID",
+    "LastStopID": "LastStopID",
+    "StopCount": "StopCount",
+    "Total_WalkingMinutes": "Total_WalkingMinutes",
+    "Shape_Length": "Shape_Length"
+   },
+   "geometryType": "esriGeometryPolyline",
+   "spatialReference": {
+    "wkid": 102646,
+    "latestWkid": 2230
+   },
+   "fields": [
+    {
+     "name": "ObjectID",
+     "type": "esriFieldTypeOID",
+     "alias": "ObjectID"
+    },
+    {
+     "name": "Name",
+     "type": "esriFieldTypeString",
+     "alias": "Name",
+     "length": 1024
+    },
+    {
+     "name": "FirstStopID",
+     "type": "esriFieldTypeInteger",
+     "alias": "FirstStopID"
+    },
+    {
+     "name": "LastStopID",
+     "type": "esriFieldTypeInteger",
+     "alias": "LastStopID"
+    },
+    {
+     "name": "StopCount",
+     "type": "esriFieldTypeInteger",
+     "alias": "StopCount"
+    },
+    {
+     "name": "Total_WalkingMinutes",
+     "type": "esriFieldTypeDouble",
+     "alias": "Total_WalkingMinutes"
+    },
+    {
+     "name": "Shape_Length",
+     "type": "esriFieldTypeDouble",
+     "alias": "Shape_Length"
+    }
+   ],
+   "features": [
+    {
+     "attributes": {
+      "ObjectID": 1,
+      "Name": "Location 1 - Location 2",
+      "FirstStopID": 1,
+      "LastStopID": 2,
+      "StopCount": 2,
+      "Total_WalkingMinutes": 0,
+      "Shape_Length": 0
+     },
+     "geometry": {
+      "hasM": true,
+      "paths": []
+     }
+    }
+   ]
+  },
+  "stops": {
+   "fieldAliases": {
+    "ObjectID": "ObjectID",
+    "Name": "Name",
+    "RouteName": "RouteName",
+    "Sequence": "Sequence",
+    "TimeWindowStart": "TimeWindowStart",
+    "TimeWindowEnd": "TimeWindowEnd",
+    "ArriveCurbApproach": "ArriveCurbApproach",
+    "DepartCurbApproach": "DepartCurbApproach",
+    "LocationType": "LocationType",
+    "SourceID": "SourceID",
+    "SourceOID": "SourceOID",
+    "PosAlong": "PosAlong",
+    "SideOfEdge": "SideOfEdge",
+    "CurbApproach": "CurbApproach",
+    "Status": "Status",
+    "SnapX": "SnapX",
+    "SnapY": "SnapY",
+    "SnapZ": "SnapZ",
+    "DistanceToNetworkInMeters": "DistanceToNetworkInMeters",
+    "Attr_WalkingMinutes": "Attr_WalkingMinutes",
+    "Attr_Length": "Attr_Length",
+    "Cumul_WalkingMinutes": "Cumul_WalkingMinutes"
+   },
+   "geometryType": "esriGeometryPoint",
+   "spatialReference": {
+    "wkid": 102646,
+    "latestWkid": 2230
+   },
+   "fields": [
+    {
+     "name": "ObjectID",
+     "type": "esriFieldTypeOID",
+     "alias": "ObjectID"
+    },
+    {
+     "name": "Name",
+     "type": "esriFieldTypeString",
+     "alias": "Name",
+     "length": 500
+    },
+    {
+     "name": "RouteName",
+     "type": "esriFieldTypeString",
+     "alias": "RouteName",
+     "length": 1024
+    },
+    {
+     "name": "Sequence",
+     "type": "esriFieldTypeInteger",
+     "alias": "Sequence"
+    },
+    {
+     "name": "TimeWindowStart",
+     "type": "esriFieldTypeDate",
+     "alias": "TimeWindowStart",
+     "length": 8
+    },
+    {
+     "name": "TimeWindowEnd",
+     "type": "esriFieldTypeDate",
+     "alias": "TimeWindowEnd",
+     "length": 8
+    },
+    {
+     "name": "ArriveCurbApproach",
+     "type": "esriFieldTypeInteger",
+     "alias": "ArriveCurbApproach"
+    },
+    {
+     "name": "DepartCurbApproach",
+     "type": "esriFieldTypeInteger",
+     "alias": "DepartCurbApproach"
+    },
+    {
+     "name": "LocationType",
+     "type": "esriFieldTypeInteger",
+     "alias": "LocationType"
+    },
+    {
+     "name": "SourceID",
+     "type": "esriFieldTypeInteger",
+     "alias": "SourceID"
+    },
+    {
+     "name": "SourceOID",
+     "type": "esriFieldTypeInteger",
+     "alias": "SourceOID"
+    },
+    {
+     "name": "PosAlong",
+     "type": "esriFieldTypeDouble",
+     "alias": "PosAlong"
+    },
+    {
+     "name": "SideOfEdge",
+     "type": "esriFieldTypeInteger",
+     "alias": "SideOfEdge"
+    },
+    {
+     "name": "CurbApproach",
+     "type": "esriFieldTypeInteger",
+     "alias": "CurbApproach"
+    },
+    {
+     "name": "Status",
+     "type": "esriFieldTypeInteger",
+     "alias": "Status"
+    },
+    {
+     "name": "SnapX",
+     "type": "esriFieldTypeDouble",
+     "alias": "SnapX"
+    },
+    {
+     "name": "SnapY",
+     "type": "esriFieldTypeDouble",
+     "alias": "SnapY"
+    },
+    {
+     "name": "SnapZ",
+     "type": "esriFieldTypeDouble",
+     "alias": "SnapZ"
+    },
+    {
+     "name": "DistanceToNetworkInMeters",
+     "type": "esriFieldTypeDouble",
+     "alias": "DistanceToNetworkInMeters"
+    },
+    {
+     "name": "Attr_WalkingMinutes",
+     "type": "esriFieldTypeDouble",
+     "alias": "Attr_WalkingMinutes"
+    },
+    {
+     "name": "Attr_Length",
+     "type": "esriFieldTypeDouble",
+     "alias": "Attr_Length"
+    },
+    {
+     "name": "Cumul_WalkingMinutes",
+     "type": "esriFieldTypeDouble",
+     "alias": "Cumul_WalkingMinutes"
+    }
+   ],
+   "features": [
+    {
+     "attributes": {
+      "ObjectID": 1,
+      "Name": "Location 1",
+      "RouteName": null,
+      "Sequence": 1,
+      "TimeWindowStart": null,
+      "TimeWindowEnd": null,
+      "ArriveCurbApproach": null,
+      "DepartCurbApproach": 2,
+      "LocationType": 0,
+      "SourceID": 1,
+      "SourceOID": 24570,
+      "PosAlong": 1,
+      "SideOfEdge": 2,
+      "CurbApproach": 0,
+      "Status": 0,
+      "SnapX": 6258480.891051054,
+      "SnapY": 1901731.2814954817,
+      "SnapZ": 0,
+      "DistanceToNetworkInMeters": 28.954047118141407,
+      "Attr_WalkingMinutes": 0,
+      "Attr_Length": 0,
+      "Cumul_WalkingMinutes": 0
+     },
+     "geometry": {
+      "x": 6258477.593813553,
+      "y": 1901826.2176573128
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 2,
+      "Name": "Location 2",
+      "RouteName": null,
+      "Sequence": 2,
+      "TimeWindowStart": null,
+      "TimeWindowEnd": null,
+      "ArriveCurbApproach": 2,
+      "DepartCurbApproach": null,
+      "LocationType": 0,
+      "SourceID": 1,
+      "SourceOID": 24570,
+      "PosAlong": 1,
+      "SideOfEdge": 2,
+      "CurbApproach": 0,
+      "Status": 0,
+      "SnapX": 6258480.891051054,
+      "SnapY": 1901731.2814954817,
+      "SnapZ": 0,
+      "DistanceToNetworkInMeters": 28.954047118141407,
+      "Attr_WalkingMinutes": 0,
+      "Attr_Length": 0,
+      "Cumul_WalkingMinutes": 0
+     },
+     "geometry": {
+      "x": 6258477.593813553,
+      "y": 1901826.2176573128
+     }
+    }
+   ]
+  },
+  "directionPoints": {
+   "geometryType": "esriGeometryPoint",
+   "fieldAliases": {
+    "RouteID": "Route ID",
+    "Sequence": "Sequence",
+    "DirectionPointType": "Direction Point Type",
+    "StopID": "Stop ID",
+    "DisplayText": "Display Text",
+    "ArrivalTime": "Arrival Time",
+    "ArrivalUTCOffset": "Arrival Time: Offset from UTC in Minutes",
+    "Name": "Primary Name",
+    "ExitName": "Highway Exit Name",
+    "AlternateName": "Alternate Name",
+    "IntersectingName": "Intersecting Name",
+    "BranchName": "Signpost Branch Name",
+    "TowardName": "Signpost Toward Name",
+    "Level": "Level",
+    "ShortVoiceInstruction": "Short Voice Instruction",
+    "VoiceInstruction": "Voice Instruction",
+    "Azimuth": "Azimuth"
+   },
+   "spatialReference": {
+    "wkid": 102646,
+    "latestWkid": 2230
+   },
+   "hasM": true,
+   "features": [
+    {
+     "attributes": {
+      "ObjectID": 1,
+      "RouteID": 1,
+      "Sequence": 1,
+      "StopID": 1,
+      "DirectionPointType": 51,
+      "DisplayText": "Start at Location 1",
+      "Name": "Location 1",
+      "Azimuth": 0
+     },
+     "geometry": {
+      "x": 6258477.593813553,
+      "y": 1901826.2176573128,
+      "m": 0
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 2,
+      "RouteID": 1,
+      "Sequence": 2,
+      "StopID": 2,
+      "DirectionPointType": 50,
+      "DisplayText": "Finish at Location 2",
+      "Name": "Location 2",
+      "Azimuth": 0
+     },
+     "geometry": {
+      "x": 6258477.593813553,
+      "y": 1901826.2176573128,
+      "m": 0
+     }
+    }
+   ]
+  },
+  "directionLines": {
+   "geometryType": "esriGeometryPolyline",
+   "fieldAliases": {
+    "DirectionPointID": "Direction Point ID",
+    "RouteID": "Route ID",
+    "DirectionLineType": "Direction Line Type",
+    "Meters": "Meters",
+    "Minutes": "Minutes",
+    "FromLevel": "From Level",
+    "ToLevel": "To Level"
+   },
+   "spatialReference": {
+    "wkid": 102646,
+    "latestWkid": 2230
+   },
+   "hasM": true,
+   "features": []
+  },
+  "messages": []
+ }
+}

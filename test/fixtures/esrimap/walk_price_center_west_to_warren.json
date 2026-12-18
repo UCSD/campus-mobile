@@ -1,0 +1,1213 @@
+{
+ "source": "recorded campus REST solve (not SDK recorder output)",
+ "capturedOn": "2026-12-17",
+ "request": {
+  "endpoint": "Campus_Wayfinding_Network/NAServer/Route/solve",
+  "travelMode": "Walking (id 1)",
+  "origin": {
+   "name": "Price Center West",
+   "lng": -117.23683532,
+   "lat": 32.87941051
+  },
+  "destination": {
+   "name": "Warren Lecture Hall",
+   "lng": -117.23434527,
+   "lat": 32.88057161
+  },
+  "directionsOutputType": "esriDOTFeatureSets",
+  "directionsLanguage": "en",
+  "outSR": "service default"
+ },
+ "expected": {
+  "limitation": "Closely spaced turns: maneuver segments of 3.4 m and 8.3 m near the end. Closest non-adjacent self-approach 29.9 m; no crossing.",
+  "spatialReference": {
+   "wkid": 102646,
+   "latestWkid": 2230
+  },
+  "totalWalkingMinutes": 7.440224959069547,
+  "sumManeuverMeters": 453.568,
+  "routeParts": 1,
+  "geometryLengthMeters": 452.904,
+  "endpoint": [
+   6259546.444366142,
+   1901602.8349019736
+  ],
+  "maneuverTriggers": [
+   {
+    "sequence": 1,
+    "type": 51,
+    "text": "Start at Location 1",
+    "vertexIndex": 0,
+    "alongRouteMeters": 0.0
+   },
+   {
+    "sequence": 2,
+    "type": 52,
+    "text": "Go forward",
+    "vertexIndex": 0,
+    "alongRouteMeters": 0.0
+   },
+   {
+    "sequence": 3,
+    "type": 205,
+    "text": "Turn left",
+    "vertexIndex": 1,
+    "alongRouteMeters": 3.705
+   },
+   {
+    "sequence": 4,
+    "type": 305,
+    "text": "Turn right",
+    "vertexIndex": 3,
+    "alongRouteMeters": 25.843
+   },
+   {
+    "sequence": 5,
+    "type": 205,
+    "text": "Turn left",
+    "vertexIndex": 13,
+    "alongRouteMeters": 133.426
+   },
+   {
+    "sequence": 6,
+    "type": 305,
+    "text": "Turn right",
+    "vertexIndex": 15,
+    "alongRouteMeters": 169.427
+   },
+   {
+    "sequence": 7,
+    "type": 52,
+    "text": "Keep left and go on Matthews Ln",
+    "vertexIndex": 20,
+    "alongRouteMeters": 226.222
+   },
+   {
+    "sequence": 8,
+    "type": 205,
+    "text": "Turn left",
+    "vertexIndex": 24,
+    "alongRouteMeters": 385.958
+   },
+   {
+    "sequence": 9,
+    "type": 305,
+    "text": "Turn right",
+    "vertexIndex": 29,
+    "alongRouteMeters": 429.563
+   },
+   {
+    "sequence": 10,
+    "type": 205,
+    "text": "Turn left",
+    "vertexIndex": 32,
+    "alongRouteMeters": 441.404
+   },
+   {
+    "sequence": 11,
+    "type": 205,
+    "text": "Turn left",
+    "vertexIndex": 33,
+    "alongRouteMeters": 444.649
+   },
+   {
+    "sequence": 12,
+    "type": 50,
+    "text": "Finish at Location 2, on the left",
+    "vertexIndex": 34,
+    "alongRouteMeters": 452.904
+   }
+  ]
+ },
+ "response": {
+  "routes": {
+   "hasM": true,
+   "fieldAliases": {
+    "ObjectID": "ObjectID",
+    "Name": "Name",
+    "FirstStopID": "FirstStopID",
+    "LastStopID": "LastStopID",
+    "StopCount": "StopCount",
+    "Total_WalkingMinutes": "Total_WalkingMinutes",
+    "Shape_Length": "Shape_Length"
+   },
+   "geometryType": "esriGeometryPolyline",
+   "spatialReference": {
+    "wkid": 102646,
+    "latestWkid": 2230
+   },
+   "fields": [
+    {
+     "name": "ObjectID",
+     "type": "esriFieldTypeOID",
+     "alias": "ObjectID"
+    },
+    {
+     "name": "Name",
+     "type": "esriFieldTypeString",
+     "alias": "Name",
+     "length": 1024
+    },
+    {
+     "name": "FirstStopID",
+     "type": "esriFieldTypeInteger",
+     "alias": "FirstStopID"
+    },
+    {
+     "name": "LastStopID",
+     "type": "esriFieldTypeInteger",
+     "alias": "LastStopID"
+    },
+    {
+     "name": "StopCount",
+     "type": "esriFieldTypeInteger",
+     "alias": "StopCount"
+    },
+    {
+     "name": "Total_WalkingMinutes",
+     "type": "esriFieldTypeDouble",
+     "alias": "Total_WalkingMinutes"
+    },
+    {
+     "name": "Shape_Length",
+     "type": "esriFieldTypeDouble",
+     "alias": "Shape_Length"
+    }
+   ],
+   "features": [
+    {
+     "attributes": {
+      "ObjectID": 1,
+      "Name": "Location 1 - Location 2",
+      "FirstStopID": 1,
+      "LastStopID": 2,
+      "StopCount": 2,
+      "Total_WalkingMinutes": 7.440224959069547,
+      "Shape_Length": 1485.9018215171889
+     },
+     "geometry": {
+      "hasM": true,
+      "paths": [
+       [
+        [
+         6258675.767301723,
+         1901245.6958524734,
+         0
+        ],
+        [
+         6258675.974650383,
+         1901257.8503557295,
+         0.060781358742713926
+        ],
+        [
+         6258628.174549133,
+         1901252.0108004808,
+         0.3015587499856949
+        ],
+        [
+         6258606.112913474,
+         1901262.6088763922,
+         0.4239347056388855
+        ],
+        [
+         6258622.638470963,
+         1901279.0192766488,
+         0.5403816127300263
+        ],
+        [
+         6258638.504580975,
+         1901293.9470683038,
+         0.6493050274133683
+        ],
+        [
+         6258695.969032973,
+         1901353.7422243059,
+         1.0644595586299896
+        ],
+        [
+         6258709.481473133,
+         1901356.3107887208,
+         1.1332315664291381
+        ],
+        [
+         6258729.792456135,
+         1901372.9761097282,
+         1.2645964166402817
+        ],
+        [
+         6258793.964571893,
+         1901440.3119330555,
+         1.7296817191362381
+        ],
+        [
+         6258802.618425965,
+         1901446.6176947206,
+         1.783219514298439
+        ],
+        [
+         6258813.574112713,
+         1901454.6006183922,
+         1.8509974868535994
+        ],
+        [
+         6258828.954987466,
+         1901476.1077932268,
+         1.9832028079986572
+        ],
+        [
+         6258866.438180223,
+         1901493.2252130657,
+         2.189236531019211
+        ],
+        [
+         6258873.877797887,
+         1901517.5050201416,
+         2.316206699037552
+        ],
+        [
+         6258941.848134384,
+         1901580.5701827258,
+         2.7798116325616835
+        ],
+        [
+         6258998.694477379,
+         1901523.0994971395,
+         3.183989390921593
+        ],
+        [
+         6259005.614082977,
+         1901516.1037762314,
+         3.2332969403743745
+        ],
+        [
+         6259009.018603727,
+         1901488.1146589816,
+         3.374585505771637
+        ],
+        [
+         6259038.864016473,
+         1901457.881123647,
+         3.587470428156853
+        ],
+        [
+         6259062.220268965,
+         1901449.0218893886,
+         3.7126464108467103
+        ],
+        [
+         6259189.039241061,
+         1901447.0894785672,
+         4.346814880084992
+        ],
+        [
+         6259348.186888635,
+         1901437.4891040623,
+         5.143999628424645
+        ],
+        [
+         6259485.673162222,
+         1901429.196797818,
+         5.832680210542679
+        ],
+        [
+         6259585.550915226,
+         1901423.1728597283,
+         6.332976457166672
+        ],
+        [
+         6259580.599153474,
+         1901442.7220332325,
+         6.434007756829262
+        ],
+        [
+         6259583.854724392,
+         1901468.7482278943,
+         6.565411037230492
+        ],
+        [
+         6259582.435107797,
+         1901491.2262013108,
+         6.678650593709945
+        ],
+        [
+         6259582.093573049,
+         1901556.0594049841,
+         7.0054430503368375
+        ],
+        [
+         6259572.806518137,
+         1901556.7017921507,
+         7.052365750360489
+        ],
+        [
+         6259568.225162476,
+         1901575.2476868182,
+         7.149896841073036
+        ],
+        [
+         6259567.256332383,
+         1901584.4458311498,
+         7.196141973495483
+        ],
+        [
+         6259573.960059136,
+         1901592.523898974,
+         7.2486289080858235
+        ],
+        [
+         6259573.525348723,
+         1901603.1597044766,
+         7.304810307526588
+        ],
+        [
+         6259546.444366142,
+         1901602.8349019736,
+         7.44022495906353
+        ]
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  "stops": {
+   "fieldAliases": {
+    "ObjectID": "ObjectID",
+    "Name": "Name",
+    "RouteName": "RouteName",
+    "Sequence": "Sequence",
+    "TimeWindowStart": "TimeWindowStart",
+    "TimeWindowEnd": "TimeWindowEnd",
+    "ArriveCurbApproach": "ArriveCurbApproach",
+    "DepartCurbApproach": "DepartCurbApproach",
+    "LocationType": "LocationType",
+    "SourceID": "SourceID",
+    "SourceOID": "SourceOID",
+    "PosAlong": "PosAlong",
+    "SideOfEdge": "SideOfEdge",
+    "CurbApproach": "CurbApproach",
+    "Status": "Status",
+    "SnapX": "SnapX",
+    "SnapY": "SnapY",
+    "SnapZ": "SnapZ",
+    "DistanceToNetworkInMeters": "DistanceToNetworkInMeters",
+    "Attr_WalkingMinutes": "Attr_WalkingMinutes",
+    "Attr_Length": "Attr_Length",
+    "Cumul_WalkingMinutes": "Cumul_WalkingMinutes"
+   },
+   "geometryType": "esriGeometryPoint",
+   "spatialReference": {
+    "wkid": 102646,
+    "latestWkid": 2230
+   },
+   "fields": [
+    {
+     "name": "ObjectID",
+     "type": "esriFieldTypeOID",
+     "alias": "ObjectID"
+    },
+    {
+     "name": "Name",
+     "type": "esriFieldTypeString",
+     "alias": "Name",
+     "length": 500
+    },
+    {
+     "name": "RouteName",
+     "type": "esriFieldTypeString",
+     "alias": "RouteName",
+     "length": 1024
+    },
+    {
+     "name": "Sequence",
+     "type": "esriFieldTypeInteger",
+     "alias": "Sequence"
+    },
+    {
+     "name": "TimeWindowStart",
+     "type": "esriFieldTypeDate",
+     "alias": "TimeWindowStart",
+     "length": 8
+    },
+    {
+     "name": "TimeWindowEnd",
+     "type": "esriFieldTypeDate",
+     "alias": "TimeWindowEnd",
+     "length": 8
+    },
+    {
+     "name": "ArriveCurbApproach",
+     "type": "esriFieldTypeInteger",
+     "alias": "ArriveCurbApproach"
+    },
+    {
+     "name": "DepartCurbApproach",
+     "type": "esriFieldTypeInteger",
+     "alias": "DepartCurbApproach"
+    },
+    {
+     "name": "LocationType",
+     "type": "esriFieldTypeInteger",
+     "alias": "LocationType"
+    },
+    {
+     "name": "SourceID",
+     "type": "esriFieldTypeInteger",
+     "alias": "SourceID"
+    },
+    {
+     "name": "SourceOID",
+     "type": "esriFieldTypeInteger",
+     "alias": "SourceOID"
+    },
+    {
+     "name": "PosAlong",
+     "type": "esriFieldTypeDouble",
+     "alias": "PosAlong"
+    },
+    {
+     "name": "SideOfEdge",
+     "type": "esriFieldTypeInteger",
+     "alias": "SideOfEdge"
+    },
+    {
+     "name": "CurbApproach",
+     "type": "esriFieldTypeInteger",
+     "alias": "CurbApproach"
+    },
+    {
+     "name": "Status",
+     "type": "esriFieldTypeInteger",
+     "alias": "Status"
+    },
+    {
+     "name": "SnapX",
+     "type": "esriFieldTypeDouble",
+     "alias": "SnapX"
+    },
+    {
+     "name": "SnapY",
+     "type": "esriFieldTypeDouble",
+     "alias": "SnapY"
+    },
+    {
+     "name": "SnapZ",
+     "type": "esriFieldTypeDouble",
+     "alias": "SnapZ"
+    },
+    {
+     "name": "DistanceToNetworkInMeters",
+     "type": "esriFieldTypeDouble",
+     "alias": "DistanceToNetworkInMeters"
+    },
+    {
+     "name": "Attr_WalkingMinutes",
+     "type": "esriFieldTypeDouble",
+     "alias": "Attr_WalkingMinutes"
+    },
+    {
+     "name": "Attr_Length",
+     "type": "esriFieldTypeDouble",
+     "alias": "Attr_Length"
+    },
+    {
+     "name": "Cumul_WalkingMinutes",
+     "type": "esriFieldTypeDouble",
+     "alias": "Cumul_WalkingMinutes"
+    }
+   ],
+   "features": [
+    {
+     "attributes": {
+      "ObjectID": 1,
+      "Name": "Location 1",
+      "RouteName": null,
+      "Sequence": 1,
+      "TimeWindowStart": null,
+      "TimeWindowEnd": null,
+      "ArriveCurbApproach": null,
+      "DepartCurbApproach": 1,
+      "LocationType": 0,
+      "SourceID": 1,
+      "SourceOID": 23053,
+      "PosAlong": 1,
+      "SideOfEdge": 2,
+      "CurbApproach": 0,
+      "Status": 0,
+      "SnapX": 6258675.767301723,
+      "SnapY": 1901245.6958524734,
+      "SnapZ": 0,
+      "DistanceToNetworkInMeters": 20.596184839915598,
+      "Attr_WalkingMinutes": 0,
+      "Attr_Length": 0,
+      "Cumul_WalkingMinutes": 0
+     },
+     "geometry": {
+      "x": 6258700.257410213,
+      "y": 1901182.717303887
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 2,
+      "Name": "Location 2",
+      "RouteName": null,
+      "Sequence": 2,
+      "TimeWindowStart": null,
+      "TimeWindowEnd": null,
+      "ArriveCurbApproach": 2,
+      "DepartCurbApproach": null,
+      "LocationType": 0,
+      "SourceID": 1,
+      "SourceOID": 24048,
+      "PosAlong": 0.7696001177084767,
+      "SideOfEdge": 2,
+      "CurbApproach": 0,
+      "Status": 0,
+      "SnapX": 6259546.444366142,
+      "SnapY": 1901602.8349019736,
+      "SnapZ": 0,
+      "DistanceToNetworkInMeters": 23.74432915468974,
+      "Attr_WalkingMinutes": 0,
+      "Attr_Length": 0,
+      "Cumul_WalkingMinutes": 7.440224959069547
+     },
+     "geometry": {
+      "x": 6259468.69747439,
+      "y": 1901597.9343212247
+     }
+    }
+   ]
+  },
+  "directionPoints": {
+   "geometryType": "esriGeometryPoint",
+   "fieldAliases": {
+    "RouteID": "Route ID",
+    "Sequence": "Sequence",
+    "DirectionPointType": "Direction Point Type",
+    "StopID": "Stop ID",
+    "DisplayText": "Display Text",
+    "ArrivalTime": "Arrival Time",
+    "ArrivalUTCOffset": "Arrival Time: Offset from UTC in Minutes",
+    "Name": "Primary Name",
+    "ExitName": "Highway Exit Name",
+    "AlternateName": "Alternate Name",
+    "IntersectingName": "Intersecting Name",
+    "BranchName": "Signpost Branch Name",
+    "TowardName": "Signpost Toward Name",
+    "Level": "Level",
+    "ShortVoiceInstruction": "Short Voice Instruction",
+    "VoiceInstruction": "Voice Instruction",
+    "Azimuth": "Azimuth"
+   },
+   "spatialReference": {
+    "wkid": 102646,
+    "latestWkid": 2230
+   },
+   "hasM": true,
+   "features": [
+    {
+     "attributes": {
+      "ObjectID": 1,
+      "RouteID": 1,
+      "Sequence": 1,
+      "StopID": 1,
+      "DirectionPointType": 51,
+      "DisplayText": "Start at Location 1",
+      "Name": "Location 1",
+      "Azimuth": 0
+     },
+     "geometry": {
+      "x": 6258675.767301723,
+      "y": 1901245.6958524734,
+      "m": 0
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 2,
+      "RouteID": 1,
+      "Sequence": 2,
+      "DirectionPointType": 52,
+      "DisplayText": "Go forward",
+      "Azimuth": 0.977325439453125
+     },
+     "geometry": {
+      "x": 6258675.767301723,
+      "y": 1901245.6958524734,
+      "m": 0
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 3,
+      "RouteID": 1,
+      "Sequence": 3,
+      "DirectionPointType": 205,
+      "DisplayText": "Turn left",
+      "Azimuth": 263.034912109375
+     },
+     "geometry": {
+      "x": 6258675.974650383,
+      "y": 1901257.8503557295,
+      "m": 0.060781358751835504
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 4,
+      "RouteID": 1,
+      "Sequence": 4,
+      "DirectionPointType": 305,
+      "DisplayText": "Turn right",
+      "Azimuth": 45.2003288269043
+     },
+     "geometry": {
+      "x": 6258606.112913474,
+      "y": 1901262.6088763922,
+      "m": 0.4239347056380882
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 5,
+      "RouteID": 1,
+      "Sequence": 5,
+      "DirectionPointType": 205,
+      "DisplayText": "Turn left",
+      "Azimuth": 17.035675048828125
+     },
+     "geometry": {
+      "x": 6258866.438180223,
+      "y": 1901493.2252130657,
+      "m": 2.189236531030163
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 6,
+      "RouteID": 1,
+      "Sequence": 6,
+      "DirectionPointType": 305,
+      "DisplayText": "Turn right",
+      "Azimuth": 135.3129119873047
+     },
+     "geometry": {
+      "x": 6258941.848134384,
+      "y": 1901580.5701827258,
+      "m": 2.779811632561593
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 7,
+      "RouteID": 1,
+      "Sequence": 7,
+      "DirectionPointType": 52,
+      "DisplayText": "Keep left and go on Matthews Ln",
+      "Name": "Matthews Ln",
+      "Azimuth": 90.87297821044922
+     },
+     "geometry": {
+      "x": 6259062.220268965,
+      "y": 1901449.0218893886,
+      "m": 3.712646410849583
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 8,
+      "RouteID": 1,
+      "Sequence": 8,
+      "DirectionPointType": 205,
+      "DisplayText": "Turn left",
+      "Azimuth": 345.78607177734375
+     },
+     "geometry": {
+      "x": 6259585.550915226,
+      "y": 1901423.1728597283,
+      "m": 6.332976457165078
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 9,
+      "RouteID": 1,
+      "Sequence": 9,
+      "DirectionPointType": 305,
+      "DisplayText": "Turn right",
+      "Azimuth": 354.998779296875
+     },
+     "geometry": {
+      "x": 6259572.806518137,
+      "y": 1901556.7017921507,
+      "m": 7.052365750371967
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 10,
+      "RouteID": 1,
+      "Sequence": 10,
+      "DirectionPointType": 205,
+      "DisplayText": "Turn left",
+      "Azimuth": 347.8932800292969
+     },
+     "geometry": {
+      "x": 6259573.960059136,
+      "y": 1901592.523898974,
+      "m": 7.248628908093219
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 11,
+      "RouteID": 1,
+      "Sequence": 11,
+      "DirectionPointType": 205,
+      "DisplayText": "Turn left",
+      "Azimuth": 269.3128356933594
+     },
+     "geometry": {
+      "x": 6259573.525348723,
+      "y": 1901603.1597044766,
+      "m": 7.304810307516759
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 12,
+      "RouteID": 1,
+      "Sequence": 12,
+      "StopID": 2,
+      "DirectionPointType": 50,
+      "DisplayText": "Finish at Location 2, on the left",
+      "Name": "Location 2",
+      "Azimuth": 0
+     },
+     "geometry": {
+      "x": 6259546.444366142,
+      "y": 1901602.8349019736,
+      "m": 7.440224959069547
+     }
+    }
+   ]
+  },
+  "directionLines": {
+   "geometryType": "esriGeometryPolyline",
+   "fieldAliases": {
+    "DirectionPointID": "Direction Point ID",
+    "RouteID": "Route ID",
+    "DirectionLineType": "Direction Line Type",
+    "Meters": "Meters",
+    "Minutes": "Minutes",
+    "FromLevel": "From Level",
+    "ToLevel": "To Level"
+   },
+   "spatialReference": {
+    "wkid": 102646,
+    "latestWkid": 2230
+   },
+   "hasM": true,
+   "features": [
+    {
+     "attributes": {
+      "ObjectID": 1,
+      "RouteID": 1,
+      "DirectionPointID": 2,
+      "DirectionLineType": 1,
+      "Meters": 3.705330862747396,
+      "Minutes": 0.060781358751835504
+     },
+     "geometry": {
+      "hasM": true,
+      "paths": [
+       [
+        [
+         6258675.767301723,
+         1901245.6958524734,
+         0
+        ],
+        [
+         6258675.974650383,
+         1901257.8503557295,
+         0.060781358751835504
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 2,
+      "RouteID": 1,
+      "DirectionPointID": 3,
+      "DirectionLineType": 1,
+      "Meters": 22.13842096147212,
+      "Minutes": 0.3631533468862527
+     },
+     "geometry": {
+      "hasM": true,
+      "paths": [
+       [
+        [
+         6258675.974650383,
+         1901257.8503557295,
+         0.060781358751835504
+        ],
+        [
+         6258628.174549133,
+         1901252.0108004808,
+         0.301558749979247
+        ],
+        [
+         6258606.112913474,
+         1901262.6088763922,
+         0.4239347056380882
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 3,
+      "RouteID": 1,
+      "DirectionPointID": 4,
+      "DirectionLineType": 1,
+      "Meters": 107.61568545765526,
+      "Minutes": 1.765301825392075
+     },
+     "geometry": {
+      "hasM": true,
+      "paths": [
+       [
+        [
+         6258606.112913474,
+         1901262.6088763922,
+         0.4239347056380882
+        ],
+        [
+         6258622.638470963,
+         1901279.0192766488,
+         0.5404144277192142
+        ],
+        [
+         6258638.504580975,
+         1901293.9470683038,
+         0.6493685372480168
+        ],
+        [
+         6258695.969032973,
+         1901353.7422243059,
+         1.064142594088815
+        ],
+        [
+         6258709.481473133,
+         1901356.3107887208,
+         1.1329339819791149
+        ],
+        [
+         6258729.792456135,
+         1901372.9761097282,
+         1.2643358510806801
+        ],
+        [
+         6258793.964571893,
+         1901440.3119330555,
+         1.7295522156095164
+        ],
+        [
+         6258802.618425965,
+         1901446.6176947206,
+         1.7831050978470295
+        ],
+        [
+         6258813.574112713,
+         1901454.6006183922,
+         1.8509021703645778
+        ],
+        [
+         6258828.954987466,
+         1901476.1077932268,
+         1.9831447472482122
+        ],
+        [
+         6258866.438180223,
+         1901493.2252130657,
+         2.189236531030163
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 4,
+      "RouteID": 1,
+      "DirectionPointID": 5,
+      "DirectionLineType": 1,
+      "Meters": 36.0024263338817,
+      "Minutes": 0.5905751015314298
+     },
+     "geometry": {
+      "hasM": true,
+      "paths": [
+       [
+        [
+         6258866.438180223,
+         1901493.2252130657,
+         2.189236531030163
+        ],
+        [
+         6258873.877797887,
+         1901517.5050201416,
+         2.3162066990443235
+        ],
+        [
+         6258941.848134384,
+         1901580.5701827258,
+         2.779811632561593
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 5,
+      "RouteID": 1,
+      "DirectionPointID": 6,
+      "DirectionLineType": 1,
+      "Meters": 56.8671367148152,
+      "Minutes": 0.9328347782879902
+     },
+     "geometry": {
+      "hasM": true,
+      "paths": [
+       [
+        [
+         6258941.848134384,
+         1901580.5701827258,
+         2.779811632561593
+        ],
+        [
+         6258998.694477379,
+         1901523.0994971395,
+         3.184495005900194
+        ],
+        [
+         6259005.614082977,
+         1901516.1037762314,
+         3.233755396933475
+        ],
+        [
+         6259009.018603727,
+         1901488.1146589816,
+         3.3749088319644307
+        ],
+        [
+         6259038.864016473,
+         1901457.881123647,
+         3.5875901482255106
+        ],
+        [
+         6259062.220268965,
+         1901449.0218893886,
+         3.712646410849583
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 6,
+      "RouteID": 1,
+      "DirectionPointID": 7,
+      "DirectionLineType": 1,
+      "Meters": 159.73960933303744,
+      "Minutes": 2.6203300463154946
+     },
+     "geometry": {
+      "hasM": true,
+      "paths": [
+       [
+        [
+         6259062.220268965,
+         1901449.0218893886,
+         3.712646410849583
+        ],
+        [
+         6259189.039241061,
+         1901447.0894785672,
+         4.34681488008764
+        ],
+        [
+         6259348.186888635,
+         1901437.4891040623,
+         5.143999628423089
+        ],
+        [
+         6259485.673162222,
+         1901429.196797818,
+         5.832680210544096
+        ],
+        [
+         6259585.550915226,
+         1901423.1728597283,
+         6.332976457165078
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 7,
+      "RouteID": 1,
+      "DirectionPointID": 8,
+      "DirectionLineType": 1,
+      "Meters": 43.85514997342048,
+      "Minutes": 0.7193892932068895
+     },
+     "geometry": {
+      "hasM": true,
+      "paths": [
+       [
+        [
+         6259585.550915226,
+         1901423.1728597283,
+         6.332976457165078
+        ],
+        [
+         6259580.599153474,
+         1901442.7220332325,
+         6.434384510067959
+        ],
+        [
+         6259583.854724392,
+         1901468.7482278943,
+         6.566277803091095
+        ],
+        [
+         6259582.435107797,
+         1901491.2262013108,
+         6.679534055475461
+        ],
+        [
+         6259582.093573049,
+         1901556.0594049841,
+         7.00555397549718
+        ],
+        [
+         6259572.806518137,
+         1901556.7017921507,
+         7.052365750371967
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 8,
+      "RouteID": 1,
+      "DirectionPointID": 9,
+      "DirectionLineType": 1,
+      "Meters": 11.964524025516678,
+      "Minutes": 0.19626315772125213
+     },
+     "geometry": {
+      "hasM": true,
+      "paths": [
+       [
+        [
+         6259572.806518137,
+         1901556.7017921507,
+         7.052365750371967
+        ],
+        [
+         6259568.225162476,
+         1901575.2476868182,
+         7.1488730698629315
+        ],
+        [
+         6259567.256332383,
+         1901584.4458311498,
+         7.195597726680522
+        ],
+        [
+         6259573.960059136,
+         1901592.523898974,
+         7.248628908093219
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 9,
+      "RouteID": 1,
+      "DirectionPointID": 10,
+      "DirectionLineType": 1,
+      "Meters": 3.424910292868609,
+      "Minutes": 0.05618139942354006
+     },
+     "geometry": {
+      "hasM": true,
+      "paths": [
+       [
+        [
+         6259573.960059136,
+         1901592.523898974,
+         7.248628908093219
+        ],
+        [
+         6259573.525348723,
+         1901603.1597044766,
+         7.304810307516759
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "attributes": {
+      "ObjectID": 10,
+      "RouteID": 1,
+      "DirectionPointID": 11,
+      "DirectionLineType": 1,
+      "Meters": 8.255099363359943,
+      "Minutes": 0.13541465155278765
+     },
+     "geometry": {
+      "hasM": true,
+      "paths": [
+       [
+        [
+         6259573.525348723,
+         1901603.1597044766,
+         7.304810307516759
+        ],
+        [
+         6259546.444366142,
+         1901602.8349019736,
+         7.440224959069547
+        ]
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  "messages": [
+   {
+    "type": 50,
+    "description": "Network elements with avoid-restrictions are traversed in the output (restriction attribute names: \"WalkingLowPriority\").",
+    "code": -2147200756
+   }
+  ]
+ }
+}

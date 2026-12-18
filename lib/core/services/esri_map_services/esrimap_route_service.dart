@@ -6,7 +6,8 @@
 
 import 'package:arcgis_maps/arcgis_maps.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/map_search_result.dart';
-import 'package:flutter/material.dart';
+import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_fixture_recorder.dart';
+import 'package:flutter/foundation.dart';
 
 /// Result data structure holding the outcome of a solved route calculation.
 class EsriRouteResult {
@@ -71,6 +72,7 @@ class EsriMapRouteService {
       if (isResultEmpty) return null;
 
       final route = result.routes.first;
+      if (kDebugMode) EsriMapFixtureRecorder.recordRoute(route, travelMode: params.travelMode?.name ?? 'unset');
       final routeGeometry = route.routeGeometry;
       final isGeometryNull = routeGeometry == null;
       if (isGeometryNull) return null;

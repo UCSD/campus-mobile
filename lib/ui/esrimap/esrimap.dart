@@ -20,6 +20,7 @@ import 'package:campus_mobile_experimental/core/providers/bottom_nav.dart';
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_auth_handler.dart';
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_basemap_factory.dart';
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_config_service.dart';
+import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_fixture_recorder.dart';
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_route_service.dart';
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_search_service.dart';
 import 'package:campus_mobile_experimental/core/utils/esri_map_feature_flags.dart';
@@ -35,6 +36,7 @@ import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_s
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_viewport.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_callout_content.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/search_prefetch_cache.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:provider/provider.dart';
@@ -1448,6 +1450,7 @@ class _EsriMapState extends State<EsriMap>
     track(
       _mapViewController.locationDisplay.onLocationChanged.listen((event) {
         if (!canUseMapController) return;
+        if (kDebugMode) EsriMapFixtureRecorder.recordLocation(event);
         final pos = event.position;
         final wgs = GeometryEngine.project(pos, outputSpatialReference: SpatialReference.wgs84) as ArcGISPoint?;
         final isValidWgs = wgs != null && !wgs.x.isNaN && !wgs.y.isNaN;

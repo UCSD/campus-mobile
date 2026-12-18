@@ -1,0 +1,34 @@
+{
+ "source": "recorded campus REST solve (not SDK recorder output)",
+ "capturedOn": "2026-12-17",
+ "request": {
+  "endpoint": "Campus_Wayfinding_Network/NAServer/Route/solve",
+  "travelMode": "Walking (id 1)",
+  "origin": {
+   "name": "Downtown San Diego (off-network)",
+   "lng": -117.1611,
+   "lat": 32.7157
+  },
+  "destination": {
+   "name": "Geisel Library",
+   "lng": -117.23758039,
+   "lat": 32.88117324
+  },
+  "directionsOutputType": "esriDOTFeatureSets",
+  "directionsLanguage": "en",
+  "outSR": "service default"
+ },
+ "expected": {
+  "limitation": "Origin beyond the 5000 m locate tolerance: HTTP 200 body with error 400 / extendedCode -2147200972 (stop unlocated)."
+ },
+ "response": {
+  "error": {
+   "code": 400,
+   "extendedCode": -2147200972,
+   "message": "Unable to complete operation.",
+   "details": [
+    "Location \"Location 1\" in \"Stops\" is unlocated.  Need at least 2 valid stops.  \"Stops\" does not contain valid input for any route."
+   ]
+  }
+ }
+}

@@ -1,0 +1,34 @@
+{
+ "source": "recorded campus REST solve (not SDK recorder output)",
+ "capturedOn": "2026-12-17",
+ "request": {
+  "endpoint": "Campus_Wayfinding_Network/NAServer/Route/solve",
+  "travelMode": "Walking (id 1)",
+  "origin": {
+   "name": "Galbraith Hall",
+   "lng": -117.24092246,
+   "lat": 32.87382905
+  },
+  "destination": {
+   "name": "Geisel Library",
+   "lng": -117.23758039,
+   "lat": 32.88117324
+  },
+  "directionsOutputType": "esriDOTFeatureSets",
+  "directionsLanguage": "en",
+  "outSR": "service default"
+ },
+ "expected": {
+  "limitation": "Galbraith Hall snaps to a part of the network with no path to Geisel (also no path to RIMAC): error 400 / extendedCode -2147200971 (no route). Not evidence of being off campus."
+ },
+ "response": {
+  "error": {
+   "code": 400,
+   "extendedCode": -2147200971,
+   "message": "Unable to complete operation.",
+   "details": [
+    "No route from location \"Location 1\" to location \"Location 2\".  No solution found."
+   ]
+  }
+ }
+}
