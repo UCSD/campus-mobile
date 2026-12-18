@@ -23,6 +23,7 @@ import 'package:campus_mobile_experimental/core/services/esri_map_services/esrim
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_route_service.dart';
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_search_service.dart';
 import 'package:campus_mobile_experimental/core/utils/esri_map_feature_flags.dart';
+import 'package:campus_mobile_experimental/ui/common/app_snack_bar.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_ai_search_sheet.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_category_list_panel.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_detail_slide_over.dart';
@@ -1758,6 +1759,11 @@ class _EsriMapState extends State<EsriMap>
       });
       _plotMapPointResults();
       _zoomToResults(results);
+
+      final hint = _config?.layers[key]?.hint?.trim();
+      if (results.isNotEmpty && hint != null && hint.isNotEmpty) {
+        AppSnackBar.show(context, hint);
+      }
     } catch (error) {
       debugPrint('Failed to load map point detail $key: $error');
       if (!canPerformMapActions || _mapPointLoadIds[key] != loadId) return;

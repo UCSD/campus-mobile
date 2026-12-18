@@ -144,6 +144,9 @@ class LayerEntry {
   /// Optional data source for a map-point detail layer.
   final MapPointSource? dataSource;
 
+  /// Optional snackbar copy shown when this map-point detail opens with results.
+  final String? hint;
+
   /// Constructs a [LayerEntry] instance.
   const LayerEntry({
     required this.label,
@@ -159,6 +162,7 @@ class LayerEntry {
     this.color,
     this.icon,
     this.dataSource,
+    this.hint,
   });
 
   /// Returns true if sublayers list is non-null and not empty.
@@ -191,6 +195,7 @@ class LayerEntry {
       color: json['color'] as String?,
       icon: json['icon'] as String?,
       dataSource: MapPointSource.maybeFromJson(json['dataSource']),
+      hint: json['hint'] as String?,
     );
   }
 }

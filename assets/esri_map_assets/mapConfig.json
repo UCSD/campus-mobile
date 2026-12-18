@@ -239,6 +239,7 @@
       "label":           "Student Resident Points",
       "thumbnailAsset":  "assets/esri_map_assets/residential-thumbnail.png",
       "source":          "mapPointDetail",
+      "hint":            "Includes: laundry, lounges, mailboxes, student orgs, student services, medical facilities, dining halls, recreational facilities, emergency call boxes, police department",
       "dataSource": [
         {
           "kind":  "poiClass",
