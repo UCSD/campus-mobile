@@ -121,7 +121,7 @@
       "popup":           false
     },
     "pointsOfInterest": {
-      "label":           "POIs",
+      "label":           "Points Of Interest",
       "thumbnailAsset":  "assets/esri_map_assets/poi-thumbnail.png",
       "source":          "mapPointDetail",
       "dataSource": {
@@ -188,7 +188,7 @@
     },
     "academicPoints": {
       "label":           "Academic",
-      "thumbnailAsset":  "assets/esri_map_assets/default-thumbnail.png",
+      "thumbnailAsset":  "assets/esri_map_assets/academic-thumbnail.png",
       "source":          "mapPointDetail",
       "dataSource": [
         {
