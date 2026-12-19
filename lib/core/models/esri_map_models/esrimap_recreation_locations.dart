@@ -21,7 +21,7 @@
 /// - Muir Basketball Courts
 /// - Muir Roller Rink
 /// - Muir Sand Volleyball Courts
-/// - Warren/Coast Tennis/Pickleball Courts
+/// - Warren/Coast Pickleball Courts
 /// - Triton Soccer Stadium
 /// - Triton Softball Field
 

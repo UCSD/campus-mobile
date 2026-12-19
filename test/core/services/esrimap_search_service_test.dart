@@ -18,6 +18,11 @@ void main() {
     'UCSD North Court',
     'La Jolla Trail',
     'Torrey Pines Gliderport',
+    'UCSD Rec Coast Tennis Court',
+    'Warren Tennis Courts',
+    'Warren Volleyball Courts',
+    'Challenge Course',
+    'Torrey Pines City Beach',
   ];
 
   MapSearchResult poi(String name, String subtitle, {double latitude = 32.88, double longitude = -117.23}) =>
