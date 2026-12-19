@@ -13,15 +13,14 @@
 /// Additional field, event, and landmark entries were verified against the
 /// live API on 2026-12-19.
 ///
-/// Known gaps: these Recreation locations do not exist in the backend, so they
-/// cannot appear in the quick search until the backend adds them. Do not
-/// hard-code coordinates for them; each becomes a one-line entry once it exists.
+/// Known gaps: these Recreation locations have neither backend records nor
+/// verified local pins. Backend additions can become exact-name entries;
+/// temporary local pins require verified coordinates and a source link.
 /// - TEC2
 /// - Triton Fit Park
 /// - Muir Basketball Courts
 /// - Muir Roller Rink
 /// - Muir Sand Volleyball Courts
-/// - Triton Bar Park
 /// - Warren/Coast Tennis/Pickleball Courts
 /// - Triton Soccer Stadium
 /// - Triton Softball Field
@@ -33,6 +32,10 @@ import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_s
 /// Reuses [StudyException] and [StudyExceptionSource] as-is: the entry shape
 /// (query term, source, exact match names, note) is identical.
 class RecreationLocations {
+  /// Temporary pins verified from supplied Google Maps place links.
+  /// Remove each local entry when the backend provides its location.
+  static const String localAssetPath = 'assets/esri_map_assets/recreationLocations.json';
+
   /// All Recreation entries, in table order.
   static const List<StudyException> entries = [
     StudyException(
@@ -63,7 +66,7 @@ class RecreationLocations {
       queryTerm: 'Main Gym',
       source: StudyExceptionSource.buildings,
       matchNames: ['Main Gymnasium'],
-      note: 'Main Gymnasium: proxy for Spa and Triton Fit Park',
+      note: 'Main Gymnasium: proxy for Spa',
     ),
     StudyException(
       queryTerm: 'Natatorium',
@@ -114,6 +117,12 @@ class RecreationLocations {
       source: StudyExceptionSource.poi,
       matchNames: ['Sun God, 1983'],
       note: 'Stuart Collection landmark; excludes Sun God lounges',
+    ),
+    StudyException(
+      queryTerm: 'Birch Aquarium',
+      source: StudyExceptionSource.buildings,
+      matchNames: ['Birch Aquarium at Scripps'],
+      note: 'Uses the aquarium building; excludes the cafe, booth, and education trailer',
     ),
   ];
 }

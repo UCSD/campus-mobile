@@ -299,18 +299,24 @@ class EsriMapSearchService {
   static const String ATHLETIC_CLASS = 'Athletic Facilities';
 
   /// Fetches Recreation results from the two backend POI classes plus the
-  /// hand-audited [RecreationLocations] table. Individual leg failures degrade
-  /// to partial results; a complete request failure throws so the UI can report
-  /// a loading error.
+  /// hand-audited [RecreationLocations] table and verified local pins.
+  /// Individual source failures degrade to partial results; a failure of every
+  /// source throws so the UI can report a loading error.
   static Future<List<MapSearchResult>> fetchRecreationResults() async {
     final legs = await Future.wait([
       _optionalLeg(queryPOIsByClass(RECREATION_CLASS)),
       _optionalLeg(queryPOIsByClass(ATHLETIC_CLASS)),
       _optionalLeg(fetchCuratedLocations(RecreationLocations.entries)),
+      _optionalLeg(loadMapPointAsset(RecreationLocations.localAssetPath)),
     ]);
-    if (legs.every((leg) => leg == null)) throw Exception('All Recreation search requests failed.');
+    if (legs.every((leg) => leg == null)) throw Exception('All Recreation search sources failed.');
     // Curated first so building records win the dedupe over same-place POIs.
-    return dedupeMapPointResults([...?legs[2], ...?legs[0], ...?legs[1]]);
+    final backendResults = dedupeMapPointResults([...?legs[2], ...?legs[0], ...?legs[1]]);
+    final backendNames = backendResults.map((result) => result.name.trim().toLowerCase()).toSet();
+    return [
+      ...backendResults,
+      ...?legs[3]?.where((result) => !backendNames.contains(result.name.trim().toLowerCase())),
+    ];
   }
 
   /// Runs one aggregation leg, returning null to distinguish failure from empty success.
