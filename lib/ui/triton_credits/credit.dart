@@ -17,5 +17,5 @@ class Credit {
 
   String get formattedDate => DateFormat.yMMMMd('en_US').format(date);
 
-  String get description => '$feature was suggested by $ideaOwner and implemented by $devName on $formattedDate.';
+  String get description => 'Suggested by $ideaOwner and implemented by $devName on $formattedDate.';
 }

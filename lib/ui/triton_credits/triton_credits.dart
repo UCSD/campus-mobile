@@ -107,14 +107,16 @@ class _TritonCreditsState extends State<TritonCredits> {
               const SizedBox(height: 16),
               for (final (index, entry) in _sortedCredits(credits).indexed) ...[
                 if (index > 0) const _CreditSeparator(),
+                Text(
+                  entry.feature,
+                  textAlign: TextAlign.center,
+                  style: _bodyTextStyle.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
                 Text.rich(
                   TextSpan(
                     children: [
-                      TextSpan(
-                        text: entry.feature,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      const TextSpan(text: ' was suggested by '),
+                      const TextSpan(text: 'Suggested by '),
                       TextSpan(
                         text: entry.ideaOwner,
                         style: const TextStyle(fontWeight: FontWeight.bold),

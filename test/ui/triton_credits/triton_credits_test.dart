@@ -12,11 +12,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
-const _expectedCredit =
-    'Triton Credits was suggested by Kristhian Ortiz and implemented by Prisha Jain on October 26, 2026.';
-const _expectedWaitlistedCredit =
-    'Show Waitlisted Classes was suggested by Saeli Yuki and implemented by Gibson Connor on October 24, 2026.';
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late List<Credit> bundledCredits;
@@ -75,32 +70,33 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.text('TRITON CREDITS'), findsOneWidget);
-        expect(find.text(_expectedCredit), findsOneWidget);
-        expect(find.text(_expectedWaitlistedCredit), findsOneWidget);
         expect(find.textContaining('TODO'), findsNothing);
-        final renderedCredits = find.textContaining(' was suggested by ');
+        final renderedCredits = find.textContaining('Suggested by ');
         expect(renderedCredits, findsNWidgets(bundledCredits.length));
         expect(
           tester.widgetList<Text>(renderedCredits).map((text) => text.textSpan!.toPlainText()),
           unorderedEquals(bundledCredits.map((entry) => entry.description)),
         );
-        final creditText = tester.widget<Text>(find.text(_expectedCredit));
-        final creditSpans = (creditText.textSpan as TextSpan).children!.whereType<TextSpan>();
-        expect(creditSpans.where((span) => span.style?.fontWeight == FontWeight.bold).map((span) => span.text), [
-          'Triton Credits',
-          'Kristhian Ortiz',
-          'Prisha Jain',
-        ]);
-        expect(creditText.style!.fontWeight, FontWeight.w400);
-        expect(creditSpans.last.text, ' on October 26, 2026.');
-        expect(creditSpans.last.style?.fontWeight, isNull);
-        final waitlistedText = tester.widget<Text>(find.text(_expectedWaitlistedCredit));
-        final waitlistedSpans = (waitlistedText.textSpan as TextSpan).children!.whereType<TextSpan>();
-        expect(waitlistedSpans.where((span) => span.style?.fontWeight == FontWeight.bold).map((span) => span.text), [
-          'Show Waitlisted Classes',
-          'Saeli Yuki',
-          'Gibson Connor',
-        ]);
+        for (final entry in bundledCredits) {
+          final feature = find.text(entry.feature);
+          expect(feature, findsOneWidget);
+          final featureText = tester.widget<Text>(feature);
+          expect(featureText.textAlign, TextAlign.center);
+          expect(featureText.style!.fontWeight, FontWeight.bold);
+          final attribution = find.text(entry.description);
+          final creditText = tester.widget<Text>(attribution);
+          final creditSpans = (creditText.textSpan as TextSpan).children!.whereType<TextSpan>();
+          expect(creditSpans.where((span) => span.style?.fontWeight == FontWeight.bold).map((span) => span.text), [
+            entry.ideaOwner,
+            entry.devName,
+          ]);
+          expect(creditText.style!.fontWeight, FontWeight.w400);
+          expect(creditSpans.first.text, 'Suggested by ');
+          expect(creditSpans.last.text, ' on ${entry.formattedDate}.');
+          expect(creditSpans.last.style?.fontWeight, isNull);
+          expect(tester.getRect(attribution).top - tester.getRect(feature).bottom, closeTo(4, 0.01));
+          expect(tester.getRect(feature).center.dx, closeTo(layout.size.width / 2, 0.01));
+        }
         expect(find.byType(Image), findsNWidgets(bundledCredits.length + 1));
         expect(find.textContaining('Have an idea? Submit a feedback ticket to '), findsOneWidget);
         expect(find.textContaining('and you could be immortalized on this page!'), findsOneWidget);
@@ -188,7 +184,7 @@ void main() {
         final tridentRect = tester.getRect(trident);
         expect(tridentRect.center.dx, closeTo(tester.view.physicalSize.width / tester.view.devicePixelRatio / 2, 0.01));
         expect(tridentRect.top, greaterThan(tester.getRect(find.text(entries[index].description)).bottom));
-        expect(tridentRect.bottom, lessThan(tester.getRect(find.text(entries[index + 1].description)).top));
+        expect(tridentRect.bottom, lessThan(tester.getRect(find.text(entries[index + 1].feature)).top));
 
         final row = tester.widget<Row>(find.ancestor(of: trident, matching: find.byType(Row)).first);
         final symbols = row.children
@@ -226,7 +222,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: TritonCredits(credits: entries)));
     await tester.pumpAndSettle();
 
-    final renderedCredits = tester.widgetList<Text>(find.textContaining(' was suggested by '));
+    final renderedCredits = tester.widgetList<Text>(find.textContaining('Suggested by '));
     expect(renderedCredits.map((text) => text.textSpan!.toPlainText()), [
       for (final index in [4, 1, 3, 2, 0]) entries[index].description,
     ]);
