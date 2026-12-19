@@ -129,6 +129,7 @@ class _TritonCreditsState extends State<TritonCredits> {
                       TextSpan(text: ' on ${entry.formattedDate}.'),
                     ],
                   ),
+                  textAlign: TextAlign.center,
                   style: _bodyTextStyle,
                 ),
               ],

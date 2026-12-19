@@ -85,6 +85,7 @@ void main() {
           expect(featureText.style!.fontWeight, FontWeight.bold);
           final attribution = find.text(entry.description);
           final creditText = tester.widget<Text>(attribution);
+          expect(creditText.textAlign, TextAlign.center);
           final creditSpans = (creditText.textSpan as TextSpan).children!.whereType<TextSpan>();
           expect(creditSpans.where((span) => span.style?.fontWeight == FontWeight.bold).map((span) => span.text), [
             entry.ideaOwner,
