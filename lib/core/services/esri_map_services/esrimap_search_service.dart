@@ -92,11 +92,11 @@ class EsriMapSearchService {
   /// Loads and caches the app-managed Points of Interest locations.
   static Future<List<MapSearchResult>> loadPointsOfInterest() => loadMapPointAsset(POINTS_OF_INTEREST_ASSET_PATH);
 
-  /// Returns only the curated main buildings, without any network requests.
+  /// Returns only the curated lecture halls and auditoriums, without any network requests.
   static Future<List<MapSearchResult>> fetchLectureHallResults() async =>
       dedupeMapPointResults(await loadMapPointAsset(LECTURE_HALLS_ASSET_PATH));
 
-  /// Resolves an exact lecture-hall name or code, including room codes such as GH 242.
+  /// Resolves an exact lecture-hall or auditorium name/code, including room codes such as GH 242.
   static Future<List<MapSearchResult>> queryLectureHalls(String query) async {
     final nameQuery = query.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
     if (nameQuery.isEmpty) return [];

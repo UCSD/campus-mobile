@@ -1,5 +1,5 @@
 {
-  "provenance": "Curated for the Lecture Halls quick search from the supplied building list and Google Maps search links. Main-building coordinates and addresses verified once against the campus map API; Patrick J. Ledden Auditorium verified from its Google Maps place record. Update this asset when lecture halls change; runtime searches use local data only.",
+  "provenance": "Curated for the Lecture Halls quick search from the supplied lecture-hall and auditorium lists. Locations and addresses verified once against the campus map API or supplied Google Maps place records. Update this asset when venues change; runtime searches use local data only.",
   "results": [
     {
       "name": "Applied Physics and Mathematics",
@@ -216,6 +216,86 @@
       "longitude": -117.23999987,
       "source": "building",
       "websiteUrl": "https://www.google.com/maps/search/?api=1&query=York+Hall+UCSD"
+    },
+    {
+      "name": "Wells Fargo Hall",
+      "subtitle": "WFH",
+      "latitude": 32.88696,
+      "longitude": -117.2417952,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/8Fn2ReDTod7NwZyq8"
+    },
+    {
+      "name": "Pacific Hall",
+      "subtitle": "PACIF",
+      "latitude": 32.8759544,
+      "longitude": -117.242124,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/zLm4wu7HW96Ed1xYA"
+    },
+    {
+      "name": "Urey Hall",
+      "subtitle": "UREY",
+      "latitude": 32.8757019,
+      "longitude": -117.2415798,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/Sngs13mrP12qYMLNA"
+    },
+    {
+      "name": "Mandler Hall",
+      "subtitle": "MNDLR",
+      "latitude": 32.8793034,
+      "longitude": -117.2421403,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/XpxJ6K27ifg5qViWA"
+    },
+    {
+      "name": "Hojel Auditorium",
+      "subtitle": "",
+      "latitude": 32.8850453,
+      "longitude": -117.241377,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/XuQmVDCbSsdBGgKG8"
+    },
+    {
+      "name": "Price Center Theater",
+      "subtitle": "",
+      "latitude": 32.8799098,
+      "longitude": -117.237116,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/rNRXA7BmLGcg5kJv8"
+    },
+    {
+      "name": "UCSD Cross Cultural Center",
+      "subtitle": "CCC",
+      "latitude": 32.8796577,
+      "longitude": -117.2356263,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/m4oDqJY9GDxBiZR79"
+    },
+    {
+      "name": "Scripps Research Auditorium",
+      "subtitle": "",
+      "latitude": 32.8945218,
+      "longitude": -117.2402394,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/MNmJh4G31rbSfQSt6"
+    },
+    {
+      "name": "Tata Hall",
+      "subtitle": "TATA",
+      "latitude": 32.8763619,
+      "longitude": -117.2416957,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/mo6kp3fKs3su6nTt6"
+    },
+    {
+      "name": "Jeannie Hall",
+      "subtitle": "JEANN",
+      "latitude": 32.8798735,
+      "longitude": -117.2411967,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/jMWVK6SUfLdPDRLk9"
     }
   ]
 }
