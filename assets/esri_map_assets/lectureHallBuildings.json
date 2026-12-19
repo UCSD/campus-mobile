@@ -1,5 +1,5 @@
 {
-  "provenance": "Curated for the Lecture Halls quick search from the supplied building list and Google Maps search links. Main-building coordinates and addresses verified once against the campus map API. HSS and LEDDN share one main-building pin. Update this asset when lecture halls change; runtime searches use local data only.",
+  "provenance": "Curated for the Lecture Halls quick search from the supplied building list and Google Maps search links. Main-building coordinates and addresses verified once against the campus map API; Patrick J. Ledden Auditorium verified from its Google Maps place record. Update this asset when lecture halls change; runtime searches use local data only.",
   "results": [
     {
       "name": "Applied Physics and Mathematics",
@@ -84,17 +84,21 @@
     },
     {
       "name": "Humanities and Social Sciences",
-      "subtitle": "HSS / LEDDN",
+      "subtitle": "HSS",
       "address": "2970 Scholars Lane, La Jolla, 92093",
       "latitude": 32.87850947,
       "longitude": -117.24166652,
       "source": "building",
-      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Humanities+and+Social+Sciences+UCSD",
-      "description": "Includes Ledden Auditorium (LEDDN).",
-      "sourceLinks": [
-        "https://www.google.com/maps/search/?api=1&query=Humanities+and+Social+Sciences+UCSD",
-        "https://www.google.com/maps/search/?api=1&query=Ledden+Auditorium+UCSD"
-      ]
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Humanities+and+Social+Sciences+UCSD"
+    },
+    {
+      "name": "Patrick J. Ledden Auditorium",
+      "subtitle": "LEDDN",
+      "address": "2970 Scholars Lane, La Jolla, 92093",
+      "latitude": 32.8788554,
+      "longitude": -117.2416896,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Ledden+Auditorium+UCSD"
     },
     {
       "name": "Mandeville Center",
