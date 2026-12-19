@@ -342,6 +342,12 @@
       "poiClass": "Recreation Facilities",
       "icon": "fitness_center",
       "color": "#FC8900"
+    },
+    {
+      "label": "Lecture Halls",
+      "poiClass": "Lecture Halls",
+      "icon": "school",
+      "color": "#5D67A8"
     }
   ]
 }
