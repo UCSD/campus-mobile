@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:provider/provider.dart';
 import 'package:campus_mobile_experimental/core/models/availability.dart';
 import 'package:campus_mobile_experimental/core/providers/availability.dart';
+
 import 'dining_busyness_bar.dart';
 
 class DiningDetailView extends StatefulWidget {
@@ -87,6 +88,15 @@ class _DiningDetailViewState extends State<DiningDetailView> {
                       width: 80,
                       height: 80,
                       semanticLabel: 'Location logo',
+                      errorBuilder: (context, error, stackTrace) {
+                        return Icon(
+                          Icons.restaurant,
+                          size: 56,
+                          color: Theme.of(context).brightness == Brightness.light
+                              ? lightPrimaryColor
+                              : darkPrimaryColor2,
+                        );
+                      },
                     ),
                   )
                 : Icon(
@@ -263,10 +273,11 @@ class _DiningDetailViewState extends State<DiningDetailView> {
 
 ///////////// Location Section /////////////
 Widget buildDirectionsButton(BuildContext context, prefix0.DiningModel model) {
-  final bool hasCoordinates = model.coordinates != null;
-  final bool hasLatitude = hasCoordinates && model.coordinates!.lat != null;
-  final bool hasLongitude = hasCoordinates && model.coordinates!.lon != null;
-  if (hasCoordinates && hasLatitude && hasLongitude) {
+  final coordinates = model.coordinates;
+  // isUsable also rejects the 0.0/0.0 sentinel, which would otherwise send
+  // students to the Gulf of Guinea (MA-772).
+  final bool hasCoordinates = coordinates != null && coordinates.isUsable;
+  if (hasCoordinates) {
     return Semantics(
       label:
           'The dining location ${model.name} is ${model.distance != null ? "${model.distance!.toStringAsFixed(1)} miles away from you" : "distance unknown"}',

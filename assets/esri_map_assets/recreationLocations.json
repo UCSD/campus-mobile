@@ -1,0 +1,122 @@
+{
+  "provenance": "Temporary locations missing from the campus map API. Coordinates verified from the supplied Google Maps place links on 2026-12-19. Remove each entry when the backend supplies it.",
+  "results": [
+    {
+      "name": "Triton Bar Park",
+      "subtitle": "Recreation Facilities",
+      "description": "Outdoor exercise area near Main Gymnasium.",
+      "latitude": 32.8778274,
+      "longitude": -117.2417996,
+      "source": "poi",
+      "websiteUrl": "https://maps.app.goo.gl/2qyfgVYJuRbcvkLj6"
+    },
+    {
+      "name": "Muir Tennis Courts",
+      "subtitle": "Recreation Facilities",
+      "description": "Tennis courts in John Muir College.",
+      "latitude": 32.8778608,
+      "longitude": -117.242697,
+      "source": "poi",
+      "websiteUrl": "https://maps.app.goo.gl/Pm18167k6XXzYLhE8"
+    },
+    {
+      "name": "John Muir Field",
+      "subtitle": "Recreation Facilities",
+      "description": "Playing field in John Muir College.",
+      "latitude": 32.876944,
+      "longitude": -117.2428228,
+      "source": "poi",
+      "websiteUrl": "https://maps.app.goo.gl/A61DoP81bcK5FDdDA"
+    },
+    {
+      "name": "Sixth West Lawn",
+      "subtitle": "Recreation Facilities",
+      "description": "Lawn west of Sixth College.",
+      "latitude": 32.8803232,
+      "longitude": -117.2426977,
+      "source": "poi",
+      "websiteUrl": "https://maps.app.goo.gl/Dci1gkoH6cGcis4q9"
+    },
+    {
+      "name": "Marshall Field",
+      "subtitle": "Recreation Facilities",
+      "description": "Playing field near Thurgood Marshall College.",
+      "latitude": 32.8822091,
+      "longitude": -117.2416949,
+      "source": "poi",
+      "websiteUrl": "https://maps.app.goo.gl/sowpQtJf8wsM65rW8"
+    },
+    {
+      "name": "UCSD North Court",
+      "subtitle": "Recreation Facilities",
+      "description": "Outdoor court on the north campus.",
+      "latitude": 32.8900249,
+      "longitude": -117.2416996,
+      "source": "poi",
+      "websiteUrl": "https://maps.app.goo.gl/1dZwkkL9T2oZd9xg7"
+    },
+    {
+      "name": "La Jolla Trail",
+      "subtitle": "Recreation Facilities",
+      "description": "Coastal trail near Torrey Pines Gliderport.",
+      "latitude": 32.8851005,
+      "longitude": -117.2516781,
+      "source": "poi",
+      "websiteUrl": "https://maps.app.goo.gl/bYkNt6842yiZzuzv7"
+    },
+    {
+      "name": "Torrey Pines Gliderport",
+      "subtitle": "Recreation Facilities",
+      "description": "Gliderport overlooking the coast near UC San Diego.",
+      "latitude": 32.889867,
+      "longitude": -117.251201,
+      "source": "poi",
+      "websiteUrl": "https://maps.app.goo.gl/X2iipBhrgTEZe2pA8"
+    },
+    {
+      "name": "UCSD Rec Coast Tennis Court",
+      "subtitle": "Recreation Facilities",
+      "description": "Tennis court at UC San Diego's Coast recreation area.",
+      "latitude": 32.870471,
+      "longitude": -117.2484133,
+      "source": "poi",
+      "websiteUrl": "https://maps.app.goo.gl/Xa7eYoUVB8yWbeeE7"
+    },
+    {
+      "name": "Warren Tennis Courts",
+      "subtitle": "Recreation Facilities",
+      "description": "Warren tennis courts at UC San Diego.",
+      "latitude": 32.8792422,
+      "longitude": -117.2305333,
+      "source": "poi",
+      "websiteUrl": "https://maps.app.goo.gl/ShacBBP5SahhH9UG7"
+    },
+    {
+      "name": "Warren Volleyball Courts",
+      "subtitle": "Recreation Facilities",
+      "description": "Warren volleyball courts at UC San Diego.",
+      "latitude": 32.88395,
+      "longitude": -117.2325754,
+      "source": "poi",
+      "websiteUrl": "https://maps.app.goo.gl/moQpz9MjWZNzL2mf7"
+    },
+    {
+      "name": "Challenge Course",
+      "subtitle": "Recreation Facilities",
+      "description": "Outdoor recreation challenge course.",
+      "latitude": 32.8883139,
+      "longitude": -117.2372481,
+      "source": "poi",
+      "websiteUrl": "https://maps.app.goo.gl/Rg1UhCiZFBZ81nhWA"
+    },
+    {
+      "name": "Torrey Pines City Beach",
+      "subtitle": "Recreation Facilities",
+      "description": "Beach along the coast west of UC San Diego.",
+      "latitude": 32.877269,
+      "longitude": -117.2511478,
+      "source": "poi",
+      "websiteUrl": "https://maps.app.goo.gl/CCzr4pr21ZJcuHZK8"
+    }
+  ]
+}
