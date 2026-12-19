@@ -104,6 +104,12 @@ class _TritonCreditsState extends State<TritonCredits> {
                   style: _bodyTextStyle.copyWith(fontWeight: FontWeight.w600, color: Colors.white),
                 ),
               ),
+              const SizedBox(height: 8),
+              const Text(
+                'Triton Credits is constantly under construction.\nMore credits will come in future app releases!',
+                textAlign: TextAlign.center,
+                style: _bodyTextStyle,
+              ),
               const SizedBox(height: 16),
               for (final (index, entry) in _sortedCredits(credits).indexed) ...[
                 if (index > 0) const _CreditSeparator(),
