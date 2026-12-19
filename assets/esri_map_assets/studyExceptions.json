@@ -1,0 +1,313 @@
+{
+  "results": [
+    {
+      "name": "Azad",
+      "subtitle": "Azad | TDLL Building 2",
+      "address": "9155 Scholars Drive South, La Jolla, 92093",
+      "latitude": 32.87243766,
+      "longitude": -117.24307437,
+      "source": "building"
+    },
+    {
+      "name": "Podemos",
+      "subtitle": "Podemos | TDLL Building 5",
+      "address": "9185 Scholars Drive South, La Jolla, 92093",
+      "latitude": 32.87323102,
+      "longitude": -117.24172904,
+      "source": "building"
+    },
+    {
+      "name": "Pulse",
+      "subtitle": "Pulse | TDLLN Building 1",
+      "address": "9175 Scholars Drive South, La Jolla, 92037",
+      "latitude": 32.87295441,
+      "longitude": -117.24266409,
+      "source": "building"
+    },
+    {
+      "name": "Sankofa",
+      "subtitle": "Sankofa | TDLL Building 4",
+      "address": "9165 Scholars Drive South, La Jolla, 92093",
+      "latitude": 32.8725372,
+      "longitude": -117.24200323,
+      "source": "building"
+    },
+    {
+      "name": "Survivance",
+      "subtitle": "Survivance | TDLL Building 3",
+      "address": "9145 Scholars Drive South, La Jolla, 92093",
+      "latitude": 32.87195207,
+      "longitude": -117.24277482,
+      "source": "building"
+    },
+    {
+      "name": "Angela\u0027s Space",
+      "subtitle": "Sustainability - Compost Locations",
+      "description": "",
+      "websiteUrl": "https://facilityservices.ucsd.edu/sustainability/zero-waste.html#Compostables-(Organics)",
+      "latitude": 32.882977,
+      "longitude": -117.242569,
+      "source": "poi"
+    },
+    {
+      "name": "Tioga Hall",
+      "subtitle": "Tioga Hall | Muir Residence Hall - Tioga | Muir College Residence Hall Tioga",
+      "address": "9485 Scholars Drive South, La Jolla, 92093",
+      "latitude": 32.87904037,
+      "longitude": -117.24335573,
+      "source": "building"
+    },
+    {
+      "name": "Tenaya Hall",
+      "subtitle": "Tenaya Hall | Muir Residence Hall - Tenaya | Muir College Residence Hall Tenaya",
+      "address": "9505 Scholars Drive South, La Jolla, 92093",
+      "latitude": 32.87940789,
+      "longitude": -117.24300031,
+      "source": "building"
+    },
+    {
+      "name": "Tamarack Apartments West",
+      "subtitle": "Tamarack Apartments West | Tamarack West | Muir Apartments - Tamarack West | Muir Apartments West",
+      "address": "2940 Scholars Lane, La Jolla, 92093",
+      "latitude": 32.87825037,
+      "longitude": -117.24254281,
+      "source": "building"
+    },
+    {
+      "name": "Tamarack Apartments East",
+      "subtitle": "Tamarack Apartments East | Tamarack East | Muir Apartments - Tamarack East | Muir Apartments East",
+      "address": "2940 Scholars Lane, La Jolla, 92093",
+      "latitude": 32.87829846,
+      "longitude": -117.24228778,
+      "source": "building"
+    },
+    {
+      "name": "Pines Restaurant",
+      "subtitle": "Dining and Beverage - Cafes and Restaurants",
+      "description": "Pines",
+      "websiteUrl": "https://hdh-web.ucsd.edu/dining/apps/diningservices/Restaurants/Venue_V3?locId=01\u0026subLoc=00\u0026locDetID=1\u0026dayNum=4",
+      "latitude": 32.87886,
+      "longitude": -117.242592,
+      "source": "poi"
+    },
+    {
+      "name": "John\u0027s Place and Market",
+      "subtitle": "Shopping - Markets",
+      "description": "Located on Muir College near the Muir Apartments and Pines Restaurant TritonPlus accepted  ",
+      "websiteUrl": "https://hdh-web.ucsd.edu/dining/apps/diningservices/markets",
+      "latitude": 32.878315,
+      "longitude": -117.242378,
+      "source": "poi"
+    },
+    {
+      "name": "Argo Hall",
+      "subtitle": "Argo Hall | Revelle Residence Hall - Argo | Revelle Residence Hall Argo",
+      "address": "9257 Scholars Drive South, La Jolla, 92093",
+      "latitude": 32.87438263,
+      "longitude": -117.24158964,
+      "source": "building"
+    },
+    {
+      "name": "Charles David Keeling Apartments 1",
+      "subtitle": "Charles David Keeling Apartments 1 | 1 | Keeling 1 | Keeling Apartments 1 | North Tower | Revelle College Apartments 1",
+      "address": "9231 Scholars Drive South, La Jolla, 92093",
+      "latitude": 32.874246,
+      "longitude": -117.24304453,
+      "source": "building"
+    },
+    {
+      "name": "Charles David Keeling Apartments 2",
+      "subtitle": "Charles David Keeling Apartments 2 | 2 | Keeling 2 | Keeling Apartments 2 | Revelle College Apartments 2 | West Tower",
+      "address": "9203 Scholars Drive South, La Jolla, 92093",
+      "latitude": 32.87361072,
+      "longitude": -117.24323165,
+      "source": "building"
+    },
+    {
+      "name": "Charles David Keeling Apartments 3",
+      "subtitle": "Charles David Keeling Apartments 3 | 3 | Keeling 3 | Keeling Apartments 3 | Revelle College Apartments 3 | South Tower",
+      "address": "9201 Scholars Drive South, La Jolla, 92093",
+      "latitude": 32.87363152,
+      "longitude": -117.24283706,
+      "source": "building"
+    },
+    {
+      "name": "Harlan Hall",
+      "subtitle": "Harlan Hall | Warren Residence Hall, Harlan",
+      "address": "9860 Justice Lane, La Jolla, 92093",
+      "latitude": 32.88475871,
+      "longitude": -117.23250537,
+      "source": "building"
+    },
+    {
+      "name": "Frankfurter Hall",
+      "subtitle": "Frankfurter Hall | Warren Residence Hall, Frankfurter",
+      "address": "9851 Equality Lane, La Jolla, 92093",
+      "latitude": 32.88435314,
+      "longitude": -117.23279511,
+      "source": "building"
+    },
+    {
+      "name": "Stewart Hall",
+      "subtitle": "Stewart Hall | Warren Residence Hall, Stewart",
+      "address": "9840 Justice Lane, La Jolla, 92093",
+      "latitude": 32.88422626,
+      "longitude": -117.23232231,
+      "source": "building"
+    },
+    {
+      "name": "Warren Student Activity Center",
+      "subtitle": "Academic and Admin - Classrooms",
+      "description": "",
+      "websiteUrl": "https://warren.ucsd.edu/res-life/sac.html\r\n",
+      "latitude": 32.882496,
+      "longitude": -117.233253,
+      "source": "poi"
+    },
+    {
+      "name": "Warren Student Activity Center",
+      "subtitle": "Warren Student Activity Center | Courtroom, The | SAC, Warren | Shuttle Stop, Warren College | Student Activity Center, Warren | Warren College Activity Center",
+      "address": "3240 Voigt Drive, La Jolla, 92093",
+      "latitude": 32.88241698,
+      "longitude": -117.23328301,
+      "source": "building"
+    },
+    {
+      "name": "Canyon Vista Marketplace",
+      "subtitle": "Dining and Beverage - Cafes and Restaurants",
+      "description": "Canyon Vista Marketplace",
+      "websiteUrl": "https://hdh-web.ucsd.edu/dining/apps/diningservices/Restaurants/Venue_V3?locId=24\u0026subLoc=00\u0026locDetID=11\u0026dayNum=0",
+      "latitude": 32.88401,
+      "longitude": -117.233246,
+      "source": "poi"
+    },
+    {
+      "name": "Seventh College- North Break (Game Room \u0026 Study Room)",
+      "subtitle": "Mobility - Triton Mobility Services",
+      "description": "Pick-Up/Drop-OffTriton Mobility ServicesNorth Campus",
+      "websiteUrl": "https://transportation.ucsd.edu/campus/shuttles/ada.html",
+      "latitude": 32.887123,
+      "longitude": -117.242599,
+      "source": "poi"
+    },
+    {
+      "name": "Africa Hall",
+      "subtitle": "Africa Hall | ERC Africa Hall",
+      "address": "10002 Scholars Drive North, La Jolla, 92093",
+      "latitude": 32.88613924,
+      "longitude": -117.24346682,
+      "source": "building"
+    },
+    {
+      "name": "Asia Hall",
+      "subtitle": "Asia Hall | ERC Asia Hall",
+      "address": "9982 Scholars Drive North, La Jolla, 92093",
+      "latitude": 32.88579313,
+      "longitude": -117.24346906,
+      "source": "building"
+    },
+    {
+      "name": "Europe Hall",
+      "subtitle": "Europe Hall | ERC Europe Hall",
+      "address": "9922 Scholars Drive North, La Jolla, 92093",
+      "latitude": 32.8854455,
+      "longitude": -117.24347072,
+      "source": "building"
+    },
+    {
+      "name": "Latin America Hall",
+      "subtitle": "Latin America Hall | ERC Latin America Hall",
+      "address": "9882 Scholars Drive North, La Jolla, 92093",
+      "latitude": 32.88509962,
+      "longitude": -117.24347346,
+      "source": "building"
+    },
+    {
+      "name": "North America Hall",
+      "subtitle": "North America Hall | ERC North America Hall",
+      "address": "9862 Scholars Drive North, La Jolla, 92093",
+      "latitude": 32.88475292,
+      "longitude": -117.24347568,
+      "source": "building"
+    },
+    {
+      "name": "Asante Meeting Rooms",
+      "subtitle": "Academic and Admin - Conference Rooms",
+      "description": "Conference room ERC, next to the Great Hall URL: http://hds.ucsd.edu/conference/mfacilities.html",
+      "websiteUrl": "https://ihouse.ucsd.edu/event-space/asante.html",
+      "latitude": 32.884113,
+      "longitude": -117.242134,
+      "source": "poi"
+    },
+    {
+      "name": "Cuzco House",
+      "subtitle": "Mobility - Triton Mobility Services",
+      "description": "Pick-Up/Drop-OffTriton Mobility Services",
+      "websiteUrl": "https://transportation.ucsd.edu/campus/shuttles/ada.html",
+      "latitude": 32.884769,
+      "longitude": -117.241867,
+      "source": "poi"
+    },
+    {
+      "name": "Kathmandu House",
+      "subtitle": "Mobility - Triton Mobility Services",
+      "description": "Pick-Up/Drop-OffTriton Mobility Services",
+      "websiteUrl": "https://transportation.ucsd.edu/campus/shuttles/ada.html",
+      "latitude": 32.88501,
+      "longitude": -117.242241,
+      "source": "poi"
+    },
+    {
+      "name": "Student Activities Center",
+      "subtitle": "Student Services - Student Services",
+      "description": "Student Services Just north of Pangea TritonPlus accepted  ",
+      "latitude": 32.884621,
+      "longitude": -117.243118,
+      "source": "poi"
+    },
+    {
+      "name": "ERC Commuter Lounge",
+      "subtitle": "Mobility - Triton Mobility Services",
+      "description": "Pick-Up/Drop-OffTriton Mobility Services",
+      "websiteUrl": "https://transportation.ucsd.edu/campus/shuttles/ada.html",
+      "latitude": 32.886265,
+      "longitude": -117.242188,
+      "source": "poi"
+    },
+    {
+      "name": "Great Hall",
+      "subtitle": "Academic and Admin - Classrooms",
+      "description": "Classrooms and event space on the ERC campus.  Scholars Drive North @ Pangea Drive URL: https://ihouse.ucsd.edu/",
+      "websiteUrl": "https://ihouse.ucsd.edu/event-space/great-hall.html\r\n",
+      "latitude": 32.883923,
+      "longitude": -117.24192,
+      "source": "poi"
+    },
+    {
+      "name": "Great Hall",
+      "subtitle": "Mobility - Triton Mobility Services",
+      "description": "Pick-Up/Drop-OffTriton Mobility Services",
+      "websiteUrl": "https://transportation.ucsd.edu/campus/shuttles/ada.html",
+      "latitude": 32.884018,
+      "longitude": -117.242111,
+      "source": "poi"
+    },
+    {
+      "name": "Great Hall",
+      "subtitle": "Academic and Admin - Conference Rooms",
+      "description": "The Great Hall, with its stunning architecture and spectacular ocean view, provides a unique setting for corporate meetings, community events, weddings, and other special occasions.  Scholars Drive North @ Pangea Drive URL: http://ihouse.ucsd.edu/event-space/index.html",
+      "websiteUrl": "https://ihouse.ucsd.edu/event-space/great-hall.html",
+      "latitude": 32.883911,
+      "longitude": -117.242004,
+      "source": "poi"
+    },
+    {
+      "name": "Ventanas",
+      "subtitle": "Ventanas | Cafe Ventanas | ERC Dining | Ventanas, Cafe",
+      "address": "10006 Scholars Drive North, La Jolla, 92093",
+      "latitude": 32.88615117,
+      "longitude": -117.24279967,
+      "source": "building"
+    }
+  ]
+}
