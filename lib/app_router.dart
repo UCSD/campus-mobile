@@ -13,7 +13,6 @@ import 'package:campus_mobile_experimental/ui/events/events_detail_view.dart';
 import 'package:campus_mobile_experimental/ui/events/events_card_list.dart';
 import 'package:campus_mobile_experimental/ui/events/events_view_all.dart';
 import 'package:campus_mobile_experimental/ui/home/home.dart';
-import 'package:campus_mobile_experimental/ui/map/map.dart' as prefix0;
 import 'package:campus_mobile_experimental/ui/map/map_search_view.dart';
 import 'package:campus_mobile_experimental/ui/navigator/bottom.dart';
 import 'package:campus_mobile_experimental/ui/navigator/top.dart';
@@ -64,6 +63,8 @@ class Router {
         );
       case RoutePaths.PROFILE:
         return MaterialPageRoute(builder: (_) => Profile());
+      case RoutePaths.TRITON_CREDITS:
+        return MaterialPageRoute(builder: (_) => const TritonCredits());
       case RoutePaths.NEWS_VIEW_ALL:
         return MaterialPageRoute(
           builder: (context) {

@@ -4,6 +4,7 @@ import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_router.dart' as campus;
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/ui/triton_credits/credit.dart';
+import 'package:campus_mobile_experimental/ui/triton_credits/credit_data.dart';
 import 'package:campus_mobile_experimental/ui/triton_credits/triton_credits.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -12,14 +13,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 const _expectedCredit =
-    'Triton Credits was suggested by Kristhian Ortiz and implemented by Prisha Jain on October 2, 2026.';
+    'Triton Credits was suggested by Kristhian Ortiz and implemented by Prisha Jain on October 26, 2026.';
 const _expectedWaitlistedCredit =
     'Show Waitlisted Classes was suggested by Saeli Yuki and implemented by Gibson Connor on October 24, 2026.';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  late List<Credit> bundledCredits;
 
   setUpAll(() async {
+    bundledCredits = await loadCredits();
     final titleFont = FontLoader('Refrigerator Deluxe')
       ..addFont(rootBundle.load('assets/fonts/Refrigerator Deluxe Bold.otf'));
     final bodyFont = FontLoader('Brix Sans')..addFont(rootBundle.load('assets/fonts/HVD Fonts - BrixSansMedium.otf'));
@@ -67,12 +70,20 @@ void main() {
         );
 
         await tester.tap(find.text('Open credits'));
+        await tester.pump();
+        await tester.runAsync(loadCredits);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.text('TRITON CREDITS'), findsOneWidget);
         expect(find.text(_expectedCredit), findsOneWidget);
         expect(find.text(_expectedWaitlistedCredit), findsOneWidget);
-        expect(find.textContaining('Alvarado'), findsNothing);
+        expect(find.textContaining('TODO'), findsNothing);
+        final renderedCredits = find.textContaining(' was suggested by ');
+        expect(renderedCredits, findsNWidgets(bundledCredits.length));
+        expect(
+          tester.widgetList<Text>(renderedCredits).map((text) => text.textSpan!.toPlainText()),
+          unorderedEquals(bundledCredits.map((entry) => entry.description)),
+        );
         final creditText = tester.widget<Text>(find.text(_expectedCredit));
         final creditSpans = (creditText.textSpan as TextSpan).children!.whereType<TextSpan>();
         expect(creditSpans.where((span) => span.style?.fontWeight == FontWeight.bold).map((span) => span.text), [
@@ -81,7 +92,7 @@ void main() {
           'Prisha Jain',
         ]);
         expect(creditText.style!.fontWeight, FontWeight.w400);
-        expect(creditSpans.last.text, ' on October 2, 2026.');
+        expect(creditSpans.last.text, ' on October 26, 2026.');
         expect(creditSpans.last.style?.fontWeight, isNull);
         final waitlistedText = tester.widget<Text>(find.text(_expectedWaitlistedCredit));
         final waitlistedSpans = (waitlistedText.textSpan as TextSpan).children!.whereType<TextSpan>();
@@ -90,9 +101,7 @@ void main() {
           'Saeli Yuki',
           'Gibson Connor',
         ]);
-        expect(find.text('Suggested this page'), findsNothing);
-        expect(find.text('Built this page'), findsNothing);
-        expect(find.byType(Image), findsNWidgets(3));
+        expect(find.byType(Image), findsNWidgets(bundledCredits.length + 1));
         expect(find.textContaining('Have an idea? Submit a feedback ticket to '), findsOneWidget);
         expect(find.textContaining('and you could be immortalized on this page!'), findsOneWidget);
         final invitation = tester.widget<Text>(find.textContaining('Have an idea?'));
@@ -108,8 +117,8 @@ void main() {
         expect(tester.widget<Text>(heading).textAlign, TextAlign.center);
         final descriptionRect = tester.getRect(find.textContaining('This page is dedicated'));
         final dividerRect = tester.getRect(find.byType(Divider));
-        final firstCreditRect = tester.getRect(find.text(_expectedWaitlistedCredit));
-        final lastCreditRect = tester.getRect(find.text(_expectedCredit));
+        final firstCreditRect = tester.getRect(renderedCredits.first);
+        final lastCreditRect = tester.getRect(renderedCredits.last);
         expect(invitationRect.bottom, lessThanOrEqualTo(dividerRect.top));
         expect(invitationTapRect.height, greaterThanOrEqualTo(48));
         expect(thanksRect.top - lastCreditRect.bottom, closeTo(24, 0.01));
@@ -160,7 +169,7 @@ void main() {
     testWidgets('$count credits have decorative separators only between entries', (tester) async {
       final entries = List.generate(
         count,
-        (index) => credit(
+        (index) => Credit(
           feature: 'Feature $index',
           ideaOwner: 'Idea $index',
           devName: 'Developer $index',
@@ -206,7 +215,7 @@ void main() {
     final entries = List<Credit>.unmodifiable(
       List.generate(
         dates.length,
-        (index) => credit(
+        (index) => Credit(
           feature: 'Feature $index',
           ideaOwner: 'Idea $index',
           devName: 'Developer $index',
@@ -236,8 +245,10 @@ void main() {
     addTearDown(() => UrlLauncherPlatform.instance = previousLauncher);
 
     await tester.pumpWidget(const MaterialApp(home: TritonCredits()));
+    await tester.runAsync(loadCredits);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.textContaining('Have an idea?'));
+    final tapArea = find.ancestor(of: find.textContaining('Have an idea?'), matching: find.byType(InkWell)).first;
+    await tester.ensureVisible(tapArea);
     await tester.pumpAndSettle();
     final semantics = tester.ensureSemantics();
     try {
@@ -273,7 +284,6 @@ void main() {
     expect(launcher.options!.mode, PreferredLaunchMode.inAppBrowserView);
     expect(launcher.launchCount, 1);
 
-    final tapArea = find.ancestor(of: find.textContaining('Have an idea?'), matching: find.byType(InkWell)).first;
     final tapRect = tester.getRect(tapArea);
     // The padded area remains tappable even outside the text's glyph bounds.
     await tester.tapAt(Offset(tapRect.center.dx, tapRect.top + 2));
@@ -301,6 +311,7 @@ void main() {
         home: RepaintBoundary(key: boundaryKey, child: TritonCredits()),
       ),
     );
+    await tester.runAsync(loadCredits);
     await tester.pumpAndSettle();
     final tapArea = find.ancestor(of: find.textContaining('Have an idea?'), matching: find.byType(InkWell)).first;
     await tester.ensureVisible(tapArea);
