@@ -165,7 +165,16 @@ void main() {
         final results = await EsriMapSearchService.fetchRecreationResults();
         expect(
           results.map((r) => r.name),
-          unorderedEquals(['TEC Cafe', 'RIMAC', 'Triton Track', 'Sun God Stroll Trailhead']),
+          unorderedEquals([
+            'TEC Cafe',
+            'RIMAC',
+            'RIMAC Field',
+            'Warren Field House',
+            'Epstein Family Amphitheater',
+            'Sun God, 1983',
+            'Triton Track',
+            'Sun God Stroll Trailhead',
+          ]),
         );
       },
       () => MockClient((request) async {
@@ -176,6 +185,18 @@ void main() {
           (false, 'Athletic Facilities', _) => [row('Triton Track', 32.2)],
           (false, _, 'TEC Cafe') => [row('TEC Cafe', 32.3), row('TEC Cafe Annex Hydration', 32.4)],
           (true, _, 'RIMAC') => [row('RIMAC', 32.5), row('North Campus Restrooms Building', 32.6)],
+          (false, _, 'RIMAC Field') => [row('RIMAC Field', 32.887203), row('M018', 32.885906)],
+          (true, _, 'Warren Field House') => [row('Warren Field House', 32.88059718)],
+          (true, _, 'Epstein Family Amphitheater') => [
+            row('Epstein Family Amphitheater', 32.87893396),
+            row('Amphitheater Kiosk', 32.87902511),
+          ],
+          (false, _, 'Sun God') => [
+            row('Sun God, 1983', 32.878597),
+            row('Sun God Lounge', 32.879803),
+            row('ACS Sun God Lounge', 32.880043),
+            row('Sun God Stroll Trailhead', 32.1),
+          ],
           _ => <Map<String, dynamic>>[],
         };
         return http.Response(jsonEncode({'results': results}), 200);

@@ -10,6 +10,8 @@
 /// every matchName was verified against a live response. Backend data
 /// enrichment is the proper long-term fix. This table should shrink over time,
 /// not grow.
+/// Additional field, event, and landmark entries were verified against the
+/// live API on 2026-12-19.
 ///
 /// Known gaps: these Recreation locations do not exist in the backend, so they
 /// cannot appear in the quick search until the backend adds them. Do not
@@ -38,6 +40,12 @@ class RecreationLocations {
       source: StudyExceptionSource.buildings,
       matchNames: ['RIMAC'],
       note: 'RIMAC: includes LionTree Arena; other buildings matching the query are excluded by the exact match',
+    ),
+    StudyException(
+      queryTerm: 'RIMAC Field',
+      source: StudyExceptionSource.poi,
+      matchNames: ['RIMAC Field'],
+      note: 'Recreation field filed under Sustainability',
     ),
     StudyException(
       queryTerm: 'RIMAC Annex',
@@ -88,6 +96,24 @@ class RecreationLocations {
       source: StudyExceptionSource.buildings,
       matchNames: ['Mission Bay Aquatic'],
       note: 'Mission Bay Aquatic Center; off campus',
+    ),
+    StudyException(
+      queryTerm: 'Warren Field House',
+      source: StudyExceptionSource.buildings,
+      matchNames: ['Warren Field House'],
+      note: 'Warren Field House',
+    ),
+    StudyException(
+      queryTerm: 'Epstein Family Amphitheater',
+      source: StudyExceptionSource.buildings,
+      matchNames: ['Epstein Family Amphitheater'],
+      note: 'Outdoor event and performance venue',
+    ),
+    StudyException(
+      queryTerm: 'Sun God',
+      source: StudyExceptionSource.poi,
+      matchNames: ['Sun God, 1983'],
+      note: 'Stuart Collection landmark; excludes Sun God lounges',
     ),
   ];
 }
