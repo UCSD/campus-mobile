@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:campus_mobile_experimental/app_styles.dart';
@@ -13,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 import 'package:provider/provider.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart' as web;
@@ -21,6 +23,19 @@ const _bannerUrl = 'https://example.invalid/home-scroll-test.png';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  /// The app initializes Hive in main() before any widget builds, and Home
+  /// hydrates the cached banner from initState. Mirror that here so the
+  /// cache read is a real (empty) lookup instead of a missing-path failure.
+  late Directory hiveDirectory;
+  setUpAll(() async {
+    hiveDirectory = await Directory.systemTemp.createTemp('home_scroll_hive_');
+    Hive.init(hiveDirectory.path);
+  });
+  tearDownAll(() async {
+    await Hive.close();
+    if (hiveDirectory.existsSync()) await hiveDirectory.delete(recursive: true);
+  });
 
   setUp(() {
     resetHomeScrollOffset();

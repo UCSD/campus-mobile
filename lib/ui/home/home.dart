@@ -96,6 +96,10 @@ class _HomeState extends State<Home> {
   @override
   void initState() {
     super.initState();
+
+    /// Paint the last known banner immediately; fetchNotices() refreshes it
+    /// silently once the API responds.
+    context.read<NoticesDataProvider>().loadFromCache();
     _controller.addListener(() {
       setHomeScrollOffset(_controller.offset);
     });
