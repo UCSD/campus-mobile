@@ -35,7 +35,7 @@ class RoutePaths {
 
 class RouteTitles {
   static const TITLE_MAP = {
-    'Maps': 'MAP',
+    'Maps': 'CAMPUS MAP',
     'AI Assistant': 'AI ASSISTANT',
     'ai_assistant/citation_web': 'CITATION',
     'MapSearch': 'MAP',
