@@ -378,8 +378,9 @@ class EsriMapSearchService {
     }
   }
 
-  /// Fetches the hand-audited Study exception entries.
-  static Future<List<MapSearchResult>> fetchStudyExceptions() => fetchCuratedLocations(StudyExceptions.entries);
+  /// Loads the hand-audited Study exception entries from the local asset.
+  static Future<List<MapSearchResult>> fetchStudyExceptions() =>
+      loadMapPointAsset('assets/esri_map_assets/studyExceptions.json');
 
   /// Fetches hand-audited [entries] in parallel, keeping only results whose
   /// names match an entry exactly. Each entry is guarded so one failed request
