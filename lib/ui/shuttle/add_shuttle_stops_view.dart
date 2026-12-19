@@ -80,6 +80,10 @@ class _AddShuttleStopsViewState extends State<AddShuttleStopsView> {
       );
     });
 
+    if (sections.isEmpty && _searchQuery.trim().isNotEmpty) {
+      sections.add(const SliverFillRemaining(hasScrollBody: false, child: Center(child: Text('No stops found.'))));
+    }
+
     return sections;
   }
 
