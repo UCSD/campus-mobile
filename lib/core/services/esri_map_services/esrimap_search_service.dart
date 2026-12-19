@@ -31,6 +31,10 @@ class EsriMapSearchService {
   /// Asset path for the app-managed Points of Interest layer.
   static const String POINTS_OF_INTEREST_ASSET_PATH = 'assets/esri_map_assets/pointsOfInterest.json';
 
+  /// App-managed quick search backed entirely by the curated lecture-hall asset.
+  static const String LECTURE_HALLS_CLASS = 'Lecture Halls';
+  static const String LECTURE_HALLS_ASSET_PATH = 'assets/esri_map_assets/lectureHallBuildings.json';
+
   static List<MapSearchResult> _searches = [];
   static List<MapSearchResult> _cachedBuildings = [];
   static final Map<String, List<MapSearchResult>> _assetCache = {};
@@ -87,6 +91,33 @@ class EsriMapSearchService {
 
   /// Loads and caches the app-managed Points of Interest locations.
   static Future<List<MapSearchResult>> loadPointsOfInterest() => loadMapPointAsset(POINTS_OF_INTEREST_ASSET_PATH);
+
+  /// Returns only the curated main buildings, without any network requests.
+  static Future<List<MapSearchResult>> fetchLectureHallResults() async =>
+      dedupeMapPointResults(await loadMapPointAsset(LECTURE_HALLS_ASSET_PATH));
+
+  /// Resolves an exact lecture-hall name or code, including room codes such as GH 242.
+  static Future<List<MapSearchResult>> queryLectureHalls(String query) async {
+    final nameQuery = query.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+    if (nameQuery.isEmpty) return [];
+    final codeQuery = nameQuery.replaceAll(' ', '');
+    final results = await fetchLectureHallResults();
+    return results.where((result) {
+      if (result.name.toLowerCase() == nameQuery) return true;
+      return result.subtitle.split('/').any((code) {
+        final normalized = code.trim().toLowerCase();
+        return normalized.replaceAll(' ', '') == codeQuery || normalized.split(' ').first == nameQuery;
+      });
+    }).toList();
+  }
+
+  /// Uses the local catalog for known lecture-hall names/codes, otherwise searches the backend.
+  static Future<List<MapSearchResult>> fetchSearchResults(String query) async {
+    final lectureHalls = await _optionalLeg(queryLectureHalls(query));
+    if (lectureHalls != null && lectureHalls.isNotEmpty) return lectureHalls;
+    final results = await Future.wait([queryBuildings(query), queryPOIs(query)]);
+    return [...results[0], ...results[1]];
+  }
 
   /// Loads and caches a map-point detail asset at [path].
   static Future<List<MapSearchResult>> loadMapPointAsset(String path) async {

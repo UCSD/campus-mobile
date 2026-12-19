@@ -1104,7 +1104,7 @@ class _EsriMapState extends State<EsriMap>
   List<EsriSearchCategory> get _categories {
     final isConfigNull = _config == null;
     if (isConfigNull) return [];
-    return _config!.searchCategories
+    final categories = _config!.searchCategories
         .map(
           (c) => EsriSearchCategory(
             label: c.poiClass == EsriMapSearchService.DINING_AND_BEVERAGE_CLASS ? 'Food' : c.label,
@@ -1114,6 +1114,18 @@ class _EsriMapState extends State<EsriMap>
           ),
         )
         .toList();
+    // This local category remains available with older remote configurations.
+    if (!categories.any((category) => category.poiClassValue == EsriMapSearchService.LECTURE_HALLS_CLASS)) {
+      categories.add(
+        const EsriSearchCategory(
+          label: 'Lecture Halls',
+          icon: Icons.school,
+          poiClassValue: EsriMapSearchService.LECTURE_HALLS_CLASS,
+          color: Color(0xFF5D67A8),
+        ),
+      );
+    }
+    return categories;
   }
 
   @override
@@ -2200,14 +2212,8 @@ class _EsriMapState extends State<EsriMap>
     if (remaining > Duration.zero) await Future.delayed(remaining);
   }
 
-  /// Fetches buildings and POIs concurrently, unsorted.
-  Future<List<MapSearchResult>> _fetchSearchResults(String query) async {
-    final results = await Future.wait([
-      EsriMapSearchService.queryBuildings(query),
-      EsriMapSearchService.queryPOIs(query),
-    ]);
-    return [...results[0], ...results[1]];
-  }
+  /// Resolves known lecture halls locally, otherwise fetches buildings and POIs.
+  Future<List<MapSearchResult>> _fetchSearchResults(String query) => EsriMapSearchService.fetchSearchResults(query);
 
   /// Text search: queries buildings and POIs concurrently.
   Future<void> _performSearch(String query, int requestId) async {
@@ -2323,7 +2329,9 @@ class _EsriMapState extends State<EsriMap>
       final isParking = category.poiClassValue == 'Parking';
       final isFood = category.poiClassValue == EsriMapSearchService.DINING_AND_BEVERAGE_CLASS;
 
-      if (isStudy) {
+      if (category.poiClassValue == EsriMapSearchService.LECTURE_HALLS_CLASS) {
+        allResults = await EsriMapSearchService.fetchLectureHallResults();
+      } else if (isStudy) {
         final legs = await Future.wait([
           _studyLeg(EsriMapSearchService.queryBuildings('library')),
           _studyLeg(EsriMapSearchService.queryPOIsByClass('Student Services')),
