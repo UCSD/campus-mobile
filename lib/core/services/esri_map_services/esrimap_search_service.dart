@@ -22,6 +22,10 @@ class EsriMapSearchService {
   /// Base API URL endpoint.
   static const String BASE_URL = 'https://appzxi70zi.execute-api.us-west-2.amazonaws.com/test/ArcGIS-Map';
 
+  static const Duration _defaultRequestTimeout = Duration(seconds: 10);
+
+  static const Duration mapPointRequestTimeout = Duration(seconds: 20);
+
   /// SharedPreferences key used to persist recent searches.
   static const String RECENT_SEARCHES_KEY = 'esri_map_recent_searches';
 
@@ -30,6 +34,10 @@ class EsriMapSearchService {
 
   /// Asset path for the app-managed Points of Interest layer.
   static const String POINTS_OF_INTEREST_ASSET_PATH = 'assets/esri_map_assets/pointsOfInterest.json';
+
+  /// App-managed quick search backed entirely by the curated lecture-hall asset.
+  static const String LECTURE_HALLS_CLASS = 'Lecture Halls';
+  static const String LECTURE_HALLS_ASSET_PATH = 'assets/esri_map_assets/lectureHallBuildings.json';
 
   static List<MapSearchResult> _searches = [];
   static List<MapSearchResult> _cachedBuildings = [];
@@ -43,9 +51,13 @@ class EsriMapSearchService {
   // ---------------------------------------------------------------------------
 
   /// Performs an HTTP GET request to the specified [path] with optional query [params].
-  static Future<Map<String, dynamic>> apiGet(String path, [Map<String, String>? params]) async {
+  static Future<Map<String, dynamic>> apiGet(
+    String path, [
+    Map<String, String>? params,
+    Duration timeout = _defaultRequestTimeout,
+  ]) async {
     final uri = Uri.parse('$BASE_URL/$path').replace(queryParameters: params);
-    final response = await http.get(uri).timeout(const Duration(seconds: 10));
+    final response = await http.get(uri).timeout(timeout);
     final isResNotOk = response.statusCode != 200;
     if (isResNotOk) throw Exception('API error ${response.statusCode}: ${response.body}');
     return jsonDecode(response.body) as Map<String, dynamic>;
@@ -88,6 +100,33 @@ class EsriMapSearchService {
   /// Loads and caches the app-managed Points of Interest locations.
   static Future<List<MapSearchResult>> loadPointsOfInterest() => loadMapPointAsset(POINTS_OF_INTEREST_ASSET_PATH);
 
+  /// Returns only the curated lecture halls and auditoriums, without any network requests.
+  static Future<List<MapSearchResult>> fetchLectureHallResults() async =>
+      dedupeMapPointResults(await loadMapPointAsset(LECTURE_HALLS_ASSET_PATH));
+
+  /// Resolves an exact lecture-hall or auditorium name/code, including room codes such as GH 242.
+  static Future<List<MapSearchResult>> queryLectureHalls(String query) async {
+    final nameQuery = query.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+    if (nameQuery.isEmpty) return [];
+    final codeQuery = nameQuery.replaceAll(' ', '');
+    final results = await fetchLectureHallResults();
+    return results.where((result) {
+      if (result.name.toLowerCase() == nameQuery) return true;
+      return result.subtitle.split('/').any((code) {
+        final normalized = code.trim().toLowerCase();
+        return normalized.replaceAll(' ', '') == codeQuery || normalized.split(' ').first == nameQuery;
+      });
+    }).toList();
+  }
+
+  /// Uses the local catalog for known lecture-hall names/codes, otherwise searches the backend.
+  static Future<List<MapSearchResult>> fetchSearchResults(String query) async {
+    final lectureHalls = await _optionalLeg(queryLectureHalls(query));
+    if (lectureHalls != null && lectureHalls.isNotEmpty) return lectureHalls;
+    final results = await Future.wait([queryBuildings(query), queryPOIs(query)]);
+    return [...results[0], ...results[1]];
+  }
+
   /// Loads and caches a map-point detail asset at [path].
   static Future<List<MapSearchResult>> loadMapPointAsset(String path) async {
     final cached = _assetCache[path];
@@ -127,9 +166,9 @@ class EsriMapSearchService {
       case 'asset':
         return loadMapPointAsset(source.value!);
       case 'poiClass':
-        return queryPOIsByClass(source.value!, limit: source.limit);
+        return queryPOIsByClass(source.value!, limit: source.limit, timeout: mapPointRequestTimeout);
       case 'poiQuery':
-        return queryPOIs(source.value!, limit: source.limit);
+        return queryPOIs(source.value!, limit: source.limit, timeout: mapPointRequestTimeout);
       case 'poiClasses':
         return loadPoiClasses(source.values, limit: source.limit);
       case 'sources':
@@ -160,21 +199,31 @@ class EsriMapSearchService {
   }
 
   /// Queries POIs matching the search string [query], up to [limit] results.
-  static Future<List<MapSearchResult>> queryPOIs(String query, {int limit = 500}) async {
-    final data = await apiGet('poi', {'q': query, 'limit': '$limit'});
+  static Future<List<MapSearchResult>> queryPOIs(
+    String query, {
+    int limit = 500,
+    Duration timeout = _defaultRequestTimeout,
+  }) async {
+    final data = await apiGet('poi', {'q': query, 'limit': '$limit'}, timeout);
     return parsePOIResults(data);
   }
 
   /// Queries POIs belonging to a specific [classValue] (e.g. "Dining", "Parking"),
   /// up to [limit] results.
-  static Future<List<MapSearchResult>> queryPOIsByClass(String classValue, {int limit = 500}) async {
-    final data = await apiGet('poi', {'class': classValue, 'limit': '$limit'});
+  static Future<List<MapSearchResult>> queryPOIsByClass(
+    String classValue, {
+    int limit = 500,
+    Duration timeout = _defaultRequestTimeout,
+  }) async {
+    final data = await apiGet('poi', {'class': classValue, 'limit': '$limit'}, timeout);
     return parsePOIResults(data);
   }
 
   /// Queries several POI classes in parallel and deduplicates the results.
   static Future<List<MapSearchResult>> loadPoiClasses(List<String> classes, {required int limit}) async {
-    final lists = await Future.wait(classes.map((value) => queryPOIsByClass(value, limit: limit)));
+    final lists = await Future.wait(
+      classes.map((value) => queryPOIsByClass(value, limit: limit, timeout: mapPointRequestTimeout)),
+    );
     return dedupeMapPointResults(lists.expand((list) => list));
   }
 
@@ -329,8 +378,9 @@ class EsriMapSearchService {
     }
   }
 
-  /// Fetches the hand-audited Study exception entries.
-  static Future<List<MapSearchResult>> fetchStudyExceptions() => fetchCuratedLocations(StudyExceptions.entries);
+  /// Loads the hand-audited Study exception entries from the local asset.
+  static Future<List<MapSearchResult>> fetchStudyExceptions() =>
+      loadMapPointAsset('assets/esri_map_assets/studyExceptions.json');
 
   /// Fetches hand-audited [entries] in parallel, keeping only results whose
   /// names match an entry exactly. Each entry is guarded so one failed request

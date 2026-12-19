@@ -12,11 +12,13 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     const category = EsriSearchCategory(label: 'Dining', icon: Icons.restaurant, poiClassValue: 'Dining and Beverage');
+    const lectureHalls = EsriSearchCategory(label: 'Lecture Halls', icon: Icons.school, poiClassValue: 'Lecture Halls');
     const categories = [
       category,
       EsriSearchCategory(label: 'Study', icon: Icons.menu_book, poiClassValue: 'Library'),
       EsriSearchCategory(label: 'Parking', icon: Icons.local_parking, poiClassValue: 'Parking'),
       EsriSearchCategory(label: 'Recreation', icon: Icons.fitness_center, poiClassValue: 'Recreation Facilities'),
+      lectureHalls,
     ];
     const recent = MapSearchResult(
       name: 'Starbucks',
@@ -50,12 +52,15 @@ void main() {
 
     await tester.tap(find.byTooltip('Search Dining'));
     expect(selectedCategory, same(category));
+    await tester.tap(find.byTooltip('Search Lecture Halls'));
+    expect(selectedCategory, same(lectureHalls));
+    expect(tester.takeException(), isNull);
     expect(
       find.byWidgetPredicate((widget) => widget is ListView && widget.scrollDirection == Axis.horizontal),
       findsNothing,
     );
     expect(
-      tester.getRect(find.byTooltip('Search Recreation')).right,
+      tester.getRect(find.byTooltip('Search Lecture Halls')).right,
       lessThanOrEqualTo(tester.getRect(find.byType(Scaffold)).right),
     );
 

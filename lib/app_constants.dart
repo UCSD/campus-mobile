@@ -31,11 +31,16 @@ class RoutePaths {
   static const String SPOT_TYPES_VIEW = "parking/spot_types_view";
   static const String AVAILABILITY_DETAILED_VIEW = "availability/detailed_view";
   static const String TGPT_CITATION_WEB = 'ai_assistant/citation_web';
+  static const String TRITON_CREDITS = 'profile/triton_credits';
+}
+
+class SupportConstants {
+  static const String FEEDBACK_URL = 'https://eforms.ucsd.edu/view.php?id=857622';
 }
 
 class RouteTitles {
   static const TITLE_MAP = {
-    'Maps': 'MAP',
+    'Maps': 'CAMPUS MAP',
     'AI Assistant': 'AI ASSISTANT',
     'ai_assistant/citation_web': 'CITATION',
     'MapSearch': 'MAP',

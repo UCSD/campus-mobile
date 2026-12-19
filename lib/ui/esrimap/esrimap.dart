@@ -23,6 +23,7 @@ import 'package:campus_mobile_experimental/core/services/esri_map_services/esrim
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_route_service.dart';
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_search_service.dart';
 import 'package:campus_mobile_experimental/core/utils/esri_map_feature_flags.dart';
+import 'package:campus_mobile_experimental/ui/common/app_snack_bar.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_ai_search_sheet.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_category_list_panel.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_detail_slide_over.dart';
@@ -1104,7 +1105,7 @@ class _EsriMapState extends State<EsriMap>
   List<EsriSearchCategory> get _categories {
     final isConfigNull = _config == null;
     if (isConfigNull) return [];
-    return _config!.searchCategories
+    final categories = _config!.searchCategories
         .map(
           (c) => EsriSearchCategory(
             label: c.poiClass == EsriMapSearchService.DINING_AND_BEVERAGE_CLASS ? 'Food' : c.label,
@@ -1114,6 +1115,18 @@ class _EsriMapState extends State<EsriMap>
           ),
         )
         .toList();
+    // This local category remains available with older remote configurations.
+    if (!categories.any((category) => category.poiClassValue == EsriMapSearchService.LECTURE_HALLS_CLASS)) {
+      categories.add(
+        const EsriSearchCategory(
+          label: 'Lecture Halls',
+          icon: Icons.school,
+          poiClassValue: EsriMapSearchService.LECTURE_HALLS_CLASS,
+          color: Color(0xFF5D67A8),
+        ),
+      );
+    }
+    return categories;
   }
 
   @override
@@ -1758,6 +1771,11 @@ class _EsriMapState extends State<EsriMap>
       });
       _plotMapPointResults();
       _zoomToResults(results);
+
+      final hint = _config?.layers[key]?.hint?.trim();
+      if (results.isNotEmpty && hint != null && hint.isNotEmpty) {
+        AppSnackBar.show(context, hint);
+      }
     } catch (error) {
       debugPrint('Failed to load map point detail $key: $error');
       if (!canPerformMapActions || _mapPointLoadIds[key] != loadId) return;
@@ -2200,14 +2218,8 @@ class _EsriMapState extends State<EsriMap>
     if (remaining > Duration.zero) await Future.delayed(remaining);
   }
 
-  /// Fetches buildings and POIs concurrently, unsorted.
-  Future<List<MapSearchResult>> _fetchSearchResults(String query) async {
-    final results = await Future.wait([
-      EsriMapSearchService.queryBuildings(query),
-      EsriMapSearchService.queryPOIs(query),
-    ]);
-    return [...results[0], ...results[1]];
-  }
+  /// Resolves known lecture halls locally, otherwise fetches buildings and POIs.
+  Future<List<MapSearchResult>> _fetchSearchResults(String query) => EsriMapSearchService.fetchSearchResults(query);
 
   /// Text search: queries buildings and POIs concurrently.
   Future<void> _performSearch(String query, int requestId) async {
@@ -2323,7 +2335,9 @@ class _EsriMapState extends State<EsriMap>
       final isParking = category.poiClassValue == 'Parking';
       final isFood = category.poiClassValue == EsriMapSearchService.DINING_AND_BEVERAGE_CLASS;
 
-      if (isStudy) {
+      if (category.poiClassValue == EsriMapSearchService.LECTURE_HALLS_CLASS) {
+        allResults = await EsriMapSearchService.fetchLectureHallResults();
+      } else if (isStudy) {
         final legs = await Future.wait([
           _studyLeg(EsriMapSearchService.queryBuildings('library')),
           _studyLeg(EsriMapSearchService.queryPOIsByClass('Student Services')),
@@ -2331,7 +2345,7 @@ class _EsriMapState extends State<EsriMap>
           // label and keeps the payload small; mergeStudyResults validates
           // subtitles for precision.
           _studyLeg(EsriMapSearchService.queryPOIs('Computer Lab')),
-          _studyLeg(EsriMapSearchService.fetchStudyExceptions()),
+          _studyLeg(EsriMapSearchService.loadMapPointAsset('assets/esri_map_assets/studyExceptions.json')),
         ]);
         allResults = EsriMapSearchService.mergeStudyResults(
           libraryBuildings: legs[0],

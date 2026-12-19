@@ -234,6 +234,63 @@
       "icon":            "school",
       "refreshInterval": 0,
       "popup":           false
+    },
+    "studentResidentPoints": {
+      "label":           "Student Resident Points",
+      "thumbnailAsset":  "assets/esri_map_assets/residential-thumbnail.png",
+      "source":          "mapPointDetail",
+      "hint":            "Includes: laundry, lounges, mailboxes, student orgs, student services, medical facilities, dining halls, recreational facilities, emergency call boxes, police department",
+      "dataSource": [
+        {
+          "kind":  "poiClass",
+          "value": "Student Services",
+          "limit": 500
+        },
+        {
+          "kind":  "poiQuery",
+          "value": "mail",
+          "limit": 100
+        },
+        {
+          "kind":  "poiClass",
+          "value": "Athletic Facilities",
+          "limit": 500
+        },
+        {
+          "kind":  "poiQuery",
+          "value": "student health",
+          "limit": 100
+        },
+        {
+          "kind":             "poiClass",
+          "value":            "Emergency",
+          "limit":            500,
+          "subtitleContains": "Emergency - Call Boxes"
+        },
+        {
+          "kind":             "poiClass",
+          "value":            "Services",
+          "limit":            500,
+          "subtitleContains": "Services - Police"
+        },
+        {
+          "kind":             "poiClass",
+          "value":            "Dining and Beverage",
+          "limit":            500
+        },
+        {
+          "kind":  "asset",
+          "value": "assets/esri_map_assets/studyExceptions.json"
+        },
+        {
+          "kind":  "asset",
+          "value": "assets/esri_map_assets/residentialExceptions.json"
+        }
+      ],
+      "color":           "#FC8900",
+      "icon":            "place",
+      "refreshInterval": 0,
+      "popup":           false
     }
   },
 
@@ -285,6 +342,12 @@
       "poiClass": "Recreation Facilities",
       "icon": "fitness_center",
       "color": "#FC8900"
+    },
+    {
+      "label": "Lecture Halls",
+      "poiClass": "Lecture Halls",
+      "icon": "school",
+      "color": "#5D67A8"
     }
   ]
 }

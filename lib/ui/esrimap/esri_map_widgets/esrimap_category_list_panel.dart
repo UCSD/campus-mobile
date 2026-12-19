@@ -165,6 +165,12 @@ class EsriMapCategoryListPanel extends StatelessWidget {
                           ? '${distFeet.round()} ft away'
                           : '${(distFeet / 5280).toStringAsFixed(1)} mi away';
                       final isNotLastResult = index < results.length - 1;
+                      final subtitle =
+                          activeCategory?.poiClassValue == EsriMapSearchService.LECTURE_HALLS_CLASS &&
+                              r.subtitle.isNotEmpty &&
+                              distLabel != null
+                          ? '${r.subtitle} · $distLabel'
+                          : distLabel ?? r.subtitle;
                       return Column(
                         children: [
                           ListTile(
@@ -182,16 +188,14 @@ class EsriMapCategoryListPanel extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 16),
                             ),
-                            subtitle: distLabel != null
-                                ? Text(distLabel, style: TextStyle(fontSize: 13, color: Colors.grey[500]))
-                                : (r.subtitle.isNotEmpty
-                                      ? Text(
-                                          r.subtitle,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(fontSize: 13, color: Colors.grey[500]),
-                                        )
-                                      : null),
+                            subtitle: subtitle.isEmpty
+                                ? null
+                                : Text(
+                                    subtitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 13, color: Colors.grey[500]),
+                                  ),
                             dense: true,
                             onTap: () => onSelectResult(r),
                           ),
