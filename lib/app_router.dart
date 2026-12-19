@@ -25,9 +25,6 @@ import 'package:campus_mobile_experimental/ui/notifications/notifications_filter
 import 'package:campus_mobile_experimental/ui/onboarding/onboarding_slides.dart';
 import 'package:campus_mobile_experimental/ui/onboarding/onboarding_login.dart';
 import 'package:campus_mobile_experimental/ui/parking/manage_parking_view.dart';
-import 'package:campus_mobile_experimental/ui/parking/neighborhood_lot_view.dart';
-import 'package:campus_mobile_experimental/ui/parking/neighborhoods_view.dart';
-import 'package:campus_mobile_experimental/ui/parking/parking_structure_view.dart';
 import 'package:campus_mobile_experimental/ui/parking/spot_types_view.dart';
 import 'package:campus_mobile_experimental/ui/profile/cards.dart';
 import 'package:campus_mobile_experimental/ui/profile/profile.dart';
@@ -35,6 +32,7 @@ import 'package:campus_mobile_experimental/ui/shuttle/add_shuttle_stops_view.dar
 import 'package:campus_mobile_experimental/ui/shuttle/manage_shuttle_view.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:campus_mobile_experimental/ui/esrimap/esrimap.dart';
 
 class Router {
   static Route<dynamic> generateRoute(RouteSettings settings) {
@@ -53,7 +51,7 @@ class Router {
           },
         );
       case RoutePaths.MAP:
-        return MaterialPageRoute(builder: (_) => prefix0.Maps());
+        return MaterialPageRoute(builder: (_) => EsriMap());
       case RoutePaths.MAP_SEARCH:
         return MaterialPageRoute(builder: (_) => MapSearchView());
       case RoutePaths.NOTIFICATIONS:
@@ -129,7 +127,7 @@ class Router {
         return MaterialPageRoute(
           builder: (context) {
             Provider.of<CustomAppBar>(context).changeTitle(settings.name);
-            return DiningList();
+            return DiningList(showSearch: true);
           },
         );
       case RoutePaths.DINING_OPTION_DETAIL_VIEW:
@@ -202,28 +200,6 @@ class Router {
           builder: (context) {
             Provider.of<CustomAppBar>(context).changeTitle(settings.name);
             return ClassList();
-          },
-        );
-      case RoutePaths.PARKING_STRUCTURE_VIEW:
-        return MaterialPageRoute(
-          builder: (context) {
-            Provider.of<CustomAppBar>(context).changeTitle(settings.name, done: true);
-            return ParkingStructureView();
-          },
-        );
-      case RoutePaths.NEIGHBORHOODS_VIEW:
-        return MaterialPageRoute(
-          builder: (context) {
-            Provider.of<CustomAppBar>(context).changeTitle(settings.name, done: true);
-            return NeighborhoodsView();
-          },
-        );
-      case RoutePaths.NEIGHBORHOODS_LOTS_VIEW:
-        List<String> data = settings.arguments as List<String>;
-        return MaterialPageRoute(
-          builder: (context) {
-            Provider.of<CustomAppBar>(context).changeTitle(settings.name, done: true);
-            return NeighborhoodLotsView(data);
           },
         );
       default:
