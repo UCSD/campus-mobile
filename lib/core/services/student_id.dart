@@ -22,6 +22,9 @@ class StudentIdService {
         await NetworkHelper.authorizedFetch('${dotenv.get('MY_STUDENT_PROFILE_API_ENDPOINT')}/profile', headers),
       );
 
+  Future<String> fetchStudentIdTsn(Map<String, String> headers) async =>
+      studentIdTsnFromJson(await NetworkHelper.authorizedFetch('${dotenv.get('USER_ENDPOINT')}/profile', headers));
+
   /// Load even while CardContainer hides its body. Fresh GETs bypass image caches
   /// so retrying an unchanged URL starts a new download and decoding attempt.
   Future<ui.Image> fetchStudentIdImage(String url) async {
