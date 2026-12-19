@@ -9,6 +9,8 @@ import 'dart:math' as math;
 
 import 'package:arcgis_maps/arcgis_maps.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_config.dart';
+import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_recreation_locations.dart';
+import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_study_exceptions.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/map_search_result.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -32,6 +34,10 @@ class EsriMapSearchService {
 
   /// Asset path for the app-managed Points of Interest layer.
   static const String POINTS_OF_INTEREST_ASSET_PATH = 'assets/esri_map_assets/pointsOfInterest.json';
+
+  /// App-managed quick search backed entirely by the curated lecture-hall asset.
+  static const String LECTURE_HALLS_CLASS = 'Lecture Halls';
+  static const String LECTURE_HALLS_ASSET_PATH = 'assets/esri_map_assets/lectureHallBuildings.json';
 
   static List<MapSearchResult> _searches = [];
   static List<MapSearchResult> _cachedBuildings = [];
@@ -93,6 +99,33 @@ class EsriMapSearchService {
 
   /// Loads and caches the app-managed Points of Interest locations.
   static Future<List<MapSearchResult>> loadPointsOfInterest() => loadMapPointAsset(POINTS_OF_INTEREST_ASSET_PATH);
+
+  /// Returns only the curated lecture halls and auditoriums, without any network requests.
+  static Future<List<MapSearchResult>> fetchLectureHallResults() async =>
+      dedupeMapPointResults(await loadMapPointAsset(LECTURE_HALLS_ASSET_PATH));
+
+  /// Resolves an exact lecture-hall or auditorium name/code, including room codes such as GH 242.
+  static Future<List<MapSearchResult>> queryLectureHalls(String query) async {
+    final nameQuery = query.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+    if (nameQuery.isEmpty) return [];
+    final codeQuery = nameQuery.replaceAll(' ', '');
+    final results = await fetchLectureHallResults();
+    return results.where((result) {
+      if (result.name.toLowerCase() == nameQuery) return true;
+      return result.subtitle.split('/').any((code) {
+        final normalized = code.trim().toLowerCase();
+        return normalized.replaceAll(' ', '') == codeQuery || normalized.split(' ').first == nameQuery;
+      });
+    }).toList();
+  }
+
+  /// Uses the local catalog for known lecture-hall names/codes, otherwise searches the backend.
+  static Future<List<MapSearchResult>> fetchSearchResults(String query) async {
+    final lectureHalls = await _optionalLeg(queryLectureHalls(query));
+    if (lectureHalls != null && lectureHalls.isNotEmpty) return lectureHalls;
+    final results = await Future.wait([queryBuildings(query), queryPOIs(query)]);
+    return [...results[0], ...results[1]];
+  }
 
   /// Loads and caches a map-point detail asset at [path].
   static Future<List<MapSearchResult>> loadMapPointAsset(String path) async {
@@ -255,13 +288,13 @@ class EsriMapSearchService {
   /// a complete request failure throws so the UI can report a loading error.
   static Future<List<MapSearchResult>> fetchFoodResults() async {
     final legResults = await Future.wait([
-      _foodLeg(queryPOIsByClass(DINING_AND_BEVERAGE_CLASS)),
-      _foodLeg(queryBuildings('dining')),
-      _foodLeg(queryPOIs('vending')),
-      _foodLeg(queryPOIs('market')),
-      _foodLeg(queryPOIs('pantry')),
+      _optionalLeg(queryPOIsByClass(DINING_AND_BEVERAGE_CLASS)),
+      _optionalLeg(queryBuildings('dining')),
+      _optionalLeg(queryPOIs('vending')),
+      _optionalLeg(queryPOIs('market')),
+      _optionalLeg(queryPOIs('pantry')),
       // This dining hall has no "dining" alias in the buildings dataset.
-      _foodLeg(queryBuildings('64 Degrees')),
+      _optionalLeg(queryBuildings('64 Degrees')),
     ]);
     if (legResults.every((leg) => leg == null)) throw Exception('All Food search requests failed.');
     final legs = legResults.map((leg) => leg ?? const <MapSearchResult>[]).toList();
@@ -308,14 +341,68 @@ class EsriMapSearchService {
     ].where((r) => uniqueKeys.add('${r.name}|${r.latitude}|${r.longitude}')).toList();
   }
 
-  /// Runs one Food aggregation leg, returning null to distinguish failure from empty success.
-  static Future<List<MapSearchResult>?> _foodLeg(Future<List<MapSearchResult>> leg) async {
+  /// POI class holding the Recreation trailheads.
+  static const String RECREATION_CLASS = 'Recreation Facilities';
+
+  /// POI class holding the athletics venues (track, ballpark, arena, tennis courts).
+  static const String ATHLETIC_CLASS = 'Athletic Facilities';
+
+  /// Fetches Recreation results from the two backend POI classes plus the
+  /// hand-audited [RecreationLocations] table and verified local pins.
+  /// Individual source failures degrade to partial results; a failure of every
+  /// source throws so the UI can report a loading error.
+  static Future<List<MapSearchResult>> fetchRecreationResults() async {
+    final legs = await Future.wait([
+      _optionalLeg(queryPOIsByClass(RECREATION_CLASS)),
+      _optionalLeg(queryPOIsByClass(ATHLETIC_CLASS)),
+      _optionalLeg(fetchCuratedLocations(RecreationLocations.entries)),
+      _optionalLeg(loadMapPointAsset(RecreationLocations.localAssetPath)),
+    ]);
+    if (legs.every((leg) => leg == null)) throw Exception('All Recreation search sources failed.');
+    // Curated first so building records win the dedupe over same-place POIs.
+    final backendResults = dedupeMapPointResults([...?legs[2], ...?legs[0], ...?legs[1]]);
+    final backendNames = backendResults.map((result) => result.name.trim().toLowerCase()).toSet();
+    return [
+      ...backendResults,
+      ...?legs[3]?.where((result) => !backendNames.contains(result.name.trim().toLowerCase())),
+    ];
+  }
+
+  /// Runs one aggregation leg, returning null to distinguish failure from empty success.
+  static Future<List<MapSearchResult>?> _optionalLeg(Future<List<MapSearchResult>> leg) async {
     try {
       return await leg;
     } catch (e) {
-      debugPrint('Food search leg failed: $e');
+      debugPrint('Search leg failed: $e');
       return null;
     }
+  }
+
+  /// Loads the hand-audited Study exception entries from the local asset.
+  static Future<List<MapSearchResult>> fetchStudyExceptions() =>
+      loadMapPointAsset('assets/esri_map_assets/studyExceptions.json');
+
+  /// Fetches hand-audited [entries] in parallel, keeping only results whose
+  /// names match an entry exactly. Each entry is guarded so one failed request
+  /// does not drop the others; throws only when every entry failed.
+  static Future<List<MapSearchResult>> fetchCuratedLocations(List<StudyException> entries) async {
+    final lists = await Future.wait(
+      entries.map((entry) async {
+        try {
+          final results = entry.source == StudyExceptionSource.poi
+              ? await queryPOIs(entry.queryTerm)
+              : await queryBuildings(entry.queryTerm);
+          return results.where((r) => entry.matches(r.name)).toList();
+        } catch (e) {
+          debugPrint('Curated location query failed (${entry.queryTerm}): $e');
+          return null;
+        }
+      }),
+    );
+    if (lists.isNotEmpty && lists.every((results) => results == null)) {
+      throw Exception('All curated location queries failed.');
+    }
+    return lists.expand((results) => results ?? const <MapSearchResult>[]).toList();
   }
 
   /// Loads cached building footprints from SharedPreferences.
