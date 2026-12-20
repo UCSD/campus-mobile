@@ -116,13 +116,6 @@ class CardContainer extends StatelessWidget {
           ),
         ),
       );
-    } else if (titleText == "BUSYNESS") {
-      // web cards are still sized with static values
-      return Container(
-        width: double.infinity,
-        constraints: BoxConstraints(minHeight: cardMinHeight, maxHeight: 322),
-        child: child(),
-      );
     } else if (titleText == "SHUTTLE") {
       // Shuttle pages grow with their content; only keep a small minimum for empty/loading states.
       return Container(

@@ -4,7 +4,7 @@ import 'package:campus_mobile_experimental/core/models/shuttle_stop.dart';
 import 'package:campus_mobile_experimental/core/providers/shuttle.dart';
 import 'package:campus_mobile_experimental/ui/common/alert_dialog_widget.dart';
 import 'package:campus_mobile_experimental/ui/common/app_snack_bar.dart';
-import 'package:campus_mobile_experimental/ui/common/container_view.dart';
+import 'package:campus_mobile_experimental/ui/navigator/top.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_sticky_header/flutter_sticky_header.dart';
 import 'package:provider/provider.dart';
@@ -28,7 +28,13 @@ class _AddShuttleStopsViewState extends State<AddShuttleStopsView> {
 
     return Stack(
       children: <Widget>[
-        ContainerView(child: buildAllLocationsList(context)),
+        Scaffold(
+          appBar: PreferredSize(
+            preferredSize: const Size.fromHeight(50),
+            child: CMAppBar(title: RouteTitles.TITLE_MAP[RoutePaths.ADD_SHUTTLE_STOPS_VIEW]),
+          ),
+          body: buildAllLocationsList(context),
+        ),
         if (isAddingStop) ...[
           ModalBarrier(dismissible: false, color: darkPrimaryBgColor.withValues(alpha: 0.35)),
           Center(

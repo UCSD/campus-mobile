@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_provider.dart';
@@ -14,6 +15,7 @@ import 'package:campus_mobile_experimental/ui/common/card_container.dart';
 import 'package:campus_mobile_experimental/ui/common/last_updated_widget.dart';
 import 'package:dots_indicator/dots_indicator.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 
 const cardId = 'availability';
@@ -32,8 +34,9 @@ class _AvailabilityCardState extends State<AvailabilityCard> with WidgetsBinding
   late BottomNavigationBarProvider _bottomNavigationBarProvider;
 
   /// SERVICES
-  final _controller = PageController();
+  late final PageController _controller = PageController(onAttach: (_) => _controller.jumpToPage(_currentPage));
   int _currentPage = 0;
+  final Map<String, double> _pageHeights = {};
   Timer? _timer;
   AppLifecycleState? _lifecycleState;
 
@@ -50,6 +53,12 @@ class _AvailabilityCardState extends State<AvailabilityCard> with WidgetsBinding
     _availabilityDataProvider = Provider.of<AvailabilityDataProvider>(context);
     _cardsDataProvider = Provider.of<CardsDataProvider>(context);
     _bottomNavigationBarProvider = Provider.of<BottomNavigationBarProvider>(context);
+    final locations = _visibleLocations(_availabilityDataProvider.availabilityModels);
+    final page = locations.isEmpty ? 0 : _currentPage.clamp(0, locations.length - 1);
+    if (page != _currentPage) {
+      _currentPage = page;
+      if (_controller.hasClients) _controller.jumpToPage(page);
+    }
     _updatePolling();
   }
 
@@ -153,22 +162,30 @@ class _AvailabilityCardState extends State<AvailabilityCard> with WidgetsBinding
     );
   }
 
-  Widget buildAvailabilityCard(List<AvailabilityModel?> data) {
-    List<Widget> locationsList = [];
+  List<AvailabilityModel> _visibleLocations(List<AvailabilityModel?> data) {
+    final locations = <AvailabilityModel>[];
     final multiPager = RegExp(r' \(\d+/\d+\)$');
-    // loop through all the models, adding each one to locationsList
+    // Keep only locations enabled in Manage Locations.
     for (AvailabilityModel? model in data) {
       if (model != null) {
         String curName = model.name;
         RegExpMatch? match = multiPager.firstMatch(curName);
         if (match != null) curName = curName.replaceRange(match.start, match.end, '');
         final bool shouldShowLocation = _availabilityDataProvider.locationViewState[curName] ?? false;
-        if (shouldShowLocation) locationsList.add(AvailabilityDisplay(model: model));
+        if (shouldShowLocation) locations.add(model);
       }
     }
+    return locations;
+  }
+
+  Widget buildAvailabilityCard(List<AvailabilityModel?> data) {
+    final locations = _visibleLocations(data);
+    // Split pages share a location ID, but each page has its own name and height.
+    final locationNames = locations.map((model) => model.name).toSet();
+    _pageHeights.removeWhere((name, _) => !locationNames.contains(name));
 
     // the user chose no location, so instead show "No Location to Display"
-    if (locationsList.length == 0) {
+    if (locations.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8.0),
         child: Column(
@@ -191,18 +208,52 @@ class _AvailabilityCardState extends State<AvailabilityCard> with WidgetsBinding
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8.0),
       child: Column(
-        // mainAxisSize: MainAxisSize.min,
+        mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Flexible(
-            fit: FlexFit.loose,
-            child: PageView(
+          AnimatedBuilder(
+            animation: _controller,
+            builder: (context, child) {
+              final page = _controller.hasClients && _controller.position.hasContentDimensions
+                  ? _controller.page ?? _currentPage.toDouble()
+                  : _currentPage.toDouble();
+              final firstPage = page.floor().clamp(0, locations.length - 1);
+              final lastPage = page.ceil().clamp(0, locations.length - 1);
+              // Fit both visible pages while swiping, then shrink to the settled page.
+              final height = math.max(
+                _pageHeights[locations[firstPage].name] ?? cardContentMinHeight,
+                _pageHeights[locations[lastPage].name] ?? cardContentMinHeight,
+              );
+              return AnimatedContainer(
+                duration: firstPage == lastPage ? const Duration(milliseconds: 200) : Duration.zero,
+                curve: Curves.easeOutCubic,
+                height: height,
+                child: child,
+              );
+            },
+            child: PageView.builder(
               controller: _controller,
+              itemCount: locations.length,
               onPageChanged: (index) {
                 setState(() {
                   _currentPage = index;
                 });
               },
-              children: locationsList,
+              itemBuilder: (context, index) {
+                final model = locations[index];
+                return OverflowBox(
+                  alignment: Alignment.topCenter,
+                  minHeight: 0,
+                  maxHeight: double.infinity,
+                  child: _AvailabilityPageSize(
+                    key: ValueKey(model.name),
+                    onChange: (size) {
+                      if (!mounted || _pageHeights[model.name] == size.height) return;
+                      setState(() => _pageHeights[model.name] = size.height);
+                    },
+                    child: AvailabilityDisplay(model: model),
+                  ),
+                );
+              },
             ),
           ),
           SingleChildScrollView(
@@ -210,8 +261,8 @@ class _AvailabilityCardState extends State<AvailabilityCard> with WidgetsBinding
             child: Container(
               margin: const EdgeInsets.only(top: 30.0),
               child: DotsIndicator(
-                position: _currentPage.clamp(0, locationsList.length - 1).toDouble(),
-                dotsCount: locationsList.length,
+                position: _currentPage.clamp(0, locations.length - 1).toDouble(),
+                dotsCount: locations.length,
                 decorator: DotsDecorator(
                   color: dotsUnselectedColor,
                   activeColor: Theme.of(context).brightness == Brightness.dark
@@ -226,5 +277,36 @@ class _AvailabilityCardState extends State<AvailabilityCard> with WidgetsBinding
         ],
       ),
     );
+  }
+}
+
+class _AvailabilityPageSize extends SingleChildRenderObjectWidget {
+  const _AvailabilityPageSize({super.key, required this.onChange, required super.child});
+
+  final ValueChanged<Size> onChange;
+
+  @override
+  _AvailabilityPageSizeRenderObject createRenderObject(BuildContext context) =>
+      _AvailabilityPageSizeRenderObject(onChange);
+
+  @override
+  void updateRenderObject(BuildContext context, _AvailabilityPageSizeRenderObject renderObject) {
+    renderObject.onChange = onChange;
+  }
+}
+
+class _AvailabilityPageSizeRenderObject extends RenderProxyBox {
+  _AvailabilityPageSizeRenderObject(this.onChange);
+
+  ValueChanged<Size> onChange;
+  Size? _previousSize;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    if (_previousSize == size) return;
+    _previousSize = size;
+    final measuredSize = size;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onChange(measuredSize));
   }
 }

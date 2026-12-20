@@ -26,6 +26,29 @@ void main() {
     await Future.wait([titleFont.load(), bodyFont.load()]);
   });
 
+  testWidgets('credits render multiple developers from JSON with bold attribution', (tester) async {
+    final entry = Credit.fromJson({
+      'feature': 'Feature X',
+      'ideaOwner': 'Suggester',
+      'devName': ['Alice', 'Bob', 'Carol'],
+      'date': '2026-10-02',
+    });
+    await tester.pumpWidget(MaterialApp(home: TritonCredits(credits: [entry])));
+    await tester.pumpAndSettle();
+
+    final attribution = find.text(
+      'Suggested by Suggester and implemented by Alice, Bob, and Carol on October 2, 2026.',
+    );
+    expect(attribution, findsOneWidget);
+    final text = tester.widget<Text>(attribution);
+    final spans = (text.textSpan as TextSpan).children!.whereType<TextSpan>();
+    expect(spans.where((span) => span.style?.fontWeight == FontWeight.bold).map((span) => span.text), [
+      'Suggester',
+      'Alice, Bob, and Carol',
+    ]);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final brightness in Brightness.values) {
     for (final layout in [
       (size: const Size(390, 844), scale: 1.0),

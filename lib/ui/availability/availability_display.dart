@@ -11,7 +11,10 @@ class AvailabilityDisplay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(children: <Widget>[buildLocationTitle(context), buildAvailabilityBars(context)]);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[buildLocationTitle(context), buildAvailabilityBars(context)],
+    );
   }
 
   Widget buildLocationTitle(BuildContext context) {
@@ -117,19 +120,13 @@ class AvailabilityDisplay extends StatelessWidget {
       );
     }).toList();
 
-    return Expanded(
-      child: Scrollbar(
-        child: ListView(
-          physics: NeverScrollableScrollPhysics(),
-          children: ListTile.divideTiles(
-            tiles: locations,
-            context: context,
-            color: Theme.of(context).brightness == Brightness.dark
-                ? listTileDividerColorDark
-                : listTileDividerColorLight,
-          ).toList(),
-        ),
-      ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: ListTile.divideTiles(
+        tiles: locations,
+        context: context,
+        color: Theme.of(context).brightness == Brightness.dark ? listTileDividerColorDark : listTileDividerColorLight,
+      ).toList(),
     );
   }
 

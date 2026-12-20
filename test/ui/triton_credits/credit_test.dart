@@ -5,6 +5,38 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  for (final (value, expected) in <(dynamic, String)>[
+    ('Alice', 'Alice'),
+    (['Alice'], 'Alice'),
+    (['Alice', 'Bob'], 'Alice and Bob'),
+    (['Alice', 'Bob', 'Carol'], 'Alice, Bob, and Carol'),
+    (['Carol', 'Alice', 'Bob', 'Dana'], 'Carol, Alice, Bob, and Dana'),
+  ]) {
+    test('credit parses developer names $value', () {
+      final entry = Credit.fromJson({
+        'feature': 'Feature X',
+        'ideaOwner': 'Suggester',
+        'devName': value,
+        'date': '2026-10-02',
+      });
+
+      expect(entry.devName, expected);
+      expect(entry.description, 'Suggested by Suggester and implemented by $expected on October 2, 2026.');
+    });
+  }
+
+  test('credit rejects an empty developer array', () {
+    expect(
+      () => Credit.fromJson({
+        'feature': 'Feature X',
+        'ideaOwner': 'Suggester',
+        'devName': <String>[],
+        'date': '2026-10-02',
+      }),
+      throwsFormatException,
+    );
+  });
+
   test('bundled credits contain complete attribution and calendar dates', () async {
     final entries = await loadCredits();
     expect(entries, isNotEmpty);

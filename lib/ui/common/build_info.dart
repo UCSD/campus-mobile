@@ -36,7 +36,6 @@ class _BuildInfoState extends State<BuildInfo> {
   Widget build(BuildContext context) {
     try {
       return Container(
-        padding: EdgeInsets.only(top: 16, bottom: 16),
         width: double.infinity,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -46,24 +45,28 @@ class _BuildInfoState extends State<BuildInfo> {
                   ? listTileDividerColorDark
                   : listTileDividerColorLight, // Set the color of the divider
               thickness: 0.5, // Set the thickness of the divider
+              height: 1,
             ),
-            Text(
-              _packageInfo.appName +
-                  ' ' +
-                  _packageInfo.version +
-                  ' (' +
-                  _packageInfo.buildNumber +
-                  ')' +
-                  (buildEnv == 'PROD' ? '' : buildEnv),
-              style: TextStyle(
-                fontFamily: 'Brix Sans',
-                fontWeight: FontWeight.w400,
-                fontSize: 16.0,
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? descriptiveTextColorDark
-                    : descriptiveTextColorLight,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text(
+                _packageInfo.appName +
+                    ' ' +
+                    _packageInfo.version +
+                    ' (' +
+                    _packageInfo.buildNumber +
+                    ')' +
+                    (buildEnv == 'PROD' ? '' : buildEnv),
+                style: TextStyle(
+                  fontFamily: 'Brix Sans',
+                  fontWeight: FontWeight.w400,
+                  fontSize: 16.0,
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? descriptiveTextColorDark
+                      : descriptiveTextColorLight,
+                ),
+                textAlign: TextAlign.center,
               ),
-              textAlign: TextAlign.center,
             ),
           ],
         ),
