@@ -90,9 +90,10 @@ class _LoginState extends State<Login> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
-            'LOGGED IN AS:',
+            'Logged in as',
             style: Theme.of(context).brightness == Brightness.dark ? titleMediumDark : titleMediumLight,
           ),
+          const SizedBox(height: 8),
           buildUserProfileTile(context),
         ],
       ),
@@ -117,34 +118,36 @@ class _LoginState extends State<Login> {
   }
 
   Widget buildUserProfileTile(BuildContext context) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      minLeadingWidth: 24,
-      horizontalTitleGap: 8,
-      minVerticalPadding: 8,
-      minTileHeight: 48,
-      leading: Icon(Icons.check_circle, color: toggleActiveColor),
-      title: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
-        child: Text(
-          _userDataProvider.userProfileModel.username != null
-              ? parseUsername(_userDataProvider.userProfileModel.username!)
-              : "",
-          style: Theme.of(context).brightness == Brightness.dark ? bodyMediumDark : bodyMediumLight,
-          maxLines: 1,
-          softWrap: false,
-        ),
-      ),
-      trailing: TextButton(
-        child: Text(
-          'LOG OUT',
-          style: (Theme.of(context).brightness == Brightness.dark ? linkTextDark : linkTextLight).copyWith(
-            fontSize: 16,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Row(
+      children: <Widget>[
+        const Icon(Icons.check_circle, color: toggleActiveColor, size: 14),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            _userDataProvider.userProfileModel.username != null
+                ? parseUsername(_userDataProvider.userProfileModel.username!)
+                : "",
+            style: (isDark ? bodyMediumDark : bodyMediumLight).copyWith(
+              fontSize: 20,
+              color: isDark ? darkPrimaryColor2 : lightPrimaryColor,
+            ),
           ),
         ),
-        onPressed: () => executeLogout(),
-      ),
+        const SizedBox(width: 12),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: actionButtonBackgroundColor,
+            foregroundColor: lightPrimaryColor,
+            elevation: 0,
+            minimumSize: const Size(104, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          ),
+          child: Text('Log out', style: labelLargeStyleLight.copyWith(color: lightPrimaryColor)),
+          onPressed: () => executeLogout(),
+        ),
+      ],
     );
   }
 

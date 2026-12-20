@@ -5,6 +5,7 @@ import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/user_profile.dart';
 import 'package:campus_mobile_experimental/core/providers/user.dart';
+import 'package:campus_mobile_experimental/core/services/remembered_username.dart';
 import 'package:campus_mobile_experimental/ui/profile/profile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -122,20 +123,41 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('${brightness.name} signed-in profile fits enlarged text and keeps the account readable', (
-      tester,
-    ) async {
-      await _pumpProfile(tester, _User(loggedIn: true), brightness, size: const Size(320, 640), scale: 2);
-      final username = find.text('student@ucsd.edu');
-      final style = tester.widget<Text>(username).style!;
-      expect(
-        _contrast(style.color!, brightness == Brightness.dark ? darkPrimaryColor : lightAccentColor),
-        greaterThanOrEqualTo(4.5),
-      );
-      expect(find.text('LOG OUT'), findsOneWidget);
-      await tester.ensureVisible(find.text('Report a Campus Facility Issue'));
+    for (final (size, scale) in [(const Size(448, 992), 1.0), (const Size(320, 640), 2.0)]) {
+      testWidgets('${brightness.name} signed-in profile fits ${size.width} wide with text $scale', (tester) async {
+        await _pumpProfile(tester, _User(loggedIn: true), brightness, size: size, scale: scale);
+        final username = find.text('student@ucsd.edu');
+        final style = tester.widget<Text>(username).style!;
+        expect(
+          _contrast(style.color!, brightness == Brightness.dark ? darkPrimaryColor : lightAccentColor),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(find.text('Logged in as'), findsOneWidget);
+        final logout = find.widgetWithText(ElevatedButton, 'Log out');
+        expect(logout.hitTestable(), findsOneWidget);
+        expect(tester.getRect(username).right, lessThan(tester.getRect(logout).left));
+        expect(tester.getRect(logout).right, size.width - 16);
+        expect(tester.getRect(logout).height, greaterThanOrEqualTo(44));
+        if (size.width == 448) await _capturePreview(tester, brightness, prefix: 'signed-in-');
+        await tester.ensureVisible(find.text('Report a Campus Facility Issue'));
+        await tester.pumpAndSettle();
+        expect(find.text('Report a Campus Facility Issue').hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('${brightness.name} logout returns to the form and preserves the remembered email', (tester) async {
+      SharedPreferences.setMockInitialValues({RememberedUsername.preferenceKey: 'student@ucsd.edu'});
+      final user = _User(loggedIn: true);
+      await _pumpProfile(tester, user, brightness);
+      await tester.tap(find.text('Log out'));
       await tester.pumpAndSettle();
-      expect(find.text('Report a Campus Facility Issue').hitTestable(), findsOneWidget);
+      expect(user.loggedIn, isFalse);
+      expect(find.text('Single Sign-On'), findsOneWidget);
+      expect(find.text('Logged in as'), findsNothing);
+      expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, 'student@ucsd.edu');
+      expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+      expect(find.text('Report a Campus Facility Issue'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }
@@ -199,7 +221,7 @@ class _ProfileWithoutDeepLinks extends Profile {
 
 class _User extends UserDataProvider {
   _User({this.loggedIn = false});
-  final bool loggedIn;
+  bool loggedIn;
   (String, String)? credentials;
   @override
   bool get isLoading => false;
@@ -212,6 +234,12 @@ class _User extends UserDataProvider {
     credentials = (username, password);
     return true;
   }
+
+  @override
+  Future<void> logout({bool clearChatHistory = false}) async {
+    loggedIn = false;
+    notifyListeners();
+  }
 }
 
 double _contrast(Color foreground, Color background) {
@@ -220,7 +248,7 @@ double _contrast(Color foreground, Color background) {
   return first > second ? (first + 0.05) / (second + 0.05) : (second + 0.05) / (first + 0.05);
 }
 
-Future<void> _capturePreview(WidgetTester tester, Brightness brightness) async {
+Future<void> _capturePreview(WidgetTester tester, Brightness brightness, {String prefix = ''}) async {
   final directory = Platform.environment['PROFILE_PREVIEW_DIR'];
   if (directory == null) return;
   await tester.runAsync(() async {
@@ -228,7 +256,7 @@ Future<void> _capturePreview(WidgetTester tester, Brightness brightness) async {
     final preview = await boundary.toImage(pixelRatio: 2);
     final bytes = await preview.toByteData(format: ui.ImageByteFormat.png);
     await Directory(directory).create(recursive: true);
-    await File('$directory/${brightness.name}.png').writeAsBytes(bytes!.buffer.asUint8List());
+    await File('$directory/$prefix${brightness.name}.png').writeAsBytes(bytes!.buffer.asUint8List());
     preview.dispose();
   });
 }
