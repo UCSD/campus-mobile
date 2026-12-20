@@ -1291,7 +1291,6 @@ class _EsriMapState extends State<EsriMap>
     'tritonTransit' => FeatureFlags.TRANSIT_OPERATIONAL_LAYER_ENABLED,
     'campusDistricts' => FeatureFlags.DISTRICTS_OPERATIONAL_LAYER_ENABLED,
     'construction' => FeatureFlags.CONSTRUCTION_OPERATIONAL_LAYER_ENABLED,
-    'pointsOfInterest' => FeatureFlags.POINTS_OF_INTEREST_OPERATIONAL_LAYER_ENABLED,
     _ => true,
   };
   @override
