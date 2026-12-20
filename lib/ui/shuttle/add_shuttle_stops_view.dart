@@ -46,30 +46,46 @@ class _AddShuttleStopsViewState extends State<AddShuttleStopsView> {
     }
   }
 
-  Widget buildAllLocationsList(BuildContext context) => Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: TextField(
-          onChanged: (text) => setState(() => _searchQuery = text),
-          decoration: InputDecoration(
-            prefixIcon: Icon(Icons.search),
-            hintText: 'Search stops',
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+  Widget buildAllLocationsList(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final textColor = isDark ? darkPrimaryColor2 : lightPrimaryColor;
+    final hintColor = isDark ? descriptiveTextColorDark : descriptiveTextColorLight;
+    final focusColor = isDark ? linkTextColorDark : linkTextColorLight;
+    final border = OutlineInputBorder(borderRadius: BorderRadius.circular(8));
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: TextField(
+            style: theme.textTheme.titleMedium?.copyWith(color: textColor),
+            cursorColor: focusColor,
+            onChanged: (text) => setState(() => _searchQuery = text),
+            decoration: InputDecoration(
+              prefixIcon: Icon(Icons.search, color: hintColor),
+              hintText: 'Search stops',
+              hintStyle: TextStyle(color: hintColor),
+              filled: true,
+              fillColor: isDark ? darkPrimaryColor : Colors.white,
+              border: border,
+              enabledBorder: border.copyWith(borderSide: BorderSide(color: hintColor)),
+              focusedBorder: border.copyWith(borderSide: BorderSide(color: focusColor, width: 2)),
+            ),
           ),
         ),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        child: Text(
-          'Click on a stop to add it to your list',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: Text(
+            'Click on a stop to add it to your list',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ),
-      ),
-      Expanded(child: CustomScrollView(slivers: createSections(context))),
-    ],
-  );
+        Expanded(child: CustomScrollView(slivers: createSections(context))),
+      ],
+    );
+  }
 
   List<Widget> createSections(BuildContext context) {
     List<Widget> sections = [];
