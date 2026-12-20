@@ -9,6 +9,10 @@ Each entry requires `feature`, `ideaOwner`, `devName`, and an ISO calendar `date
 (`YYYY-MM-DD`). Do not publish placeholders or guessed attribution. Entries
 render newest first; entries on the same date keep their JSON order.
 
+`devName` accepts a single string or a nonempty array of names, such as
+`["Alice", "Bob", "Carol"]`. Names render in array order as "Alice, Bob, and Carol";
+two names render as "Alice and Bob".
+
 Date corrections are based on the first Triton Credits implementation
 (`71ca34f4a`, October 26, 2026) and merged PRs: left margin (#2362), Staff ID
 (#2364), and all cards hidden (#2367) on October 5, 2026; shuttle message

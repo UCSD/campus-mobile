@@ -2,9 +2,8 @@ import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/shuttle_stop.dart';
 import 'package:campus_mobile_experimental/core/providers/shuttle.dart';
-import 'package:campus_mobile_experimental/ui/common/alert_dialog_widget.dart';
-import 'package:campus_mobile_experimental/ui/common/container_view.dart';
 import 'package:campus_mobile_experimental/ui/common/action_button.dart';
+import 'package:campus_mobile_experimental/ui/navigator/top.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -19,11 +18,17 @@ class _ManageShuttleViewState extends State<ManageShuttleView> {
   @override
   Widget build(BuildContext context) {
     _shuttleDataProvider = Provider.of<ShuttleDataProvider>(context);
-    return Stack(
-      children: <Widget>[
-        ContainerView(child: buildLocationsList(context)),
-        buildAddStopsButton(context),
-      ],
+    return Scaffold(
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(50),
+        child: CMAppBar(title: RouteTitles.TITLE_MAP[RoutePaths.MANAGE_SHUTTLE_VIEW]),
+      ),
+      body: Column(
+        children: <Widget>[
+          Expanded(child: buildLocationsList(context)),
+          SafeArea(top: false, child: buildAddStopsButton(context)),
+        ],
+      ),
     );
   }
 
@@ -33,11 +38,11 @@ class _ManageShuttleViewState extends State<ManageShuttleView> {
     } else {
       return ReorderableListView(
         header: Padding(
-          padding: const EdgeInsets.only(top: 10),
+          padding: const EdgeInsets.all(16),
           child: Text(
             "Hold and drag to reorder",
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 14),
           ),
         ),
         children: createList(context),
@@ -63,204 +68,68 @@ class _ManageShuttleViewState extends State<ManageShuttleView> {
 
   List<Widget> createList(BuildContext context) {
     List<Widget> list = [];
-    for (ShuttleStopModel? model in _shuttleDataProvider.stopsToRender) {
-      if (model != null) {
-        list.add(
-          Card(
-            key: Key(model.id.toString()),
-            elevation: 2.0,
-            margin: EdgeInsets.fromLTRB(cardMargin, 5, cardMargin, 5),
-            child: ListTile(
-              title: Text(model.name, style: Theme.of(context).textTheme.bodyMedium),
-              leading: Icon(
-                Icons.drag_handle,
-                color: Theme.of(context).brightness == Brightness.dark ? linkTextColorDark : linkTextColorLight,
-              ),
-              trailing: IconButton(
-                icon: Icon(Icons.close),
-                tooltip: 'Remove ${model.name}',
-                onPressed: () async {
-                  await _shuttleDataProvider.removeStop(model.id);
-                },
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final textColor = isDark ? darkPrimaryColor2 : lightPrimaryColor;
+    final mutedColor = isDark ? descriptiveTextColorDark : descriptiveTextColorLight;
+    final dividerColor = isDark ? darkPrimaryColor2.withValues(alpha: 0.12) : lightPrimaryColor.withValues(alpha: 0.10);
+    final stops = _shuttleDataProvider.stopsToRender;
+    for (ShuttleStopModel model in stops) {
+      list.add(
+        Container(
+          key: Key(model.id.toString()),
+          margin: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            border: model == stops.last ? null : Border(bottom: BorderSide(color: dividerColor)),
+          ),
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            minLeadingWidth: 24,
+            horizontalTitleGap: 12,
+            minTileHeight: 56,
+            minVerticalPadding: 12,
+            title: Text(
+              model.name,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontSize: 18,
+                fontWeight: FontWeight.w500,
+                height: 1.25,
+                color: textColor,
               ),
             ),
+            leading: Icon(Icons.drag_handle, size: 22, color: isDark ? linkTextColorDark : linkTextColorLight),
+            trailing: IconButton(
+              icon: Icon(Icons.close, size: 22, color: mutedColor),
+              tooltip: 'Remove ${model.name}',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              onPressed: () async {
+                await _shuttleDataProvider.removeStop(model.id);
+              },
+            ),
           ),
-        );
-      }
+        ),
+      );
     }
     return list;
   }
 
   Widget buildAddStopsButton(BuildContext context) {
-    return Positioned(
-      bottom: 50.0,
-      left: 0,
-      right: 0,
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: ActionButton(
-          buttonText: 'ADD MORE STOPS',
-          onPressed: () {
-            if (_shuttleDataProvider.stopsToRender.length < 5) {
-              Navigator.pushNamed(context, RoutePaths.ADD_SHUTTLE_STOPS_VIEW);
-            } else {
-              showDialog(
-                context: context,
-                builder: (context) {
-                  return AlertDialogWidget(
-                    type: MessageTypeConstants.ERROR,
-                    icon: Icons.block_flipped,
-                    title: LoginConstants.SHUTTLE_MAX_TITLE,
-                    description: LoginConstants.SHUTTLE_MAX_DESC,
-                    onClose: () {
-                      Navigator.of(context).pop();
-                    },
-                  );
-                },
-              );
-            }
-          },
-        ),
-      ),
-    );
-
-    // return Padding(
-    //   padding: const EdgeInsets.only(right: 20.0, bottom: 40.0),
-    //   child: Align(
-    //     alignment: Alignment.bottomRight,
-    //     child: FloatingActionButton(
-    //       child: Icon(
-    //         Icons.add,
-    //         color: Colors.white,
-    //       ),
-    //       backgroundColor: ColorPrimary,
-    //       onPressed: () {
-    //         if (_shuttleDataProvider.stopsToRender.length < 5) {
-    //           Navigator.pushNamed(context, RoutePaths.ADD_SHUTTLE_STOPS_VIEW);
-    //         } else {
-    //           showAlertDialog(context);
-    //         }
-    //       },
-    //     ),
-    //   ),
-    // );
-  }
-
-  showAlertDialog(BuildContext context) {
-    // set up the AlertDialog
-    AlertDialog alert = AlertDialog(
-      titlePadding: EdgeInsets.fromLTRB(5, 5, 0, 0),
-      contentPadding: EdgeInsets.fromLTRB(0, 5, 0, 20),
-      backgroundColor: systemErrorBackground,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: Color(0xFF00629B)),
-        borderRadius: BorderRadius.all(Radius.circular(5.0)),
-      ),
-      title: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      child: Column(
         children: [
-          Expanded(
-            child: Icon(
-              Icons.block,
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? systemErrorTextColorDark
-                  : systemErrorTextColorLight,
-            ),
-            flex: 1,
+          Text(
+            '${_shuttleDataProvider.stopsToRender.length} of 5 stops saved',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 14),
           ),
-          Expanded(
-            child: Text(
-              LoginConstants.SHUTTLE_MAX_TITLE,
-              textAlign: TextAlign.left,
-              style: Theme.of(context).brightness == Brightness.dark
-                  ? TextStyle(
-                      color: systemErrorTextColorDark,
-                      fontFamily: 'Brix Sans',
-                      fontWeight: FontWeight.w700,
-                      fontSize: 18.0,
-                    )
-                  : TextStyle(
-                      color: systemErrorTextColorLight,
-                      fontFamily: 'Brix Sans',
-                      fontWeight: FontWeight.w700,
-                      fontSize: 18.0,
-                    ),
-            ),
-            flex: 6,
-          ),
-          Expanded(
-            child: IconButton(
-              icon: Icon(
-                Icons.close,
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? systemErrorTextColorDark
-                    : systemErrorTextColorLight,
-              ),
-              alignment: Alignment.topRight,
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-            flex: 2,
+          const SizedBox(height: 12),
+          ActionButton(
+            buttonText: 'ADD MORE STOPS',
+            onPressed: () => Navigator.pushNamed(context, RoutePaths.ADD_SHUTTLE_STOPS_VIEW),
           ),
         ],
       ),
-      content: Container(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.6, // Set max height to 60% of screen height
-        ),
-        child: SingleChildScrollView(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 1, child: Container()),
-              Expanded(
-                flex: 6,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      LoginConstants.SHUTTLE_MAX_DESC,
-                      textAlign: TextAlign.left,
-                      style: Theme.of(context).brightness == Brightness.dark
-                          ? TextStyle(
-                              color: systemErrorTextColorDark,
-                              fontFamily: 'Brix Sans',
-                              fontWeight: FontWeight.w400,
-                              fontSize: 14.0,
-                            )
-                          : TextStyle(
-                              color: systemErrorTextColorLight,
-                              fontFamily: 'Brix Sans',
-                              fontWeight: FontWeight.w400,
-                              fontSize: 14.0,
-                            ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(flex: 1, child: Container()),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    // show the dialog
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return Stack(
-          children: [
-            Positioned(
-              bottom: 5.0, // Move up by 50px
-              left: 0,
-              right: 0,
-              child: alert,
-            ),
-          ],
-        );
-      },
     );
   }
 }

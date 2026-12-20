@@ -32,7 +32,7 @@ void main() {
 
     await _pumpLogin(tester, user);
 
-    expect(tester.widget<TextField>(find.byType(TextField).first).decoration!.labelText, 'UCSD Email');
+    expect(find.text('UCSD email'), findsOneWidget);
     expect(_checkbox(tester).value, isFalse);
     expect((tester.widget<TextField>(find.byType(TextField).first)).controller!.text, isEmpty);
   });
@@ -82,7 +82,7 @@ void main() {
 
       expect(_checkbox(tester).value, remember);
       expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, _remembered);
-      await tester.tap(find.text('Sign In'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
       expect(await RememberedUsername.read(), remember ? _remembered : null);
     });
@@ -96,7 +96,7 @@ void main() {
     await tester.tap(find.byType(Checkbox));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Sign In'));
+    await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
 
     expect(user.loginCalls, 1);
@@ -108,7 +108,7 @@ void main() {
 
     await _pumpLogin(tester, user);
     await tester.enterText(find.byType(TextField).first, _remembered);
-    await tester.tap(find.text('Sign In'));
+    await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
 
     expect(user.loginCalls, 1);
@@ -121,7 +121,7 @@ void main() {
 
     await _pumpLogin(tester, user);
     await tester.enterText(find.byType(TextField).first, '');
-    await tester.tap(find.text('Sign In'));
+    await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
 
     expect(await RememberedUsername.read(), _remembered);

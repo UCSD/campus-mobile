@@ -172,14 +172,12 @@ class Router {
       case RoutePaths.MANAGE_SHUTTLE_VIEW:
         return MaterialPageRoute(
           builder: (context) {
-            Provider.of<CustomAppBar>(context).changeTitle(settings.name);
             return ManageShuttleView();
           },
         );
       case RoutePaths.ADD_SHUTTLE_STOPS_VIEW:
         return MaterialPageRoute(
           builder: (context) {
-            Provider.of<CustomAppBar>(context).changeTitle(settings.name);
             return AddShuttleStopsView();
           },
         );
