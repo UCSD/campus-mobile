@@ -273,39 +273,44 @@ class EsriMapLayersPanel extends StatelessWidget {
                         ),
 
                         if (FeatureFlags.MAP_OPERATIONAL_LAYERS_ENABLED) ...[
-                          const Divider(height: 24, indent: 16, endIndent: 16),
-
-                          sectionLabel('Map Details', padding: const EdgeInsets.fromLTRB(16, 4, 16, 14)),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  for (final entry in config.layers.entries.where((e) {
-                                    var key = e.key;
-                                    var isTransit = key == 'tritonTransit';
-                                    if (isTransit) return FeatureFlags.TRANSIT_OPERATIONAL_LAYER_ENABLED;
-                                    var isDist = key == 'campusDistricts';
-                                    if (isDist) return FeatureFlags.DISTRICTS_OPERATIONAL_LAYER_ENABLED;
-                                    var isConst = key == 'construction';
-                                    if (isConst) return FeatureFlags.CONSTRUCTION_OPERATIONAL_LAYER_ENABLED;
-                                    return true;
-                                  })) ...[
-                                    imageTile(
-                                      label: entry.value.label,
-                                      selected: layerVisible[entry.key] ?? false,
-                                      loading: layerLoading[entry.key] ?? false,
-                                      onTap: () => onToggleLayer(entry.key),
-                                      imageWidget: networkImage(entry.value.thumbnailAsset),
-                                    ),
-                                    const SizedBox(width: 8),
+                          for (final isMapPoints in const [false, true]) ...[
+                            const Divider(height: 24, indent: 16, endIndent: 16),
+                            sectionLabel(
+                              isMapPoints ? 'Map Points' : 'Map Details',
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    for (final entry in config.layers.entries.where((e) {
+                                      if (e.value.isMapPointDetail != isMapPoints) return false;
+                                      var key = e.key;
+                                      var isTransit = key == 'tritonTransit';
+                                      if (isTransit) return FeatureFlags.TRANSIT_OPERATIONAL_LAYER_ENABLED;
+                                      var isDist = key == 'campusDistricts';
+                                      if (isDist) return FeatureFlags.DISTRICTS_OPERATIONAL_LAYER_ENABLED;
+                                      var isConst = key == 'construction';
+                                      if (isConst) return FeatureFlags.CONSTRUCTION_OPERATIONAL_LAYER_ENABLED;
+                                      return true;
+                                    })) ...[
+                                      imageTile(
+                                        label: entry.value.label,
+                                        selected: layerVisible[entry.key] ?? false,
+                                        loading: layerLoading[entry.key] ?? false,
+                                        onTap: () => onToggleLayer(entry.key),
+                                        imageWidget: networkImage(entry.value.thumbnailAsset),
+                                      ),
+                                      const SizedBox(width: 8),
+                                    ],
                                   ],
-                                ],
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
                       ],
                     ),
