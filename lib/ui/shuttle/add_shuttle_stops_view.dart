@@ -59,6 +59,14 @@ class _AddShuttleStopsViewState extends State<AddShuttleStopsView> {
           ),
         ),
       ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        child: Text(
+          'Click on a stop to add it to your list',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
       Expanded(child: CustomScrollView(slivers: createSections(context))),
     ],
   );
