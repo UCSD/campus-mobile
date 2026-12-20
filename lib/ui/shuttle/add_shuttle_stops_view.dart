@@ -1,6 +1,9 @@
+import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/shuttle_stop.dart';
 import 'package:campus_mobile_experimental/core/providers/shuttle.dart';
+import 'package:campus_mobile_experimental/ui/common/alert_dialog_widget.dart';
+import 'package:campus_mobile_experimental/ui/common/app_snack_bar.dart';
 import 'package:campus_mobile_experimental/ui/common/container_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_sticky_header/flutter_sticky_header.dart';
@@ -23,27 +26,21 @@ class _AddShuttleStopsViewState extends State<AddShuttleStopsView> {
   Widget build(BuildContext context) {
     _shuttleDataProvider = Provider.of<ShuttleDataProvider>(context);
 
-    if (isAddingStop) {
-      return Stack(
-        children: <Widget>[
-          ContainerView(
-            child: Container(
-              width: double.infinity,
-              height: 200.0,
-              child: Center(
-                child: Container(
-                  height: 32,
-                  width: 32,
-                  child: CircularProgressIndicator(color: Theme.of(context).colorScheme.secondary),
-                ),
-              ),
+    return Stack(
+      children: <Widget>[
+        ContainerView(child: buildAllLocationsList(context)),
+        if (isAddingStop) ...[
+          const ModalBarrier(dismissible: false, color: Colors.black26),
+          Center(
+            child: SizedBox(
+              height: 32,
+              width: 32,
+              child: CircularProgressIndicator(color: Theme.of(context).colorScheme.secondary),
             ),
           ),
         ],
-      );
-    } else {
-      return Stack(children: <Widget>[ContainerView(child: buildAllLocationsList(context))]);
-    }
+      ],
+    );
   }
 
   Widget buildAllLocationsList(BuildContext context) {
@@ -96,7 +93,7 @@ class _AddShuttleStopsViewState extends State<AddShuttleStopsView> {
           header: buildDistrictHeader(context, district),
           sliver: SliverList(
             delegate: SliverChildBuilderDelegate(
-              (context, index) => buildStopTile(context, stops[index]),
+              (context, index) => buildStopTile(stops[index]),
               childCount: stops.length,
             ),
           ),
@@ -120,16 +117,32 @@ class _AddShuttleStopsViewState extends State<AddShuttleStopsView> {
     ),
   );
 
-  Widget buildStopTile(BuildContext context, ShuttleStopModel model) => ListTile(
+  Widget buildStopTile(ShuttleStopModel model) => ListTile(
     key: Key(model.id.toString()),
     title: Text(model.name),
     onTap: () async {
+      if (isAddingStop) return;
+      if (_shuttleDataProvider.stopsToRender.length >= 5) {
+        ScaffoldMessenger.of(context).removeCurrentSnackBar();
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialogWidget(
+            type: MessageTypeConstants.ERROR,
+            icon: Icons.block_flipped,
+            title: LoginConstants.SHUTTLE_MAX_TITLE,
+            description: LoginConstants.SHUTTLE_MAX_DESC,
+            onClose: () => Navigator.of(context).pop(),
+          ),
+        );
+        return;
+      }
       setState(() {
         isAddingStop = true;
       });
       await _shuttleDataProvider.addStop(model.id);
-      isAddingStop = false;
-      Navigator.pop(context);
+      if (!mounted) return;
+      setState(() => isAddingStop = false);
+      AppSnackBar.show(context, 'Stop added!');
     },
   );
 }
