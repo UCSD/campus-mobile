@@ -30,7 +30,7 @@ class _AddShuttleStopsViewState extends State<AddShuttleStopsView> {
       children: <Widget>[
         ContainerView(child: buildAllLocationsList(context)),
         if (isAddingStop) ...[
-          const ModalBarrier(dismissible: false, color: Colors.black26),
+          ModalBarrier(dismissible: false, color: darkPrimaryBgColor.withValues(alpha: 0.35)),
           Center(
             child: SizedBox(
               height: 32,
@@ -54,29 +54,35 @@ class _AddShuttleStopsViewState extends State<AddShuttleStopsView> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
           child: TextField(
-            style: theme.textTheme.titleMedium?.copyWith(color: textColor),
+            style: theme.textTheme.bodyMedium?.copyWith(fontSize: 18, fontWeight: FontWeight.w500, color: textColor),
             cursorColor: focusColor,
             onChanged: (text) => setState(() => _searchQuery = text),
             decoration: InputDecoration(
-              prefixIcon: Icon(Icons.search, color: hintColor),
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+              prefixIcon: Icon(Icons.search, color: hintColor, size: 22),
               hintText: 'Search stops',
-              hintStyle: TextStyle(color: hintColor),
+              hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                fontSize: 18,
+                fontWeight: FontWeight.w500,
+                color: hintColor,
+              ),
               filled: true,
-              fillColor: isDark ? darkPrimaryColor : Colors.white,
+              fillColor: isDark ? darkPrimaryColor : lightTextColor,
               border: border,
-              enabledBorder: border.copyWith(borderSide: BorderSide(color: hintColor)),
+              enabledBorder: border.copyWith(borderSide: BorderSide(color: hintColor.withValues(alpha: 0.8))),
               focusedBorder: border.copyWith(borderSide: BorderSide(color: focusColor, width: 2)),
             ),
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
           child: Text(
             'Click on a stop to add it to your list',
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall,
+            style: theme.textTheme.bodySmall?.copyWith(fontSize: 14),
           ),
         ),
         Expanded(child: CustomScrollView(slivers: createSections(context))),
@@ -86,16 +92,21 @@ class _AddShuttleStopsViewState extends State<AddShuttleStopsView> {
 
   List<Widget> createSections(BuildContext context) {
     List<Widget> sections = [];
+    final dividerColor = Theme.of(context).brightness == Brightness.dark
+        ? darkPrimaryColor2.withValues(alpha: 0.12)
+        : lightPrimaryColor.withValues(alpha: 0.10);
 
     _shuttleDataProvider.stopsNotSelectedByDistrict(query: _searchQuery).forEach((district, stops) {
       sections.add(
         SliverStickyHeader(
           header: buildDistrictHeader(context, district),
-          sliver: SliverList(
-            delegate: SliverChildBuilderDelegate(
-              (context, index) => buildStopTile(stops[index]),
-              childCount: stops.length,
+          sliver: SliverList.separated(
+            itemBuilder: (context, index) => buildStopTile(stops[index]),
+            separatorBuilder: (context, index) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Divider(height: 1, thickness: 1, color: dividerColor),
             ),
+            itemCount: stops.length,
           ),
         ),
       );
@@ -108,18 +119,47 @@ class _AddShuttleStopsViewState extends State<AddShuttleStopsView> {
     return sections;
   }
 
-  Widget buildDistrictHeader(BuildContext context, String district) => Container(
-    width: double.infinity,
-    color: Theme.of(context).brightness == Brightness.light ? lightPrimaryColor : descriptiveTextColorLight,
-    child: Padding(
-      padding: const EdgeInsets.all(12.0),
-      child: Text(district, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white)),
-    ),
-  );
+  Widget buildDistrictHeader(BuildContext context, String district) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final accentColor = isDark ? linkTextColorDark : linkTextColorLight;
+    final textColor = isDark ? darkPrimaryColor2 : lightPrimaryColor;
+    final dividerColor = isDark ? darkPrimaryColor2.withValues(alpha: 0.12) : lightPrimaryColor.withValues(alpha: 0.10);
+
+    return Container(
+      height: 38,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      alignment: Alignment.centerLeft,
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(accentColor.withValues(alpha: 0.07), theme.scaffoldBackgroundColor),
+        border: Border(bottom: BorderSide(color: dividerColor)),
+      ),
+      child: Text(
+        district == 'Other' ? 'Off-Campus' : district,
+        style: theme.textTheme.labelLarge?.copyWith(fontSize: 14, color: textColor),
+      ),
+    );
+  }
 
   Widget buildStopTile(ShuttleStopModel model) => ListTile(
     key: Key(model.id.toString()),
-    title: Text(model.name),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+    minTileHeight: 56,
+    minVerticalPadding: 12,
+    title: Text(
+      model.name,
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+        fontSize: 18,
+        fontWeight: FontWeight.w500,
+        height: 1.25,
+        color: Theme.of(context).brightness == Brightness.dark ? darkPrimaryColor2 : lightPrimaryColor,
+      ),
+    ),
+    trailing: Icon(
+      Icons.add_circle_outline,
+      size: 22,
+      color: Theme.of(context).brightness == Brightness.dark ? linkTextColorDark : linkTextColorLight,
+    ),
     onTap: () async {
       if (isAddingStop) return;
       if (_shuttleDataProvider.stopsToRender.length >= 5) {
