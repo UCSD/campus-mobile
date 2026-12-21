@@ -12,10 +12,18 @@ its cause or confirm a crash or ANR.
 
 ## Prioritized Changes
 
-### 1. Remove automatic optional-resource preloading
+### 1. Remove automatic optional-resource preloading — DONE
 
-`lib/ui/esrimap/esrimap.dart` currently calls `startOptionalPreloads()` after
-initial map readiness, loading alternate basemaps and eligible portal layers.
+Automatic optional preloading has been removed from `lib/ui/esrimap/esrimap.dart`.
+Alternate basemaps and layers load on selection, with at most two optional
+operations in flight and sequential loading of their child layers. 3D remains
+disabled.
+
+Validation: 39 startup/lifecycle tests pass, including bounded concurrency,
+failure recovery, shared loading, stale selections, and disposal. Targeted
+analysis passes with no errors; its 10 existing warnings/infos remain unrelated
+to this step. Formatting and `git diff --check` pass. Physical-device resource
+measurements remain part of release validation below.
 
 - Load each alternate basemap or optional layer when the user selects it.
 - Limit concurrent optional loads to avoid bursts of resource demand.

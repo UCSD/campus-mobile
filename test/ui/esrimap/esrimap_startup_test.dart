@@ -592,8 +592,6 @@ class _OptionalProbe extends _LifecycleProbe with EsriMapOptionalLoads<_FakeStar
   @override
   bool isOptionalLayerEnabled(String key) => !disabledLayers.contains(key);
   @override
-  Iterable<String> get optionalHeavyLayerKeys => layerFactories.keys;
-  @override
   Map<BasemapType, _FakeStartupResource> get optionalBasemapCache => basemapCache;
   @override
   Map<String, List<_FakeStartupResource?>> get optionalLayerCache => layerCache;
@@ -647,47 +645,51 @@ class _OptionalProbe extends _LifecycleProbe with EsriMapOptionalLoads<_FakeStar
 
 void main() {
   group('Esri optional loads', () {
-    test('preloads start once after readiness and respect master and individual flags', () async {
-      for (final alternateEnabled in [false, true]) {
-        for (final layersEnabled in [false, true]) {
-          final probe = _OptionalProbe()
-            ..alternates = alternateEnabled
-            ..operations = layersEnabled;
-          probe.disabledLayers.add('disabled');
-          probe.layerFactories['disabled'] = () async => [_FakeStartupResource('disabled')];
-          probe.layerFactories['bad'] = () => Future.error(StateError('portal unavailable'));
-          final good = _FakeStartupResource('good');
-          probe.layerFactories['good'] = () async => [good];
-          probe.startOptionalPreloads();
-          await _flushStartupCompletions();
-          expect(probe.constructions, isEmpty);
-          probe.ready = true;
-          probe.startOptionalPreloads();
-          probe.startOptionalPreloads();
-          await _flushStartupCompletions();
-          expect(probe.constructions.where((key) => key == 'disabled'), isEmpty);
-          expect(probe.constructions.where((key) => key == 'good'), hasLength(layersEnabled ? 1 : 0));
-          expect(probe.constructions.where((key) => key == 'bad'), hasLength(layersEnabled ? 1 : 0));
-          for (final type in BasemapType.values.where((type) => type != BasemapType.defaultMap)) {
-            expect(probe.constructions.where((key) => key == type.name), hasLength(alternateEnabled ? 1 : 0));
-          }
-          expect(probe.optionalErrors, layersEnabled ? ['bad:false'] : isEmpty);
-          probe.live = false;
-          probe.disposeMapLifecycle();
-          for (final resource in probe.loads) {
-            resource.succeed();
-          }
-          await _flushStartupCompletions();
-        }
-      }
+    test('readiness alone does not construct optional resources and disabled selections do no work', () async {
+      final probe = _OptionalProbe()..ready = true;
+      await _flushStartupCompletions();
+      expect(probe.constructions, isEmpty);
+      expect(probe.loads, isEmpty);
+      probe.alternates = false;
+      await probe.selectOptionalBasemap(BasemapType.dark);
+      probe.operations = false;
+      await expectLater(probe.ensureOptionalLayers('transit'), throwsStateError);
+      probe.operations = true;
+      probe.disabledLayers.add('transit');
+      await expectLater(probe.ensureOptionalLayers('transit'), throwsStateError);
+      expect(probe.constructions, isEmpty);
     });
 
-    test('preload and selection share construction and pending basemap metadata, then retry failed metadata', () async {
+    test('at most two optional selections load together and a failure releases a queued selection', () async {
+      final probe = _OptionalProbe()..ready = true;
+      final dark = _FakeStartupResource('dark');
+      final light = _FakeStartupResource('light');
+      final transit = _FakeStartupResource('transit');
+      probe.basemapCache.addAll({BasemapType.dark: dark, BasemapType.light: light});
+      probe.layerFactories['transit'] = () async => [transit];
+      final older = probe.selectOptionalBasemap(BasemapType.dark);
+      final newer = probe.selectOptionalBasemap(BasemapType.light);
+      final queued = probe.ensureOptionalLayers('transit');
+      await _flushStartupCompletions();
+      expect(probe.loads, [dark, light]);
+      expect(probe.constructions, isEmpty);
+      dark.fail(StateError('style unavailable'));
+      await older;
+      await _flushStartupCompletions();
+      expect(probe.loads, [dark, light, transit]);
+      light.succeed();
+      transit.succeed();
+      await newer;
+      expect(await queued, [transit]);
+      expect(probe.selections, [BasemapType.light]);
+      expect(probe.optionalErrors, isEmpty);
+    });
+
+    test('selections share construction and pending basemap metadata, then retry failed metadata', () async {
       final probe = _OptionalProbe()..ready = true;
       final construction = Completer<_FakeStartupResource>();
       probe.basemapFactories[BasemapType.dark] = () => construction.future;
       final first = probe.selectOptionalBasemap(BasemapType.dark);
-      probe.startOptionalPreloads();
       final second = probe.selectOptionalBasemap(BasemapType.dark);
       await _flushStartupCompletions();
       expect(probe.constructions.where((key) => key == 'dark'), hasLength(1));
@@ -761,13 +763,12 @@ void main() {
       expect(probe.selections, [BasemapType.light]);
     });
 
-    test('layer activation shares preload construction and loading and attaches each instance once', () async {
+    test('layer activations share construction and loading and attach each instance once', () async {
       final probe = _OptionalProbe()
         ..ready = true
         ..alternates = false;
       final construction = Completer<List<_FakeStartupResource?>>();
       probe.layerFactories['transit'] = () => construction.future;
-      probe.startOptionalPreloads();
       final activation = probe.ensureOptionalLayers('transit');
       await _flushStartupCompletions();
       expect(probe.constructions, ['transit']);
@@ -834,7 +835,6 @@ void main() {
       expect(probe.optionalErrors, isEmpty);
       final count = probe.constructions.length;
       await expectLater(probe.ensureOptionalLayers('late'), throwsStateError);
-      probe.startOptionalPreloads();
       expect(probe.constructions, hasLength(count));
     });
   });

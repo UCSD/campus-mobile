@@ -723,14 +723,14 @@ mixin EsriMapOptionalLoads<TBasemap, TLayer> {
   final _optionalBasemapConstruction = <BasemapType, Future<TBasemap>>{};
   final _optionalLayerConstruction = <String, Future<List<TLayer>>>{};
   final _attachedOptionalLayers = Set<TLayer>.identity();
-  bool _optionalPreloadsStarted = false;
+  int _activeOptionalLoads = 0;
+  final _optionalLoadWaiters = <Completer<void>>[];
   int _basemapSelectionRequest = 0;
   bool get isOptionalMapLive;
   bool get isOptionalMapReady;
   bool get optionalBasemapsEnabled;
   bool get optionalOperationalLayersEnabled;
   bool isOptionalLayerEnabled(String key);
-  Iterable<String> get optionalHeavyLayerKeys;
   Map<BasemapType, TBasemap> get optionalBasemapCache;
   Map<String, List<TLayer?>> get optionalLayerCache;
   BasemapType get selectedOptionalBasemap;
@@ -776,13 +776,34 @@ mixin EsriMapOptionalLoads<TBasemap, TLayer> {
     }
   }
 
-  Future<TBasemap> _ensureOptionalBasemap(BasemapType type) async {
+  Future<T> _withOptionalLoadSlot<T>(Future<T> Function() load) async {
+    _requireOptionalWork();
+    if (_activeOptionalLoads >= 2) {
+      final waiter = Completer<void>();
+      _optionalLoadWaiters.add(waiter);
+      await waiter.future;
+    } else {
+      _activeOptionalLoads++;
+    }
+    try {
+      _requireOptionalWork();
+      return await load();
+    } finally {
+      if (_optionalLoadWaiters.isNotEmpty) {
+        _optionalLoadWaiters.removeAt(0).complete();
+      } else {
+        _activeOptionalLoads--;
+      }
+    }
+  }
+
+  Future<TBasemap> _ensureOptionalBasemap(BasemapType type) => _withOptionalLoadSlot(() async {
     final basemap = await _getOptionalBasemap(type);
     _requireOptionalWork();
     if (optionalBasemapLoadStatus(basemap) != LoadStatus.loaded) await loadOptionalBasemap(basemap);
     _requireOptionalWork();
     return basemap;
-  }
+  });
 
   Future<List<TLayer>> _getOptionalLayers(String key) {
     _requireOptionalWork();
@@ -816,7 +837,7 @@ mixin EsriMapOptionalLoads<TBasemap, TLayer> {
     }
   }
 
-  Future<List<TLayer>> ensureOptionalLayers(String key) async {
+  Future<List<TLayer>> ensureOptionalLayers(String key) => _withOptionalLoadSlot(() async {
     final layers = await _getOptionalLayers(key);
     _requireOptionalWork();
     for (final layer in layers) {
@@ -825,39 +846,13 @@ mixin EsriMapOptionalLoads<TBasemap, TLayer> {
         _attachedOptionalLayers.add(layer);
       }
     }
-    await Future.wait(
-      layers.map((layer) {
-        _requireOptionalWork();
-        return optionalLayerLoadStatus(layer) == LoadStatus.loaded ? Future<void>.value() : loadOptionalLayer(layer);
-      }),
-    );
+    for (final layer in layers) {
+      _requireOptionalWork();
+      if (optionalLayerLoadStatus(layer) != LoadStatus.loaded) await loadOptionalLayer(layer);
+    }
     _requireOptionalWork();
     return layers;
-  }
-
-  void startOptionalPreloads() {
-    if (!isOptionalMapLive || !isOptionalMapReady || _optionalPreloadsStarted) return;
-    _optionalPreloadsStarted = true;
-    if (optionalBasemapsEnabled) {
-      for (final type in BasemapType.values.where((type) => type != BasemapType.defaultMap)) {
-        _preloadOptional(type.name, () => _ensureOptionalBasemap(type));
-      }
-    }
-    if (optionalOperationalLayersEnabled) {
-      for (final key in optionalHeavyLayerKeys.toList()) {
-        if (isOptionalLayerEnabled(key)) _preloadOptional(key, () => ensureOptionalLayers(key));
-      }
-    }
-  }
-
-  Future<void> _preloadOptional(String key, Future<Object?> Function() preload) async {
-    try {
-      _requireOptionalWork();
-      await preload();
-    } catch (error) {
-      if (isOptionalMapLive) onOptionalMapFailure(key, error, userInitiated: false);
-    }
-  }
+  });
 
   Future<void> selectOptionalBasemap(BasemapType type) async {
     // Even reselecting the displayed type invalidates an older pending request.
@@ -1275,7 +1270,6 @@ class _EsriMapState extends State<EsriMap>
     setState(() {});
     notifyStartupRetryStateChanged();
     notifyStartupWaitStateChanged();
-    startOptionalPreloads();
   }
 
   @override
@@ -1293,9 +1287,6 @@ class _EsriMapState extends State<EsriMap>
     'construction' => FeatureFlags.CONSTRUCTION_OPERATIONAL_LAYER_ENABLED,
     _ => true,
   };
-  @override
-  Iterable<String> get optionalHeavyLayerKeys =>
-      _config?.layers.entries.where((entry) => entry.value.source == 'portalItem').map((entry) => entry.key) ?? [];
   @override
   Map<BasemapType, Basemap> get optionalBasemapCache => _basemaps;
   @override
@@ -1322,8 +1313,10 @@ class _EsriMapState extends State<EsriMap>
     await _loadOptionalResource(basemap);
     if (!isMapInitializationLive) return;
     _trackBasemap(basemap);
-    await Future.wait([...basemap.baseLayers, ...basemap.referenceLayers].map(_loadOptionalResource));
-    if (!isMapInitializationLive) return;
+    for (final layer in [...basemap.baseLayers, ...basemap.referenceLayers]) {
+      if (!isMapInitializationLive) return;
+      await _loadOptionalResource(layer);
+    }
   }
 
   @override
