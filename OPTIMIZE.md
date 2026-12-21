@@ -420,3 +420,67 @@ Release criteria:
 
 Record device models, OS versions, SDK versions, scenarios, and measured results
 so that the supported device range is based on evidence.
+
+### Repeatable native smoke tooling — DONE
+
+`test/esri_map_smoke_app.dart` runs the real app with in-memory onboarding and GPS
+preferences for repeatable testing. Only the Esri config request is intercepted;
+other app and native networking remains active. The fixture does not reset stored
+preferences or app data. `test_driver/esri_map_smoke_test.dart` checks Home-only
+startup, five Map/Home cycles, native readiness, pan/zoom, camera scale retention,
+and removal of the hidden map widget. Widget removal does not prove native/GPU
+resource release; that requires memory measurement. A fallback-only result records
+the fallback being shown and does not count as successful native-map validation
+or a complete fallback interaction test.
+
+The only dependency addition is the Dart-only `flutter_driver` SDK dev dependency
+and its transitive packages. Production SDK versions remain unchanged. The
+fixture and driver pass strict analysis, and the arm64 profile fixture APK builds
+successfully (build number 2, approximately 203.6 MB). Native execution and memory
+sampling remain PENDING.
+
+For device runs, preserve the installed APK and app data, verify package identity
+and matching signing certificates, then install with `adb install -r`. Do not use
+automatic installation that might uninstall the existing app after an error.
+Launch the fixture manually, forward its VM-service port, and run the Dart driver
+with `VM_SERVICE_URL` set to that service. Restore the normal `lib/main.dart` APK
+with the same signature check and replacement-only installation afterward.
+
+An Android 17/API 37 Pixel 8 Pro was connected during setup. A matching-signature
+smoke APK (package `edu.ucsd`, build number 2) was installed without uninstalling
+or clearing data, but the phone disconnected before the scenarios ran. The
+original APK was preserved in the host's temporary directory. No physical smoke
+result, memory improvement, or native stability is claimed. Replacement with the
+normal build remains PENDING until the phone reconnects.
+
+### Implementation and rollback record
+
+Each general step was validated locally and committed before the next step.
+Use the isolated commits below to identify or revert a change; later commits may
+depend on earlier ones, so validate any rollback as a separate build.
+
+| Change | Commit |
+| --- | --- |
+| Reviewed plan and iOS diagnostic order | `85ec2ee10` |
+| General step 1: optional-resource loading | `6d07a1464` |
+| General step 2: first-visit initialization | `568772998` |
+| General step 3: hidden-screen lifecycle | `d41be0318` |
+| General step 4: resource retention and pressure | `ec0106ed6` |
+| General step 5: interaction work | `5c93cd8f7` |
+| General step 6: recovery and fallback | `7565bc578` |
+| General step 7: runtime controls | `e1b5ba921` |
+| iOS launch diagnostics and local framework inspection | `e0c5bcdf0` |
+| Route, transit, and selected-pin restoration follow-up | `0cd3b3c71` |
+
+Final local regressions: all 588 Flutter tests pass, including 95 focused
+map/navigation/config/cache/selection tests. Full analysis has no errors and
+reports the same 151 pre-existing warnings/infos with fatal warning/info handling
+disabled. Strict analysis of the new selection and smoke files has no findings.
+Formatting checks report 279 Dart files with zero changes; all six formatting
+safety tests and pre-commit configuration validation pass. Flutter is 3.44.6,
+Dart is 3.12.2, and ArcGIS remains 300.0.0+4935.
+
+iOS compilation, failure capture, controlled physical comparisons, evidence-based
+native fixes, and physical release acceptance remain PENDING. No crash report or
+Mac/Xcode host is available. The completed local work does not confirm that the
+reported iOS launch crash is fixed.
