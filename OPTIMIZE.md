@@ -1,0 +1,274 @@
+# Esri Map Optimization Plan
+
+Make the default map lightweight on every device, and load extra features only
+when requested. A freeze on a Pixel 8 Pro warrants investigation of native
+rendering and graphics synchronization as well as memory use; reducing memory
+alone may not resolve the issue.
+
+The reported logs show approximately 10.3 seconds of missed frame deadlines and
+a GPU buffer completion fence that remained pending for at least three seconds.
+These intervals may overlap. They indicate a rendering stall but do not establish
+its cause or confirm a crash or ANR.
+
+## Prioritized Changes
+
+### 1. Remove automatic optional-resource preloading
+
+`lib/ui/esrimap/esrimap.dart` currently calls `startOptionalPreloads()` after
+initial map readiness, loading alternate basemaps and eligible portal layers.
+
+- Load each alternate basemap or optional layer when the user selects it.
+- Limit concurrent optional loads to avoid bursts of resource demand.
+- Keep 3D scenes disabled until device testing demonstrates acceptable behavior.
+
+This is the first recommended change for the Android rendering/resource
+investigation. For the reported iOS launch failure, follow the diagnostic order
+in the iOS section below.
+
+### 2. Initialize the map only on its first visit
+
+`lib/ui/navigator/bottom.dart` mounts the map alongside the other tabs in an
+`IndexedStack`.
+
+- Defer native map creation, configuration loading, and location startup until
+  the map tab opens.
+- Avoid competing with Home's startup work and retaining map resources before
+  the user needs them.
+
+### 3. Suspend work while the map is hidden
+
+- Require both an active map tab and a resumed app before running location
+  updates, refresh timers, or optional loads.
+- Recheck those conditions after asynchronous operations complete, before
+  applying results or starting more work.
+- Use supported SDK/native lifecycle mechanisms to suspend rendering.
+- If suspension is unavailable or unreliable, evaluate releasing the hidden
+  native view while preserving camera position and user selections.
+
+`IndexedStack`, `Offstage`, and `TickerMode` alone do not guarantee that native
+graphics work stops. Measure the effect of the chosen lifecycle strategy.
+
+### 4. Bound retained resources and handle memory pressure
+
+- Keep the current basemap and a small cache whose size is established by device
+  measurements.
+- Release unused basemaps, disabled layers, graphics, and image swatches using
+  supported resource-lifecycle APIs where available.
+- Handle Flutter's `didHaveMemoryPressure` and relevant Android memory callbacks.
+- Under pressure, evict optional resources and release the hidden native map if
+  necessary. Preserve camera position and user selections for reconstruction.
+- Verify that native and GPU memory fall after cleanup. Removing Dart references
+  does not guarantee immediate release.
+
+### 5. Reduce work during interaction
+
+The viewpoint listener in `lib/ui/esrimap/esrimap.dart` currently calls
+screen-level `setState` approximately 30 times per second during viewpoint changes.
+
+- Update the compass and scale bar independently, and only when their displayed
+  values change.
+- Batch and throttle location-cache writes.
+- Cap displayed search markers and simplify dense overlays.
+- Use scale-dependent visibility for detailed features and labels.
+- Refresh existing layers through supported APIs instead of repeatedly replacing
+  them where possible.
+
+### 6. Provide recovery and a usable fallback
+
+- On recoverable rendering failures, allow controlled map recreation after
+  releasing the old view.
+- Avoid repeated automatic retries that multiply work or retained resources.
+- Keep search results available as a list, with an option to open a location in an
+  external maps app.
+- Keep navigation and error feedback usable when map loading fails.
+
+A Dart timeout or `try/catch` cannot interrupt a blocked native thread or recover
+a fatal native crash. Recovery behavior must distinguish load errors from native
+rendering failures.
+
+### 7. Add remotely configurable controls
+
+The current map feature switches are compile-time constants.
+
+- Add runtime controls for optional preloading, individual layers, and advanced
+  rendering features.
+- Allow problematic features to be disabled without waiting for an app-store
+  release.
+- Start with conservative defaults rather than inferring capability solely from
+  phone model or total RAM.
+
+## Addressing the iOS Launch Crash
+
+The reported iOS symptom is that the app does not open. It is not yet known
+whether the process exits, iOS terminates it, or startup fails before displaying
+the first screen. The Android stall logs do not explain this symptom. Treat Esri
+as a hypothesis until iOS evidence identifies the failing phase and mechanism.
+
+### 1. Capture the failure before choosing a fix
+
+- Record the affected iPhone model, iOS version, app version/build, installation
+  source, and whether this is a fresh installation or an upgrade. Reproduce a
+  cold launch with the existing app data before changing or reinstalling it.
+- Obtain the device's `.ips` crash report or relevant termination/Jetsam report
+  through Xcode's device logs or iOS Analytics Data. Preserve the matching archive
+  and dSYMs, and symbolicate the app and available native framework frames.
+- Inspect the exception, termination reason, triggered thread, and startup
+  stack. For Jetsam reports, verify that this app was terminated and inspect its
+  kill reason and footprint to distinguish an app memory-limit breach, system
+  memory pressure, or another resource condition. A watchdog termination suggests
+  a missed lifecycle deadline; a `dyld` failure suggests library loading; a native
+  exception needs its actual stack and message. None of these alone proves that
+  the map is responsible.
+- If there is no process exit, inspect device console output and startup errors.
+  `lib/main.dart` awaits Firebase, storage, and other initialization before
+  `runApp`; an error there can prevent the first screen without a map crash.
+- Add minimal launch diagnostics around plugin registration, entry into Dart
+  `main`, pre-`runApp` initialization, first-screen display, map state creation,
+  and map-view readiness. Use device/native logs as well as Crashlytics: failures
+  before Firebase is ready and some OS terminations may not appear in Crashlytics.
+  The last recorded milestone narrows the investigation but does not prove that
+  the next operation caused the failure.
+
+### 2. Distinguish native plugin startup from map-screen startup
+
+There are two relevant Esri startup paths in the current code:
+
+- `ios/Runner/AppDelegate.swift` calls `GeneratedPluginRegistrant.register`,
+  which registers `ArcGISMapsPlugin` before the Dart UI runs. In the locally
+  installed `arcgis_maps` 300.0.0+4935 plugin, registration constructs a
+  `TextureManager` that initializes Metal and a texture cache. Its failure paths
+  call `fatalError` with `Failed to get metalDevice` or
+  `Failed to create texture cache`. These are possible paths, not observed crash
+  messages. Deferring `EsriMap` cannot prevent plugin registration or the loading
+  of linked native frameworks.
+- `lib/ui/navigator/bottom.dart` mounts `EsriMap` alongside Home in an
+  `IndexedStack`. Creating `_EsriMapState` immediately constructs the ArcGIS
+  controller, graphics overlays, and location source; `initState` fetches map
+  configuration. The viewport mounts the native map after one frame even when
+  the tab is hidden. These operations can therefore occur during Home startup.
+  They do not explain a failure before the bottom-navigation route is mounted.
+
+On a macOS build host, compare controlled builds on the affected physical device:
+
+1. Preserve the reported failing build and its reports. Build a reproducible
+   baseline and variants from the same source revision, toolchain, and release
+   configuration, apart from the intended experimental changes. Confirm the
+   rebuilt baseline reproduces the reported failure signature. Preserve bundle
+   identity and signing, record dependency/pod differences, and record first-run
+   and onboarding preferences plus the initial route. Keep launch method and
+   app-data conditions comparable; verify each comparison follows the same route.
+   If a rebuild cannot reproduce the failure, label the comparison inconclusive.
+2. Change only the tab's mounting behavior: use an inert placeholder until the
+   first map visit, with no `EsriMap` state, controller, configuration fetch, or
+   location source created beforehand. Keep Esri plugin registration unchanged.
+   `Offstage`, a hidden `IndexedStack` child, or a one-frame delay is insufficient.
+3. If the failure persists, or the report already points to plugin registration
+   or framework loading, make a diagnostic build that removes the Esri dependency,
+   imports, native pods, and generated registration consistently, and provides a
+   working map placeholder. Merely hiding the map or changing Dart feature flags
+   does not isolate native plugin startup.
+
+Repeat comparable cold launches with the same device and app-data conditions.
+Record build differences and reports. Improvement in the lazy-mount build
+supports investigating map-screen startup; improvement only after native removal
+supports investigating Esri integration. Either change can also alter timing or
+memory use elsewhere, so corroborate the result with logs and traces. A successful
+launch is not evidence that the eventual map visit is safe.
+
+### 3. Apply the fix supported by the iOS evidence
+
+- If traces show map creation competing with Home startup or causing a resource
+  peak, prioritize first-visit initialization (general step 2). If the same failure
+  occurs on the first map visit, fix the operation or SDK issue identified by the
+  report; deferral alone is a launch mitigation. Remove automatic optional
+  preloading (general step 1) to reduce its resource demand, but it starts only
+  after initial readiness and cannot explain an earlier failure. Load selected
+  resources with bounded concurrency. Keep 3D disabled; it is already disabled
+  by the current compile-time feature flags.
+- For memory-related termination, measure the full process and native/graphics
+  allocations with Xcode Instruments, not just the Dart heap. Reduce measured
+  peaks, bound optional caches, and implement supported cleanup and memory-pressure
+  handling. Do not rely on receiving a memory warning before iOS terminates the
+  process, or on removing Dart references immediately freeing native resources.
+- For watchdog or rendering stalls, capture launch timing and main-thread/native
+  traces. Address the blocking operation identified by the trace; increasing a
+  Dart timeout does not unblock native work or extend iOS lifecycle deadlines.
+- For plugin/Metal or native SDK failures, match the report to the exact shipped
+  SDK and investigate supported Esri fixes or a controlled SDK-version comparison.
+  For library-loading failures, inspect the archived app's embedded frameworks,
+  architecture, signing, dependencies, and run paths. The local Dart lockfile
+  identifies 300.0.0+4935; the native podspecs use the corresponding version
+  300.0.0.4935. The app and Flutter plugin target iOS 17. Verify the shipped
+  artifact rather than assuming a mismatch or prescribing a deployment-target
+  change without evidence.
+- For unrelated initialization failures, fix the identified Firebase, storage,
+  or other startup path. Keep the map optimizations as separate resource work.
+- If a confirmed native Esri launch failure cannot be fixed promptly, evaluate
+  shipping a build without that integration and with a usable list/external-map
+  fallback. A remote flag cannot prevent a failure that occurs during native
+  registration before the flag can be read. Dart `try/catch` and a reload button
+  cannot recover a fatal native crash.
+
+### 4. Validate launch and the eventual map visit
+
+Use profile builds for investigation and the actual release configuration for
+acceptance, on the affected physical iPhone and representative supported iPhones.
+Include standalone launches without a debugger attached; use attached runs for
+diagnosis without assuming they reproduce OS termination behavior identically.
+
+- Cover cold launches, upgrades with existing data, fresh installs, permission
+  denial, offline startup, and ordinary Home navigation before visiting Map.
+- For builds retaining Esri, exercise first map visits and map deep links,
+  repeated tab switching, pan/zoom, rapid basemap/layer selection,
+  background/resume, and reopening the map. Confirm Home-only launches create no
+  map state or native view, then confirm the deferred map loads correctly on its
+  first visit with usable error feedback.
+- For a build shipping without native Esri, verify that the archived app no
+  longer includes its generated registration or native framework dependencies.
+  Test the list and external-map fallback, deep-link handling, offline/error
+  feedback, background/resume, and ordinary app navigation.
+- Inspect termination reports, startup timing, and full-process/native/graphics
+  memory. Confirm resources do not grow persistently across repeated map use and
+  that supported cleanup has a measured effect.
+
+Choose and record repeat counts and startup/memory budgets before acceptance,
+based on the affected scenario and device measurements. Require measured startup
+times and memory peaks to meet the recorded per-device budgets, no observed
+launch or map-use terminations in those runs, usable fallback for recoverable
+failures, and preservation of expected navigation and, where supported, map state.
+Record remaining uncertainties; a finite set of successful runs does not
+guarantee a universal fix.
+
+## Validation Before Broad Release
+
+Test the full app in profile and release builds on older physical devices,
+covering both Mali and Adreno GPUs. Include the Pixel 8 Pro to investigate the
+original stall.
+
+Exercise:
+
+- Repeated tab switches and map reopening.
+- Pan, zoom, and dense marker displays.
+- Basemap and layer changes, including rapid selections.
+- App backgrounding and resuming.
+- Slow or unavailable networks.
+- Memory-pressure handling and map reconstruction.
+
+Measure Android process, native, and graphics memory as well as Dart heap usage.
+Capture Perfetto traces for freezes to distinguish main-thread work, render-thread
+blocking, and GPU synchronization waits. Track crashes, ANRs, and low-memory
+process deaths separately.
+
+Compare the full app with a simple-basemap configuration and optional preloading
+disabled to isolate resource demand from rendering/composition problems.
+
+Release criteria:
+
+- No multi-second stalls in the tested scenarios.
+- No sustained memory growth across repeated navigation and resource changes.
+- Successful fallback when map loading fails.
+- Successful restoration of camera position and user selections after controlled
+  map recreation.
+
+Record device models, OS versions, SDK versions, scenarios, and measured results
+so that the supported device range is based on evidence.
