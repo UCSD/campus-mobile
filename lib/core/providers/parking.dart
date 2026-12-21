@@ -9,6 +9,8 @@ import 'package:flutter/material.dart';
 class ParkingDataProvider extends ChangeNotifier {
   /// STATES
   bool _isLoading = false;
+  bool _isFetching = false;
+  bool _refreshFailed = false;
   DateTime? _lastUpdated;
   String? _error;
   int selectedLots = 0, selectedSpots = 0;
@@ -29,86 +31,106 @@ class ParkingDataProvider extends ChangeNotifier {
   var _parkingService = ParkingService();
   var _spotTypesService = SpotTypesService();
 
-  void fetchParkingData() async {
+  Future<void> fetchParkingData() async {
+    if (_isFetching) return;
+    _isFetching = true;
     _isLoading = true;
     _error = null;
     selectedSpots = selectedLots = 0;
     notifyListeners();
 
-    /// create a new map to ensure we remove all unsupported lots
-    Map<String, ParkingModel> newMapOfLots = {};
-    Map<String, bool> newMapOfLotStates = {};
+    try {
+      await _loadParkingLots(resetSelection: true);
+      await _loadSpotTypes();
+    } finally {
+      _isFetching = false;
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
 
-    if (await _parkingService.fetchParkingLotData()) {
-      if (_userDataProvider.userProfileModel.selectedParkingLots!.isNotEmpty) {
-        _parkingViewState = _userDataProvider.userProfileModel.selectedParkingLots! as Map<String, bool>;
-      } else {
-        for (ParkingModel model in _parkingService.data!) {
-          if (ParkingDefaults.DEFAULT_LOTS.contains(model.locationId))
-            _parkingViewState[model.locationName] = true;
-          else
-            _parkingViewState[model.locationName] = false;
-        }
+  /// Refreshes occupancy only. The card's 90 second timer uses this so a
+  /// poll can never reset the user's lot or spot selections.
+  Future<void> refreshParkingLots({bool silent = false}) async {
+    if (_isFetching) return;
+    _isFetching = true;
+    try {
+      if (!silent) {
+        _isLoading = true;
+        _error = null;
+        notifyListeners();
       }
+      await _loadParkingLots(resetSelection: false, silent: silent);
+    } finally {
+      _isFetching = false;
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
 
-      for (ParkingModel model in _parkingService.data!) {
-        newMapOfLots[model.locationName] = model;
-        newMapOfLotStates[model.locationName] = (_parkingViewState[model.locationName] == null
-            ? false
-            : _parkingViewState[model.locationName])!;
-      }
-
-      /// replace old list of lots with new one
-      _parkingModels = newMapOfLots;
-      _parkingViewState = newMapOfLotStates;
-
-      // Update number of lots selected
-      _parkingViewState.forEach((key, value) {
-        if (value) selectedLots++;
-      });
-    } else {
-      // TODO: determine what error to show to the user - December 2025
-      _error = _parkingService.error;
+  Future<void> _loadParkingLots({required bool resetSelection, bool silent = false}) async {
+    if (!await _parkingService.fetchParkingLotData()) {
+      _refreshFailed = true;
+      if (!silent) _error = _parkingService.error;
+      return;
     }
 
-    if (await _spotTypesService.fetchSpotTypesData()) {
-      _spotTypeModel = _spotTypesService.spotTypeModel;
-      // create map of spot types
-      for (Spot spot in _spotTypeModel.spots!) {
-        _spotTypeMap[spot.spotKey] = spot;
-      }
-      var hasSelectedParkingSpots = _userDataProvider.userProfileModel.selectedParkingSpots!.isNotEmpty;
-      if (hasSelectedParkingSpots) {
-        // Load selected spots types from user Profile
-        _selectedSpotTypesState = Map<String, bool>.from(_userDataProvider.userProfileModel.selectedParkingSpots!);
-      } else {
-        // Load default spot types
-        for (Spot spot in _spotTypeModel.spots!) {
-          if (ParkingDefaults.DEFAULT_SPOTS.contains(spot.spotKey))
-            _selectedSpotTypesState[spot.spotKey] = true;
-          else
-            _selectedSpotTypesState[spot.spotKey] = false;
-        }
-      }
+    final models = _parkingService.data ?? const <ParkingModel>[];
+    final freshModels = <String, ParkingModel>{for (final model in models) model.locationName: model};
 
-      /// this block of code is to ensure we remove any unsupported spot types
-      Map<String, bool> newMapOfSpotTypes = Map<String, bool>();
-      for (Spot spot in _spotTypeModel.spots!) {
-        newMapOfSpotTypes[spot.spotKey] = _selectedSpotTypesState[spot.spotKey] ?? false;
-      }
-      _selectedSpotTypesState = newMapOfSpotTypes;
-
-      // Update number of spots selected
-      _selectedSpotTypesState.forEach((key, value) {
-        if (value) selectedSpots++;
-      });
+    if (resetSelection || _lastUpdated == null) {
+      _parkingViewState = _selectionFor(models);
+      selectedLots = _parkingViewState.values.where((selected) => selected).length;
     } else {
-      _error = _spotTypesService.error;
+      // Keep what the user picked, add newly supported lots unselected, and
+      // drop lots the API no longer returns.
+      _parkingViewState.removeWhere((name, _) => !freshModels.containsKey(name));
+      for (final name in freshModels.keys) {
+        _parkingViewState.putIfAbsent(name, () => false);
+      }
+      selectedLots = _parkingViewState.values.where((selected) => selected).length;
     }
 
+    _parkingModels = freshModels;
     _lastUpdated = DateTime.now();
-    _isLoading = false;
-    notifyListeners();
+    _refreshFailed = false;
+    if (silent) _error = _spotTypesService.error;
+  }
+
+  Map<String, bool> _selectionFor(List<ParkingModel> models) {
+    final storedSelection = _userDataProvider.userProfileModel.selectedParkingLots;
+    final hasStoredSelection = storedSelection != null && storedSelection.isNotEmpty;
+    return <String, bool>{
+      for (final model in models)
+        model.locationName: hasStoredSelection
+            ? (storedSelection[model.locationName] ?? false)
+            : ParkingDefaults.DEFAULT_LOTS.contains(model.locationId),
+    };
+  }
+
+  Future<void> _loadSpotTypes() async {
+    if (!await _spotTypesService.fetchSpotTypesData()) {
+      _error = _spotTypesService.error;
+      return;
+    }
+
+    _spotTypeModel = _spotTypesService.spotTypeModel;
+    _spotTypeMap = <String, Spot>{for (final spot in _spotTypeModel.spots!) spot.spotKey: spot};
+
+    final storedSelection = _userDataProvider.userProfileModel.selectedParkingSpots;
+    if (storedSelection != null && storedSelection.isNotEmpty) {
+      _selectedSpotTypesState = Map<String, bool>.from(storedSelection);
+    } else {
+      _selectedSpotTypesState = <String, bool>{
+        for (final spot in _spotTypeModel.spots!) spot.spotKey: ParkingDefaults.DEFAULT_SPOTS.contains(spot.spotKey),
+      };
+    }
+
+    /// this block of code is to ensure we remove any unsupported spot types
+    _selectedSpotTypesState = <String, bool>{
+      for (final spot in _spotTypeModel.spots!) spot.spotKey: _selectedSpotTypesState[spot.spotKey] ?? false,
+    };
+    selectedSpots = _selectedSpotTypesState.values.where((selected) => selected).length;
   }
 
   // add or remove location availability display from card based on user selection, Limit to MAX_SELECTED
@@ -146,7 +168,6 @@ class ParkingDataProvider extends ChangeNotifier {
   void toggleSpotSelection(String spotKey, int spotsSelected) {
     try {
       selectedSpots = spotsSelected;
-      bool originalState = _selectedSpotTypesState[spotKey]!;
 
       if (selectedSpots < MAX_SELECTED_SPOTS) {
         _selectedSpotTypesState[spotKey] = !_selectedSpotTypesState[spotKey]!;
@@ -206,38 +227,19 @@ class ParkingDataProvider extends ChangeNotifier {
     return totalAndOpenSpots;
   }
 
-  Map<String, List<String>> getParkingMap() {
-    Map<String, List<String>> parkingMap = {};
-    List<String> neighborhoodsToSort = [];
-    for (ParkingModel model in _parkingService.data!) {
-      neighborhoodsToSort.add(model.neighborhood);
+  Map<String, List<ParkingModel>> getStructuresByNeighborhood() {
+    final groups = <String, List<ParkingModel>>{};
+    for (final model in parkingModels) {
+      if (!model.isStructure) continue;
+      final neighborhood = model.neighborhood.trim();
+      groups.putIfAbsent(neighborhood.isEmpty ? 'Other' : neighborhood, () => []).add(model);
     }
-    neighborhoodsToSort.sort();
-    for (String neighborhood in neighborhoodsToSort) {
-      List<String> val = [];
-      parkingMap[neighborhood] = val;
-    }
-
-    for (ParkingModel model in _parkingService.data!) {
-      parkingMap[model.neighborhood]!.add(model.locationName);
-    }
-    return parkingMap;
-  }
-
-  List<String> getStructures() {
-    List<String> structureMap = [];
-    for (ParkingModel model in _parkingService.data!) {
-      if (model.isStructure) structureMap.add(model.locationName);
-    }
-    return structureMap;
-  }
-
-  List<String> getLots() {
-    List<String> lotMap = [];
-    for (ParkingModel model in _parkingService.data!) {
-      if (model.isStructure == false) lotMap.add(model.locationName);
-    }
-    return lotMap;
+    final neighborhoods = groups.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return {
+      for (final neighborhood in neighborhoods)
+        neighborhood: groups[neighborhood]!
+          ..sort((a, b) => a.locationName.toLowerCase().compareTo(b.locationName.toLowerCase())),
+    };
   }
 
   /// SIMPLE SETTERS
@@ -246,6 +248,7 @@ class ParkingDataProvider extends ChangeNotifier {
 
   ///SIMPLE GETTERS
   get isLoading => _isLoading;
+  get refreshFailed => _refreshFailed;
   get error => _error;
   get lastUpdated => _lastUpdated;
   Map<String, bool> get spotTypesState => _selectedSpotTypesState;

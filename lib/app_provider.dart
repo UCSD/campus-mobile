@@ -85,6 +85,9 @@ List<SingleChildWidget> dependentServices = [
   ChangeNotifierProxyProvider<Coordinates, DiningDataProvider>(
     create: (_) {
       var diningDataProvider = DiningDataProvider();
+
+      /// Paint the last cached response first; the fetch below replaces it.
+      diningDataProvider.loadFromCache();
       diningDataProvider.fetchDiningLocations();
       return diningDataProvider;
     },
@@ -161,11 +164,10 @@ List<SingleChildWidget> dependentServices = [
       var classDataProvider = ClassScheduleDataProvider();
       return classDataProvider;
     },
+    lazy: false,
     update: (_, userDataProvider, classScheduleDataProvider) {
       classScheduleDataProvider!.userDataProvider = userDataProvider;
-      final bool isLoggedIn = userDataProvider.isLoggedIn;
-      final bool isNotLoading = !classScheduleDataProvider.isLoading;
-      if (isLoggedIn && isNotLoading) classScheduleDataProvider.fetchData();
+      classScheduleDataProvider.handleLoginStateChange();
       return classScheduleDataProvider;
     },
   ),
@@ -176,6 +178,7 @@ List<SingleChildWidget> dependentServices = [
     },
     update: (_, userDataProvider, studentIdDataProvider) {
       studentIdDataProvider!.userDataProvider = userDataProvider;
+      userDataProvider.studentIdDataProvider = studentIdDataProvider;
       return studentIdDataProvider;
     },
   ),

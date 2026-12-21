@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:campus_mobile_experimental/core/models/classes.dart';
 import 'package:campus_mobile_experimental/core/models/scheduled_class.dart';
 import 'package:campus_mobile_experimental/core/services/home_widget.dart';
@@ -24,7 +26,7 @@ void main() {
     );
   });
 
-  test('syncClasses writes one line per class for every weekday', () async {
+  test('syncClasses writes one JSON object per class for every weekday', () async {
     await HomeWidgetService.syncClasses({
       'MO': [
         _class('CSE', '141L', time: '10:00-10:50', building: 'CENTR', room: '115'),
@@ -32,8 +34,11 @@ void main() {
       ],
     });
 
-    expect(saved['classes_MO'], 'CSE 141L  10:00  CENTR 115\nMATH 20C  TBA');
-    expect(saved['classes_TU'], '');
+    expect(saved['classes_MO'], jsonEncode([
+      {'title': 'CSE 141L', 'location': 'CENTR 115', 'startMinutes': 600},
+      {'title': 'MATH 20C', 'location': '', 'startMinutes': null},
+    ]));
+    expect(saved['classes_TU'], '[]');
     expect(saved.keys.where((key) => key.startsWith('classes_')), hasLength(7));
     expect(updated, ['ClassesWidget']);
   });
@@ -52,10 +57,10 @@ void main() {
     expect(updated, ['StudentIdWidget', 'ClassesWidget']);
   });
 
-  test('classLine omits missing class fields', () {
-    final line = HomeWidgetService.classLine(_class(null, null, time: '10:00-10:50', building: 'CENTR', room: '115'));
+  test('classData omits invalid and missing class fields', () {
+    final data = HomeWidgetService.classData(_class(null, null, time: '10:00-10:50', building: 'CENTR', room: '115'));
 
-    expect(line, '10:00  CENTR 115');
+    expect(data, {'title': 'Class', 'location': 'CENTR 115', 'startMinutes': 600});
   });
 
   test('logout clear waits for an in-flight class sync', () async {
@@ -116,7 +121,9 @@ void main() {
     });
 
     expect(saved['student_name'], isNull);
-    expect(saved['classes_MO'], 'CSE 141L  10:00');
+    expect(saved['classes_MO'], jsonEncode([
+      {'title': 'CSE 141L', 'location': '', 'startMinutes': 600},
+    ]));
   });
 }
 

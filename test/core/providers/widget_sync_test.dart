@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:campus_mobile_experimental/core/models/classes.dart';
 import 'package:campus_mobile_experimental/core/models/term.dart';
@@ -14,10 +16,15 @@ import 'package:campus_mobile_experimental/core/services/home_widget.dart';
 import 'package:campus_mobile_experimental/core/services/student_id.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final saved = <String, Object?>{};
+
+  setUpAll(() {
+    Hive.init(Directory.systemTemp.createTempSync('widget_sync_test').path);
+  });
 
   setUp(() {
     saved.clear();
@@ -57,7 +64,9 @@ void main() {
     await service.completeCourses();
     await _settle();
 
-    expect(saved['classes_MO'], 'CSE 141L  10:00');
+    expect(saved['classes_MO'], jsonEncode([
+      {'title': 'CSE 141L', 'location': '', 'startMinutes': 600},
+    ]));
     provider.dispose();
   });
 
