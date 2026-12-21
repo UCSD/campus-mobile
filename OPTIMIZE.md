@@ -471,6 +471,7 @@ depend on earlier ones, so validate any rollback as a separate build.
 | General step 7: runtime controls | `e1b5ba921` |
 | iOS launch diagnostics and local framework inspection | `e0c5bcdf0` |
 | Route, transit, and selected-pin restoration follow-up | `0cd3b3c71` |
+| Native smoke tooling and validation record | `9b8c6c11a` |
 
 Final local regressions: all 588 Flutter tests pass, including 95 focused
 map/navigation/config/cache/selection tests. Full analysis has no errors and
@@ -479,6 +480,18 @@ disabled. Strict analysis of the new selection and smoke files has no findings.
 Formatting checks report 279 Dart files with zero changes; all six formatting
 safety tests and pre-commit configuration validation pass. Flutter is 3.44.6,
 Dart is 3.12.2, and ArcGIS remains 300.0.0+4935.
+
+Android build validation — DONE: both the fixture and normal `lib/main.dart`
+arm64 profile APKs build successfully with build number 2. The final artifact at
+`build/app/outputs/flutter-apk/app-profile.apk` is the normal app, approximately
+187.0 MB. Its `edu.ucsd` package identity and signing certificate were verified
+against the preserved installation. The certificate SHA-256 is
+`8c54397f83042d8139a96269b46fab2c70061c28fab02603d4f10c9456476062`.
+The preserved original APK is
+`C:/Users/leona/AppData/Local/Temp/campus-mobile-esri-existing-lqiz5zqqto.apk`.
+The final device check still reported no connected devices, so the installed
+smoke build has not been replaced. This remains a restoration task when the
+Pixel reconnects; neither the original backup nor the app's data was deleted.
 
 iOS compilation, failure capture, controlled physical comparisons, evidence-based
 native fixes, and physical release acceptance remain PENDING. No crash report or
