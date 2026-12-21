@@ -1,40 +1,61 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:campus_mobile_experimental/app_networking.dart';
 import 'package:campus_mobile_experimental/core/models/speed_test.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:wifi_connection/WifiConnection.dart';
 import 'package:wifi_connection/WifiInfo.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class SpeedTestService {
-  SpeedTestService();
+  SpeedTestService({
+    Future<bool> Function()? simulatorCheck,
+    Future<List<ConnectivityResult>> Function()? connectivityCheck,
+    Future<WifiInfo?> Function()? wifiInfoReader,
+    Future<bool> Function(Map<String, String> headers)? tokenFetcher,
+    Future<dynamic> Function(String url, Map<String, String> headers)? jsonFetcher,
+    String? downloadEndpoint,
+    String? uploadEndpoint,
+  }) : _simulatorCheck = simulatorCheck,
+       _connectivityCheck = connectivityCheck,
+       _wifiInfoReader = wifiInfoReader,
+       _tokenFetcher = tokenFetcher,
+       _jsonFetcher = jsonFetcher,
+       _downloadEndpoint = downloadEndpoint,
+       _uploadEndpoint = uploadEndpoint;
 
-  /// STATES
+  final Future<bool> Function()? _simulatorCheck;
+  final Future<List<ConnectivityResult>> Function()? _connectivityCheck;
+  final Future<WifiInfo?> Function()? _wifiInfoReader;
+  final Future<bool> Function(Map<String, String> headers)? _tokenFetcher;
+  final Future<dynamic> Function(String url, Map<String, String> headers)? _jsonFetcher;
+  final String? _downloadEndpoint;
+  final String? _uploadEndpoint;
+
+  final DeviceInfoPlugin _deviceInfo = DeviceInfoPlugin();
+  final Connectivity _connectivity = Connectivity();
+  final Map<String, String> headers = {'accept': 'application/json'};
+
   bool _isLoading = false;
   String? _error;
-  final Map<String, String> headers = {"accept": "application/json"};
-
-  /// MODELS
   SpeedTestModel? _speedTestModel;
 
-  /// SERVICES
-  var deviceInfo = DeviceInfoPlugin();
-  var _connectivity = Connectivity();
-
   Future<bool> checkSimulation() async {
+    final simulatorCheck = _simulatorCheck;
+    if (simulatorCheck != null) return simulatorCheck();
+
     try {
       if (Platform.isAndroid) {
-        AndroidDeviceInfo androidInfo = await deviceInfo.androidInfo;
-        if (!androidInfo.isPhysicalDevice) return true;
-      } else if (Platform.isIOS) {
-        IosDeviceInfo iosInfo = await deviceInfo.iosInfo;
-        if (!iosInfo.isPhysicalDevice) return true;
+        final AndroidDeviceInfo androidInfo = await _deviceInfo.androidInfo;
+        return !androidInfo.isPhysicalDevice;
       }
-    } catch (exception) {
-      print(exception.toString());
+      if (Platform.isIOS) {
+        final IosDeviceInfo iosInfo = await _deviceInfo.iosInfo;
+        return !iosInfo.isPhysicalDevice;
+      }
+    } catch (_) {
+      // Device metadata is optional; an unknown device should not block the card.
     }
     return false;
   }
@@ -43,23 +64,40 @@ class SpeedTestService {
     _error = null;
     _isLoading = true;
     try {
-      await NetworkHelper.getNewToken(headers);
-      // Get download & upload urls
-      String? _downloadResponse = await NetworkHelper.authorizedFetch(
-        dotenv.get('SPEED_TEST_DOWNLOAD_ENDPOINT'),
-        headers,
-      );
-      String? _uploadResponse = await NetworkHelper.authorizedFetch(dotenv.get('SPEED_TEST_UPLOAD_ENDPOINT'), headers);
+      final wifiInfo = await _readNetworkDiagnostics();
+      if (wifiInfo == null) {
+        _speedTestModel = SpeedTestModel.fromJson(null, null, null, false);
+        return true;
+      }
 
-      /// parse data
-      await fetchNetworkDiagnostics().then((WifiInfo? data) {
-        _speedTestModel = speedTestModelFromJson(data, _downloadResponse!, _uploadResponse!, data != null);
-      });
+      final requestHeaders = Map<String, String>.from(headers);
+      final tokenFetcher = _tokenFetcher;
+      final gotToken = await (tokenFetcher?.call(requestHeaders) ?? NetworkHelper.getNewToken(requestHeaders));
+      if (!gotToken) throw Exception('Unable to authenticate the speed test request.');
+
+      final downloadEndpoint = _readEndpoint(_downloadEndpoint, 'SPEED_TEST_DOWNLOAD_ENDPOINT');
+      final uploadEndpoint = _readEndpoint(_uploadEndpoint, 'SPEED_TEST_UPLOAD_ENDPOINT');
+      if (downloadEndpoint.isEmpty || uploadEndpoint.isEmpty) {
+        throw Exception('Speed test endpoints are not configured.');
+      }
+
+      final jsonFetcher = _jsonFetcher;
+      final downloadResponse =
+          await (jsonFetcher?.call(downloadEndpoint, requestHeaders) ??
+              NetworkHelper.authorizedFetch(downloadEndpoint, requestHeaders));
+      final uploadResponse =
+          await (jsonFetcher?.call(uploadEndpoint, requestHeaders) ??
+              NetworkHelper.authorizedFetch(uploadEndpoint, requestHeaders));
+
+      final model = speedTestModelFromJson(wifiInfo, downloadResponse, uploadResponse, true);
+      if (!model.canRunSpeedTest) {
+        throw const FormatException('Speed test configuration did not include valid signed URLs.');
+      }
+      _speedTestModel = model;
       return true;
     } catch (exception) {
-      // Occurs when there is no connection
       _speedTestModel = SpeedTestModel.fromJson(null, null, null, false);
-      _error = exception.toString();
+      _error = _describeError(exception);
       return false;
     } finally {
       _isLoading = false;
@@ -68,21 +106,34 @@ class SpeedTestService {
 
   Future<WifiInfo?> fetchNetworkDiagnostics() async {
     _isLoading = true;
-    // Check connected to wifi
-    final List<ConnectivityResult> connectivity = await _connectivity.checkConnectivity();
-    final bool isNotOnWiFi = !connectivity.contains(ConnectivityResult.wifi);
-    if (isNotOnWiFi) {
+    try {
+      return await _readNetworkDiagnostics();
+    } finally {
       _isLoading = false;
-      return null;
     }
-
-    // Check wifi info
-    WifiInfo? wiFiInfo = await WifiConnection.wifiInfo.then((value) => value);
-    return wiFiInfo;
   }
 
-  /// SIMPLE GETTERS
-  get isLoading => _isLoading;
-  get error => _error;
+  Future<WifiInfo?> _readNetworkDiagnostics() async {
+    final connectivityCheck = _connectivityCheck;
+    final connectivity = await (connectivityCheck?.call() ?? _connectivity.checkConnectivity());
+    if (!connectivity.contains(ConnectivityResult.wifi)) return null;
+
+    final wifiInfoReader = _wifiInfoReader;
+    return await (wifiInfoReader?.call() ?? WifiConnection.wifiInfo);
+  }
+
+  String _readEndpoint(String? override, String envKey) {
+    if (override != null) return override.trim();
+    if (!dotenv.isInitialized) return '';
+    return (dotenv.maybeGet(envKey) ?? '').trim();
+  }
+
+  String _describeError(Object exception) {
+    final message = exception.toString();
+    return message.startsWith('Exception: ') ? message.substring('Exception: '.length) : message;
+  }
+
+  bool get isLoading => _isLoading;
+  String? get error => _error;
   SpeedTestModel? get speedTestModel => _speedTestModel;
 }
