@@ -162,9 +162,38 @@ A Dart timeout or `try/catch` cannot interrupt a blocked native thread or recove
 a fatal native crash. Recovery behavior must distinguish load errors from native
 rendering failures.
 
-### 7. Add remotely configurable controls
+### 7. Add remotely configurable controls — DONE
 
-The current map feature switches are compile-time constants.
+Compile-time feature caps now combine with validated runtime controls from the
+existing `/config` endpoint. Cached controls are read before map-state creation;
+remote requests have a five-second timeout and refresh every five minutes only
+while Map is active and the app is resumed. Valid controls persist locally;
+malformed responses preserve the last valid configuration. Disabled layers detach,
+alternate basemaps revert to Default, and location tracking stops. A map disable
+uses the search fallback. Paused updates apply when the controller resumes.
+
+Publish controls under `features.mapControls` in the existing config response:
+
+```json
+{
+  "mapEnabled": true,
+  "alternateBasemapsEnabled": true,
+  "operationalLayersEnabled": true,
+  "locationTrackingEnabled": true,
+  "scenesEnabled": false,
+  "layers": { "construction": false }
+}
+```
+
+Optional preloading remains removed. Runtime controls cannot enable features
+excluded by compile-time caps; 3D stays disabled. They cannot prevent native
+plugin registration before Dart runs. No server configuration was changed here.
+
+Validation: 92 map/config regressions, 54 final focused regressions, and eight
+cache/host integration tests pass. The actual Map host reaches fallback with a
+cached disable without constructing native map state. Analysis has no errors/new
+warnings; formatting/diff checks pass. Real remote rollout and device behavior
+remain part of release validation.
 
 - Add runtime controls for optional preloading, individual layers, and advanced
   rendering features.

@@ -14,6 +14,7 @@ import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_ai_search_model.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_basemaps.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_config.dart';
+import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_runtime_controls.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_search_category.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/map_search_result.dart';
 import 'package:campus_mobile_experimental/core/providers/bottom_nav.dart';
@@ -1024,11 +1025,66 @@ class _EsriMapSession {
   bool showPoiSheet = false;
 }
 
-class _EsriMapHostState extends State<EsriMap> {
+class _EsriMapHostState extends State<EsriMap> with WidgetsBindingObserver {
   final _session = _EsriMapSession();
   String? _error;
   int _generation = 0;
   bool _resetPending = false;
+  bool _controlsLoaded = false;
+  Timer? _controlsTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    EsriMapConfigService.instance.addListener(_onControlsChanged);
+    unawaited(_prepareControls());
+  }
+
+  Future<void> _prepareControls() async {
+    await EsriMapConfigService.instance.loadRuntimeControls();
+    if (!mounted) return;
+    try {
+      await EsriMapConfigService.instance.fetch();
+    } catch (error) {
+      if (mounted) _error = 'Map configuration could not load. Search is still available below.';
+    }
+    if (mounted) setState(() => _controlsLoaded = true);
+  }
+
+  void _onControlsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _syncControlsTimer() {
+    final active =
+        mounted &&
+        context.read<BottomNavigationBarProvider>().currentIndex == NavigatorConstants.MAP_TAB &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (!active) {
+      _controlsTimer?.cancel();
+      _controlsTimer = null;
+    } else {
+      _controlsTimer ??= Timer.periodic(const Duration(minutes: 5), (_) {
+        if (mounted &&
+            context.read<BottomNavigationBarProvider>().currentIndex == NavigatorConstants.MAP_TAB &&
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+          unawaited(EsriMapConfigService.instance.refreshRemoteControls());
+        }
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _syncControlsTimer();
+
+  @override
+  void dispose() {
+    _controlsTimer?.cancel();
+    EsriMapConfigService.instance.removeListener(_onControlsChanged);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   void _recreateMap() {
     if (!mounted || _resetPending) return;
@@ -1065,14 +1121,16 @@ class _EsriMapHostState extends State<EsriMap> {
   @override
   Widget build(BuildContext context) {
     final generation = _generation;
+    final controls = EsriMapConfigService.instance.runtimeControls;
+    _syncControlsTimer();
     return EsriMapLifecycleHost(
       isActiveTab: context.select<BottomNavigationBarProvider, bool>(
         (navigation) => navigation.currentIndex == NavigatorConstants.MAP_TAB,
       ),
       restartToken: generation,
-      builder: (_) => _resetPending
+      builder: (_) => _resetPending || !_controlsLoaded
           ? const SizedBox.expand()
-          : _error == null
+          : _error == null && controls.mapEnabled
           ? _EsriMapScreen(
               session: _session,
               onFailure: (message) {
@@ -1080,13 +1138,13 @@ class _EsriMapHostState extends State<EsriMap> {
               },
             )
           : EsriMapFallback(
-              message: _error!,
+              message: _error ?? 'Map is currently unavailable. Search is still available below.',
               initialQuery: _session.query,
               initialResults: _fallbackResults,
               search: EsriMapSearchService.fetchSearchResults,
               openExternal: _openExternal,
               onRetry: _recreateMap,
-              isRetryPending: _resetPending,
+              isRetryPending: _resetPending || !controls.mapEnabled,
               onQueryChanged: (query) => _session.query = query,
               onResultsChanged: (results) {
                 _session.searchResults = results;
@@ -1240,6 +1298,8 @@ class _EsriMapState extends State<_EsriMapScreen>
   );
   bool _isDisposed = false;
   bool _isLeavingScreen = false;
+  EsriMapRuntimeControls _controls = EsriMapConfigService.instance.runtimeControls;
+  bool _controlsPendingApplication = false;
 
   // Routing State
   bool _isRouting = false;
@@ -1315,6 +1375,7 @@ class _EsriMapState extends State<_EsriMapScreen>
   @override
   void initState() {
     super.initState();
+    EsriMapConfigService.instance.addListener(_applyRuntimeControls);
     final session = widget.session;
     _searchController.text = session.query;
     _searchResults = session.searchResults.toList();
@@ -1353,6 +1414,7 @@ class _EsriMapState extends State<_EsriMapScreen>
     } else {
       if (_canRunMapWork && !_mapCreated) unawaited(_fetchConfigThenInit());
       if (canUseMapController) {
+        _applyRuntimeControls();
         observeInitialMap(retryFailed: isStartupRetryPending);
         unawaited(_startLocationDisplay());
         for (final key in _layerVisible.keys.where((key) => _layerVisible[key] == true)) {
@@ -1381,6 +1443,7 @@ class _EsriMapState extends State<_EsriMapScreen>
   bool get _canRunMapWork =>
       isMapInitializationLive &&
       !_isLeavingScreen &&
+      _controls.mapEnabled &&
       _startupNavigation?.currentIndex == NavigatorConstants.MAP_TAB &&
       _startupLifecycleState == AppLifecycleState.resumed;
 
@@ -1454,7 +1517,8 @@ class _EsriMapState extends State<_EsriMapScreen>
   void cancelOwnedMapResource(Loadable resource) => resource.cancelLoad();
 
   @override
-  Future<void> startMapLocationSource(SystemLocationDataSource source) => source.start();
+  Future<void> startMapLocationSource(SystemLocationDataSource source) =>
+      _controls.locationTrackingEnabled ? source.start() : Future.value();
 
   @override
   Future<void> stopMapLocationSource(SystemLocationDataSource source) => source.stop();
@@ -1509,16 +1573,19 @@ class _EsriMapState extends State<_EsriMapScreen>
   @override
   bool get isOptionalMapReady => _initialMapReady;
   @override
-  bool get optionalBasemapsEnabled => FeatureFlags.MAP_ALTERNATE_BASEMAPS_ENABLED;
+  bool get optionalBasemapsEnabled => FeatureFlags.MAP_ALTERNATE_BASEMAPS_ENABLED && _controls.alternateBasemapsEnabled;
   @override
-  bool get optionalOperationalLayersEnabled => FeatureFlags.MAP_OPERATIONAL_LAYERS_ENABLED;
+  bool get optionalOperationalLayersEnabled =>
+      FeatureFlags.MAP_OPERATIONAL_LAYERS_ENABLED && _controls.operationalLayersEnabled;
   @override
-  bool isOptionalLayerEnabled(String key) => switch (key) {
-    'tritonTransit' => FeatureFlags.TRANSIT_OPERATIONAL_LAYER_ENABLED,
-    'campusDistricts' => FeatureFlags.DISTRICTS_OPERATIONAL_LAYER_ENABLED,
-    'construction' => FeatureFlags.CONSTRUCTION_OPERATIONAL_LAYER_ENABLED,
-    _ => true,
-  };
+  bool isOptionalLayerEnabled(String key) =>
+      _controls.layerEnabled(key) &&
+      switch (key) {
+        'tritonTransit' => FeatureFlags.TRANSIT_OPERATIONAL_LAYER_ENABLED,
+        'campusDistricts' => FeatureFlags.DISTRICTS_OPERATIONAL_LAYER_ENABLED,
+        'construction' => FeatureFlags.CONSTRUCTION_OPERATIONAL_LAYER_ENABLED,
+        _ => true,
+      };
   @override
   Map<BasemapType, Basemap> get optionalBasemapCache => _basemaps;
   @override
@@ -1705,14 +1772,14 @@ class _EsriMapState extends State<_EsriMapScreen>
     adoptOwnedLocationSource(_locationDataSource);
     _mapViewController.locationDisplay.dataSource = _locationDataSource;
     _mapViewController.locationDisplay.autoPanMode = LocationDisplayAutoPanMode.off;
-    _mapViewController.locationDisplay.showLocation = true;
+    _mapViewController.locationDisplay.showLocation = _controls.locationTrackingEnabled;
   }
 
   @override
   void registerMapListeners(void Function(StreamSubscription<dynamic>) track) {
     track(
       _mapViewController.locationDisplay.onLocationChanged.listen((event) {
-        if (!canUseMapController) return;
+        if (!canUseMapController || !_controls.locationTrackingEnabled) return;
         final pos = event.position;
         final wgs = GeometryEngine.project(pos, outputSpatialReference: SpatialReference.wgs84) as ArcGISPoint?;
         final isValidWgs = wgs != null && !wgs.x.isNaN && !wgs.y.isNaN;
@@ -1774,6 +1841,7 @@ class _EsriMapState extends State<_EsriMapScreen>
 
   @override
   void onMapAttached() {
+    _applyRuntimeControls();
     observeInitialMap(retryFailed: isStartupRetryPending);
     _startLocationDisplay();
   }
@@ -1787,6 +1855,7 @@ class _EsriMapState extends State<_EsriMapScreen>
 
   @override
   void dispose() {
+    EsriMapConfigService.instance.removeListener(_applyRuntimeControls);
     _saveSession();
     _disposeTransitSwatches();
     _isDisposed = true;
@@ -1812,6 +1881,38 @@ class _EsriMapState extends State<_EsriMapScreen>
 
   bool _sessionRestorationStarted = false;
   bool _sessionRestorationFinished = false;
+
+  void _applyRuntimeControls() {
+    final controls = EsriMapConfigService.instance.runtimeControls;
+    if ((_controls.sameAs(controls) && !_controlsPendingApplication) || !isMapInitializationLive) return;
+    _controls = controls;
+    if (!canUseMapController) {
+      _controlsPendingApplication = true;
+      return;
+    }
+    _controlsPendingApplication = false;
+    for (final key in {..._layerInstances.keys, ..._layerVisible.keys, ..._layerLoading.keys}) {
+      if (isOptionalLayerEnabled(key)) continue;
+      _layerVisible[key] = false;
+      _mapPointLoadIds[key] = (_mapPointLoadIds[key] ?? 0) + 1;
+      _mapPointResults.remove(key);
+      if (_activeMapPointLayerKey == key) {
+        _activeMapPointLayerKey = null;
+        _showPoiSheet = false;
+      }
+      releaseOptionalLayers(key);
+      if (key == 'tritonTransit') _disposeTransitSwatches();
+    }
+    if (!optionalBasemapsEnabled && _currentBasemapType != BasemapType.defaultMap) {
+      _map.basemap = _basemaps[BasemapType.defaultMap];
+      _currentBasemapType = BasemapType.defaultMap;
+    }
+    evictUnusedOptionalResources();
+    _plotMapPointResults();
+    _mapViewController.locationDisplay.showLocation = controls.locationTrackingEnabled;
+    if (!controls.locationTrackingEnabled) unawaited(_stopOwnedLocationSource(_locationDataSource));
+    setState(() {});
+  }
 
   void _disposeTransitSwatches() {
     _legendGeneration++;
@@ -1899,7 +2000,7 @@ class _EsriMapState extends State<_EsriMapScreen>
   /// Starts the device location data source.
   Future<void> _startLocationDisplay() async {
     if (!canUseMapController) return;
-    if (!FeatureFlags.MAP_LOCATION_TRACKING_ENABLED) return;
+    if (!FeatureFlags.MAP_LOCATION_TRACKING_ENABLED || !_controls.locationTrackingEnabled) return;
     if (_isStartingLocationDataSource) return;
     _isStartingLocationDataSource = true;
 
@@ -1953,7 +2054,7 @@ class _EsriMapState extends State<_EsriMapScreen>
 
   /// Efficiently fetches device location falling back from fastest to slowest
   Future<(double, double)?> _getDeviceLocationEfficiently() async {
-    if (!canPerformMapActions) return null;
+    if (!canPerformMapActions || !_controls.locationTrackingEnabled) return null;
     _startLocationDisplay();
 
     // 1. Try internal ArcGIS cached position first
@@ -4194,7 +4295,7 @@ class _EsriMapState extends State<_EsriMapScreen>
                 ),
 
               // Bottom-right center-on-me button
-              if (isBottomChromeVisible && _sceneMode == 'default')
+              if (isBottomChromeVisible && _sceneMode == 'default' && _controls.locationTrackingEnabled)
                 ListenableBuilder(
                   key: const Key('esri_location_fab'),
                   listenable: _viewpointDisplay.changes,
@@ -4690,6 +4791,7 @@ class _EsriMapState extends State<_EsriMapScreen>
                   ),
                 ),
                 EsriMapLayersPanel(
+                  runtimeControls: _controls,
                   key: const Key('esri_layers_panel'),
                   config: _config!,
                   currentBasemapType: _currentBasemapType,
