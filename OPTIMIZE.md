@@ -108,10 +108,24 @@ dropping Dart references is not treated as proof of native resource release.
 - Verify that native and GPU memory fall after cleanup. Removing Dart references
   does not guarantee immediate release.
 
-### 5. Reduce work during interaction
+### 5. Reduce work during interaction — DONE
 
-The viewpoint listener in `lib/ui/esrimap/esrimap.dart` currently calls
-screen-level `setState` approximately 30 times per second during viewpoint changes.
+The viewpoint listener now updates independent compass/scale notifiers only when
+their displayed values change. Viewport-dependent lists, location arrows, loading
+positions, and pin semantics update locally; screen-level `setState` is used only
+when recenter flags actually change. GPS cache writes coalesce over two seconds,
+never overlap, and use one Hive `putAll` after rechecking activity.
+
+Native search and POI overlays each display at most 250 markers; full result lists
+remain available, and dense results omit redundant footprint graphics. Detailed
+features/markers and labels have scale cutoffs. SDK refresh intervals (milliseconds)
+refresh existing feature/map-image layers and stop on suspension/removal; the
+replacement timer has been removed.
+
+Validation: 81 map UI/navigation/cache regressions pass, including independent
+chrome rebuilds and GPS batching, failure recovery, and disposal. Analysis passes
+with no errors/new warnings; formatting/diff checks pass. Rendering thresholds and
+marker limits remain provisional pending device performance measurements.
 
 - Update the compass and scale bar independently, and only when their displayed
   values change.
