@@ -2,10 +2,11 @@ import 'package:flutter/widgets.dart';
 
 /// Releases the native screen while hidden; its owner retains user session data.
 class EsriMapLifecycleHost extends StatefulWidget {
-  const EsriMapLifecycleHost({super.key, required this.isActiveTab, required this.builder});
+  const EsriMapLifecycleHost({super.key, required this.isActiveTab, required this.builder, this.restartToken = 0});
 
   final bool isActiveTab;
   final WidgetBuilder builder;
+  final int restartToken;
 
   @override
   State<EsriMapLifecycleHost> createState() => _EsriMapLifecycleHostState();
@@ -26,6 +27,16 @@ class _EsriMapLifecycleHostState extends State<EsriMapLifecycleHost> with Widget
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!mounted || _lifecycle == state) return;
     setState(() => _lifecycle = state);
+  }
+
+  @override
+  void didUpdateWidget(EsriMapLifecycleHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.restartToken == oldWidget.restartToken) return;
+    _releaseForPressure = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _releaseForPressure = false);
+    });
   }
 
   @override

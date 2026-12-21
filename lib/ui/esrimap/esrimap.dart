@@ -37,6 +37,7 @@ import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_s
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_viewport.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_lifecycle_host.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_viewpoint_display.dart';
+import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_fallback.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_callout_content.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/search_prefetch_cache.dart';
 import 'package:flutter/material.dart';
@@ -1025,22 +1026,113 @@ class _EsriMapSession {
 
 class _EsriMapHostState extends State<EsriMap> {
   final _session = _EsriMapSession();
+  String? _error;
+  int _generation = 0;
+  bool _resetPending = false;
+
+  void _recreateMap() {
+    if (!mounted || _resetPending) return;
+    setState(() {
+      _resetPending = true;
+      _generation++;
+      _error = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _resetPending = false);
+    });
+  }
+
+  Future<bool> _openExternal(MapSearchResult result) {
+    if (!result.latitude.isFinite || !result.longitude.isFinite) return Future.value(false);
+    final uri = Theme.of(context).platform == TargetPlatform.iOS
+        ? Uri.https('maps.apple.com', '/', {'ll': '${result.latitude},${result.longitude}', 'q': result.name})
+        : Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': '${result.latitude},${result.longitude}'});
+    return launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  List<MapSearchResult> get _fallbackResults {
+    if (_session.showPoiSheet) {
+      final points = _session.mapPointResults[_session.activeMapPointLayer];
+      if (points != null && points.isNotEmpty) return points;
+    }
+    if (_session.showCategoryList && _session.categoryResults.isNotEmpty) return _session.categoryResults;
+    if (_session.searchResults.isNotEmpty) return _session.searchResults;
+    if (_session.mappedResults.isNotEmpty) return _session.mappedResults;
+    if (_session.categoryResults.isNotEmpty) return _session.categoryResults;
+    return [if (_session.selectedResult != null) _session.selectedResult!];
+  }
 
   @override
-  Widget build(BuildContext context) => EsriMapLifecycleHost(
-    isActiveTab: context.select<BottomNavigationBarProvider, bool>(
-      (navigation) => navigation.currentIndex == NavigatorConstants.MAP_TAB,
-    ),
-    builder: (_) => _EsriMapScreen(session: _session),
-  );
+  Widget build(BuildContext context) {
+    final generation = _generation;
+    return EsriMapLifecycleHost(
+      isActiveTab: context.select<BottomNavigationBarProvider, bool>(
+        (navigation) => navigation.currentIndex == NavigatorConstants.MAP_TAB,
+      ),
+      restartToken: generation,
+      builder: (_) => _resetPending
+          ? const SizedBox.expand()
+          : _error == null
+          ? _EsriMapScreen(
+              session: _session,
+              onFailure: (message) {
+                if (mounted && generation == _generation && !_resetPending) setState(() => _error = message);
+              },
+            )
+          : EsriMapFallback(
+              message: _error!,
+              initialQuery: _session.query,
+              initialResults: _fallbackResults,
+              search: EsriMapSearchService.fetchSearchResults,
+              openExternal: _openExternal,
+              onRetry: _recreateMap,
+              isRetryPending: _resetPending,
+              onQueryChanged: (query) => _session.query = query,
+              onResultsChanged: (results) {
+                _session.searchResults = results;
+                _session.mappedResults = results;
+                _session.showResults = true;
+                _session.category = null;
+                _session.categoryResults = [];
+                _session.showCategoryList = false;
+                _session.showPoiSheet = false;
+                _session.selectedResult = null;
+              },
+            ),
+    );
+  }
 }
 
 class _EsriMapScreen extends StatefulWidget {
-  const _EsriMapScreen({required this.session});
+  const _EsriMapScreen({required this.session, required this.onFailure});
   final _EsriMapSession session;
+  final ValueChanged<String> onFailure;
 
   @override
-  State<_EsriMapScreen> createState() => _EsriMapState();
+  State<_EsriMapScreen> createState() {
+    try {
+      return _EsriMapState();
+    } catch (error) {
+      return _EsriMapConstructionErrorState(error);
+    }
+  }
+}
+
+class _EsriMapConstructionErrorState extends State<_EsriMapScreen> {
+  _EsriMapConstructionErrorState(this.error);
+  final Object error;
+
+  @override
+  void initState() {
+    super.initState();
+    debugPrint('Map controller construction failed: $error');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onFailure('Map could not start. Search is still available below.');
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.expand();
 }
 
 class _EsriMapState extends State<_EsriMapScreen>
@@ -1147,6 +1239,7 @@ class _EsriMapState extends State<_EsriMapScreen>
     onError: (error) => debugPrint('Map location cache: $error'),
   );
   bool _isDisposed = false;
+  bool _isLeavingScreen = false;
 
   // Routing State
   bool _isRouting = false;
@@ -1287,6 +1380,7 @@ class _EsriMapState extends State<_EsriMapScreen>
 
   bool get _canRunMapWork =>
       isMapInitializationLive &&
+      !_isLeavingScreen &&
       _startupNavigation?.currentIndex == NavigatorConstants.MAP_TAB &&
       _startupLifecycleState == AppLifecycleState.resumed;
 
@@ -1403,6 +1497,10 @@ class _EsriMapState extends State<_EsriMapScreen>
     setState(() {});
     notifyStartupRetryStateChanged();
     notifyStartupWaitStateChanged();
+    if (_startupError != null) {
+      _leaveForFallback(_startupError!);
+      return;
+    }
     if (canPerformMapActions && !_sessionRestorationStarted) unawaited(_restoreSession());
   }
 
@@ -1582,6 +1680,12 @@ class _EsriMapState extends State<_EsriMapScreen>
     reportInitialMapFailure(error);
   }
 
+  void _leaveForFallback(String message) {
+    if (_isLeavingScreen || !isMapInitializationLive) return;
+    _isLeavingScreen = true;
+    widget.onFailure(message);
+  }
+
   /// Configures the existing controller, overlays, and location display.
   @override
   void configureMapView() {
@@ -1655,6 +1759,10 @@ class _EsriMapState extends State<_EsriMapScreen>
 
     void updateStartup() {
       if (!canUseMapController) return;
+      if (_initialMapReady && _mapViewController.geoModelError != null) {
+        _leaveForFallback('Map could not display. Search is still available below.');
+        return;
+      }
       pruneOwnedMapResources();
       notifyInitialMapStateChanged();
     }

@@ -135,7 +135,21 @@ marker limits remain provisional pending device performance measurements.
 - Refresh existing layers through supported APIs instead of repeatedly replacing
   them where possible.
 
-### 6. Provide recovery and a usable fallback
+### 6. Provide recovery and a usable fallback — DONE
+
+Recoverable startup/rendering feedback now releases the native screen and shows
+a separate search/list fallback. It retains existing results and offers Apple/
+Google Maps links, with feedback if opening fails. New searches preserve the
+latest query/results for reconstruction and ignore stale or removed-screen results.
+Reload is user-triggered, coalesces repeated requests, and leaves a frame between
+old-screen disposal and reconstruction. Recoverable Dart controller-construction
+errors also reach the fallback; fatal native crashes remain outside Dart recovery.
+
+Validation: 85 map/navigation/cache tests and 50 final focused regressions pass,
+including a 500-result fallback on a small screen, search/external-map failures,
+late completion, and reconstruction ordering without automatic retries. Analysis
+passes with no errors/new warnings; formatting/diff checks pass. Native failure
+and restoration behavior still require device testing.
 
 - On recoverable rendering failures, allow controlled map recreation after
   releasing the old view.

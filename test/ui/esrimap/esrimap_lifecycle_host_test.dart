@@ -34,6 +34,26 @@ class _MapState extends State<_Map> {
 }
 
 void main() {
+  testWidgets('restart removes the old screen for a frame and never repeats automatically', (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final session = _Session()..camera = 'user camera';
+    Widget app(int token) =>
+        EsriMapLifecycleHost(isActiveTab: true, restartToken: token, builder: (_) => _Map(session));
+    await tester.pumpWidget(app(0));
+    expect(session.creations, 1);
+    await tester.pumpWidget(app(1));
+    expect(session.disposals, 1);
+    expect(session.creations, 1);
+    await tester.pump();
+    expect(session.creations, 2);
+    expect(session.camera, 'user camera');
+    await tester.pumpWidget(app(1));
+    await tester.pump(const Duration(seconds: 30));
+    expect(session.creations, 2);
+    expect(session.disposals, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('pressure while frames are paused releases the old screen before resumed reconstruction', (tester) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final session = _Session()..camera = 'user camera';
