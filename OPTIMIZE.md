@@ -12,6 +12,10 @@ its cause or confirm a crash or ANR.
 
 ## Prioritized Changes
 
+`DONE` records an implemented step with passing local regressions and analysis.
+Physical-device crash, rendering, and memory acceptance remains pending until
+the release-validation scenarios can be run on the affected devices.
+
 ### 1. Remove automatic optional-resource preloading — DONE
 
 Automatic optional preloading has been removed from `lib/ui/esrimap/esrimap.dart`.
@@ -50,7 +54,21 @@ registration; physical iOS launch diagnosis remains pending.
 - Avoid competing with Home's startup work and retaining map resources before
   the user needs them.
 
-### 3. Suspend work while the map is hidden
+### 3. Suspend work while the map is hidden — DONE
+
+The visited map host now retains camera, basemap/layer selections, search results,
+and selected-location state while releasing its native screen on hidden-tab or
+non-resumed lifecycle rebuilds. The SDK handles native app-background suspension;
+Flutter frames may stop while paused, so cleanup is not assumed to run immediately.
+Location, controller actions, readiness, and optional work require an active Map
+tab and resumed app; timers and location stop on lifecycle changes. Late config
+completion cannot create a map while suspended, and resume can restart it.
+
+Validation: 73 map UI/navigation tests and 42 final focused lifecycle/startup
+regressions pass, including hidden-screen disposal, session-owner retention,
+recreation, and suspended configuration completion. Analysis passes with nine
+existing warnings/infos; formatting and diff checks pass. Native rendering and
+memory effects require physical-device verification.
 
 - Require both an active map tab and a resumed app before running location
   updates, refresh timers, or optional loads.
@@ -146,7 +164,7 @@ as a hypothesis until iOS evidence identifies the failing phase and mechanism.
 
 ### 2. Distinguish native plugin startup from map-screen startup
 
-There are two relevant Esri startup paths in the current code:
+There were two relevant Esri startup paths in the implementation baseline:
 
 - `ios/Runner/AppDelegate.swift` calls `GeneratedPluginRegistrant.register`,
   which registers `ArcGISMapsPlugin` before the Dart UI runs. In the locally
@@ -156,7 +174,7 @@ There are two relevant Esri startup paths in the current code:
   `Failed to create texture cache`. These are possible paths, not observed crash
   messages. Deferring `EsriMap` cannot prevent plugin registration or the loading
   of linked native frameworks.
-- `lib/ui/navigator/bottom.dart` mounts `EsriMap` alongside Home in an
+- Before general step 2, `lib/ui/navigator/bottom.dart` mounted `EsriMap` alongside Home in an
   `IndexedStack`. Creating `_EsriMapState` immediately constructs the ArcGIS
   controller, graphics overlays, and location source; `initState` fetches map
   configuration. The viewport mounts the native map after one frame even when

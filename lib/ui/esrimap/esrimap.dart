@@ -34,6 +34,7 @@ import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_s
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_search_bar.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_suggestions_panel.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_viewport.dart';
+import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_lifecycle_host.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_callout_content.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/search_prefetch_cache.dart';
 import 'package:flutter/material.dart';
@@ -132,6 +133,7 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   final List<StreamSubscription<dynamic>> _attachmentSubscriptions = [];
 
   bool get isMapInitializationLive;
+  bool get isMapConstructionAllowed => isMapInitializationLive;
   Future<EsriMapConfig> fetchMapConfiguration();
   TBasemap createInitialBasemap(BasemapType type, EsriMapConfig config);
   TMap createInitialMap(TBasemap basemap);
@@ -205,7 +207,7 @@ mixin EsriMapInitialization<TMap, TBasemap> {
     try {
       onMapInitializationStarted();
       final config = await fetchMapConfiguration();
-      if (!isMapInitializationLive) return;
+      if (!isMapConstructionAllowed) return;
       onMapConfigurationReceived(config);
       _initMap(config);
       onMapInitializationSucceeded();
@@ -240,7 +242,7 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   }
 
   void _attachMapIfReady() {
-    if (!isMapInitializationLive || !_viewReady || !_mapCreated || _mapAttached || _attachmentInProgress) return;
+    if (!isMapConstructionAllowed || !_viewReady || !_mapCreated || _mapAttached || _attachmentInProgress) return;
     _attachmentInProgress = true;
     final newSubscriptions = <StreamSubscription<dynamic>>[];
     try {
@@ -960,10 +962,47 @@ class EsriMap extends StatefulWidget {
   const EsriMap({Key? key}) : super(key: key);
 
   @override
-  State<EsriMap> createState() => _EsriMapState();
+  State<EsriMap> createState() => _EsriMapHostState();
 }
 
-class _EsriMapState extends State<EsriMap>
+class _EsriMapSession {
+  Viewpoint? viewpoint;
+  BasemapType basemap = BasemapType.defaultMap;
+  final visibleLayers = <String>{};
+  String query = '';
+  List<MapSearchResult> searchResults = [];
+  List<MapSearchResult> mappedResults = [];
+  List<MapSearchResult> categoryResults = [];
+  MapSearchResult? selectedResult;
+  EsriSearchCategory? category;
+  bool showResults = false;
+  bool showCategoryList = false;
+  final mapPointResults = <String, List<MapSearchResult>>{};
+  String? activeMapPointLayer;
+  bool showPoiSheet = false;
+}
+
+class _EsriMapHostState extends State<EsriMap> {
+  final _session = _EsriMapSession();
+
+  @override
+  Widget build(BuildContext context) => EsriMapLifecycleHost(
+    isActiveTab: context.select<BottomNavigationBarProvider, bool>(
+      (navigation) => navigation.currentIndex == NavigatorConstants.MAP_TAB,
+    ),
+    builder: (_) => _EsriMapScreen(session: _session),
+  );
+}
+
+class _EsriMapScreen extends StatefulWidget {
+  const _EsriMapScreen({required this.session});
+  final _EsriMapSession session;
+
+  @override
+  State<_EsriMapScreen> createState() => _EsriMapState();
+}
+
+class _EsriMapState extends State<_EsriMapScreen>
     with
         AutomaticKeepAliveClientMixin,
         WidgetsBindingObserver,
@@ -1134,6 +1173,20 @@ class _EsriMapState extends State<EsriMap>
   @override
   void initState() {
     super.initState();
+    final session = widget.session;
+    _searchController.text = session.query;
+    _searchResults = session.searchResults.toList();
+    _mappedResults = session.mappedResults.toList();
+    _allCategoryResults = session.categoryResults.toList();
+    _selectedResult = session.selectedResult;
+    _activeCategory = session.category;
+    _showResults = session.showResults;
+    _showCategoryList = session.showCategoryList;
+    _mapPointResults.addAll(session.mapPointResults);
+    _activeMapPointLayerKey = session.activeMapPointLayer;
+    _showPoiSheet = session.showPoiSheet;
+    _mapRotation = session.viewpoint?.rotation ?? 0;
+    _currentScale = session.viewpoint?.targetScale ?? 24000;
     initializeStartupVisibility();
     _fetchConfigThenInit();
     _loadRecentSearches();
@@ -1146,6 +1199,29 @@ class _EsriMapState extends State<EsriMap>
   void didChangeDependencies() {
     super.didChangeDependencies();
     observeStartupNavigation(Provider.of<BottomNavigationBarProvider>(context));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (!isMapInitializationLive) return;
+    if (state != AppLifecycleState.resumed) {
+      for (final timer in _layerTimers.values) {
+        timer.cancel();
+      }
+      _layerTimers.clear();
+      unawaited(_stopOwnedLocationSource(_locationDataSource));
+    } else {
+      if (_canRunMapWork && !_mapCreated) unawaited(_fetchConfigThenInit());
+      if (canUseMapController) {
+        observeInitialMap(retryFailed: isStartupRetryPending);
+        unawaited(_startLocationDisplay());
+        for (final key in _layerVisible.keys.where((key) => _layerVisible[key] == true)) {
+          final entry = _config?.layers[key];
+          if (entry != null) _startLayerRefreshTimer(key, entry);
+        }
+      }
+    }
   }
 
   @override
@@ -1162,6 +1238,17 @@ class _EsriMapState extends State<EsriMap>
 
   @override
   bool get isMapInitializationLive => mounted && !_isDisposed;
+
+  bool get _canRunMapWork =>
+      isMapInitializationLive &&
+      _startupNavigation?.currentIndex == NavigatorConstants.MAP_TAB &&
+      _startupLifecycleState == AppLifecycleState.resumed;
+
+  @override
+  bool get canUseMapController => _canRunMapWork && _mapAttached;
+
+  @override
+  bool get isMapConstructionAllowed => _canRunMapWork;
 
   @override
   bool get hasMapStartupError => _startupError != null;
@@ -1186,7 +1273,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   @override
-  bool get isInitialMapLive => isMapInitializationLive;
+  bool get isInitialMapLive => _canRunMapWork;
 
   @override
   bool get isInitialMapAttached => mapAttachmentComplete;
@@ -1214,7 +1301,7 @@ class _EsriMapState extends State<EsriMap>
   Future<void> retryInitialMapResource(Loadable resource) => loadOwnedMapResource(resource, retry: true);
 
   @override
-  bool get isMapLifecycleLive => isMapInitializationLive;
+  bool get isMapLifecycleLive => _canRunMapWork;
 
   @override
   LoadStatus ownedMapResourceStatus(Loadable resource) => resource.loadStatus;
@@ -1270,10 +1357,11 @@ class _EsriMapState extends State<EsriMap>
     setState(() {});
     notifyStartupRetryStateChanged();
     notifyStartupWaitStateChanged();
+    if (canPerformMapActions && !_sessionRestorationStarted) unawaited(_restoreSession());
   }
 
   @override
-  bool get isOptionalMapLive => isMapInitializationLive;
+  bool get isOptionalMapLive => _canRunMapWork;
   @override
   bool get isOptionalMapReady => _initialMapReady;
   @override
@@ -1311,10 +1399,10 @@ class _EsriMapState extends State<EsriMap>
   @override
   Future<void> loadOptionalBasemap(Basemap basemap) async {
     await _loadOptionalResource(basemap);
-    if (!isMapInitializationLive) return;
+    if (!isOptionalMapLive) return;
     _trackBasemap(basemap);
     for (final layer in [...basemap.baseLayers, ...basemap.referenceLayers]) {
-      if (!isMapInitializationLive) return;
+      if (!isOptionalMapLive) return;
       await _loadOptionalResource(layer);
     }
   }
@@ -1323,7 +1411,7 @@ class _EsriMapState extends State<EsriMap>
   Future<void> loadOptionalLayer(Layer layer) => _loadOptionalResource(layer);
 
   Future<void> _loadOptionalResource(Loadable resource) {
-    if (!isMapInitializationLive) return Future.error(StateError('Map screen has been removed'));
+    if (!isOptionalMapLive) return Future.error(StateError('Map screen is not active'));
     if (resource.loadStatus == LoadStatus.loaded) return Future.value();
     return loadOwnedMapResource(resource, retry: resource.loadStatus == LoadStatus.failedToLoad);
   }
@@ -1406,10 +1494,12 @@ class _EsriMapState extends State<EsriMap>
       yMax: 55.0,
       spatialReference: SpatialReference.wgs84,
     );
-    map.initialViewpoint = Viewpoint.fromCenter(
-      ArcGISPoint(x: -117.2340, y: 32.8801, spatialReference: SpatialReference.wgs84),
-      scale: 24000,
-    );
+    map.initialViewpoint =
+        widget.session.viewpoint ??
+        Viewpoint.fromCenter(
+          ArcGISPoint(x: -117.2340, y: 32.8801, spatialReference: SpatialReference.wgs84),
+          scale: 24000,
+        );
   }
 
   @override
@@ -1475,7 +1565,7 @@ class _EsriMapState extends State<EsriMap>
         final isVpValid = vp != null && mounted;
         if (isVpValid) {
           final scale = vp.targetScale;
-          final centerPoint = vp.targetGeometry as ArcGISPoint?;
+          widget.session.viewpoint = vp;
 
           setState(() {
             _mapRotation = vp.rotation.isNaN ? 0.0 : vp.rotation;
@@ -1516,6 +1606,7 @@ class _EsriMapState extends State<EsriMap>
 
   @override
   void dispose() {
+    _saveSession();
     _isDisposed = true;
     disposeStartupRetry();
     disposeStartupVisibility();
@@ -1535,6 +1626,55 @@ class _EsriMapState extends State<EsriMap>
       timer.cancel();
     }
     super.dispose();
+  }
+
+  bool _sessionRestorationStarted = false;
+  bool _sessionRestorationFinished = false;
+
+  Future<void> _restoreSession() async {
+    _sessionRestorationStarted = true;
+    final session = widget.session;
+    try {
+      if (session.basemap != BasemapType.defaultMap) await selectOptionalBasemap(session.basemap);
+      for (final key in session.visibleLayers.toList()) {
+        if (!canPerformMapActions) return;
+        if (_mapPointResults.containsKey(key)) {
+          _layerVisible[key] = true;
+        } else {
+          await _toggleLayer(key);
+        }
+      }
+      if (!canPerformMapActions) return;
+      _plotResultsOnMap(_mappedResults);
+      _plotMapPointResults();
+      _sessionRestorationFinished = true;
+      setState(() {});
+    } catch (error) {
+      if (isMapInitializationLive) debugPrint('Map session restoration failed: $error');
+    }
+  }
+
+  void _saveSession() {
+    final session = widget.session;
+    if (_sessionRestorationFinished) {
+      session.basemap = _currentBasemapType;
+      session.visibleLayers
+        ..clear()
+        ..addAll(_layerVisible.entries.where((entry) => entry.value).map((entry) => entry.key));
+    }
+    session.query = _searchController.text;
+    session.searchResults = _searchResults.toList();
+    session.mappedResults = _mappedResults.toList();
+    session.categoryResults = _allCategoryResults.toList();
+    session.selectedResult = _selectedResult;
+    session.category = _activeCategory;
+    session.showResults = _showResults;
+    session.showCategoryList = _showCategoryList;
+    session.mapPointResults
+      ..clear()
+      ..addAll(_mapPointResults);
+    session.activeMapPointLayer = _activeMapPointLayerKey;
+    session.showPoiSheet = _showPoiSheet;
   }
 
   // ---------------------------------------------------------------------------
@@ -1574,6 +1714,11 @@ class _EsriMapState extends State<EsriMap>
       }
 
       final source = _locationDataSource;
+      final stopping = _locationStopFutures[source];
+      if (stopping != null) {
+        await stopping;
+        if (!canUseMapController || !identical(source, _locationDataSource)) return;
+      }
       final start = startOwnedLocationSource(source);
       await start.timeout(const Duration(seconds: 5));
       if (!canUseMapController) return;
@@ -1694,7 +1839,7 @@ class _EsriMapState extends State<EsriMap>
   }
 
   /// Toggles visibility of operational layers configured in map settings.
-  void _toggleLayer(String key) async {
+  Future<void> _toggleLayer(String key) async {
     if (!canPerformMapActions) return;
     if (!optionalOperationalLayersEnabled || !isOptionalLayerEnabled(key) || _layerLoading[key] == true) return;
     final entry = _config?.layers[key];

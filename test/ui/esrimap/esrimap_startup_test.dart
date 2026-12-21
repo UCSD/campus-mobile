@@ -46,6 +46,7 @@ class _InitializationProbe with EsriMapInitialization<_FakeMap, _FakeBasemap> {
   int fetches = 0;
   int configurations = 0;
   int successes = 0;
+  bool active = true;
   final requestedBasemaps = <BasemapType>[];
   final candidates = <_FakeMap>[];
   final errors = <Object>[];
@@ -53,6 +54,9 @@ class _InitializationProbe with EsriMapInitialization<_FakeMap, _FakeBasemap> {
 
   @override
   bool get isMapInitializationLive => true;
+
+  @override
+  bool get isMapConstructionAllowed => isMapInitializationLive && active;
 
   @override
   Future<EsriMapConfig> fetchMapConfiguration() {
@@ -1516,6 +1520,23 @@ void main() {
   });
 
   group('Esri map construction', () {
+    test('configuration finishing while suspended creates no map and resume can initialize it', () async {
+      final config = Completer<EsriMapConfig>();
+      final probe = _InitializationProbe(() => config.future);
+      final pending = probe.initializeMap();
+      probe.active = false;
+      probe.notifyMapViewReady();
+      config.complete(_config);
+      await pending;
+      expect(probe.candidates, isEmpty);
+      expect(probe.mapAttached, isFalse);
+      expect(probe.errors, isEmpty);
+      probe.active = true;
+      await probe.initializeMap();
+      expect(probe.candidates, hasLength(1));
+      expect(probe.mapAttached, isTrue);
+    });
+
     test('pending startup requests share one configuration future before any view is ready', () async {
       final config = Completer<EsriMapConfig>();
       final probe = _InitializationProbe(() => config.future);
