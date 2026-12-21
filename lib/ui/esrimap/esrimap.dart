@@ -25,6 +25,7 @@ import 'package:campus_mobile_experimental/core/services/esri_map_services/esrim
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_route_service.dart';
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_search_service.dart';
 import 'package:campus_mobile_experimental/core/utils/esri_map_feature_flags.dart';
+import 'package:campus_mobile_experimental/core/utils/launch_diagnostics.dart';
 import 'package:campus_mobile_experimental/ui/common/app_snack_bar.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_ai_search_sheet.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_category_list_panel.dart';
@@ -1036,6 +1037,7 @@ class _EsriMapHostState extends State<EsriMap> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    LaunchDiagnostics.mark('Map host entered');
     WidgetsBinding.instance.addObserver(this);
     EsriMapConfigService.instance.addListener(_onControlsChanged);
     unawaited(_prepareControls());
@@ -1168,8 +1170,11 @@ class _EsriMapScreen extends StatefulWidget {
 
   @override
   State<_EsriMapScreen> createState() {
+    LaunchDiagnostics.mark('Map screen state creation starting');
     try {
-      return _EsriMapState();
+      final state = _EsriMapState();
+      LaunchDiagnostics.mark('Map screen state created');
+      return state;
     } catch (error) {
       return _EsriMapConstructionErrorState(error);
     }
@@ -1565,7 +1570,10 @@ class _EsriMapState extends State<_EsriMapScreen>
       _leaveForFallback(_startupError!);
       return;
     }
-    if (canPerformMapActions && !_sessionRestorationStarted) unawaited(_restoreSession());
+    if (canPerformMapActions && !_sessionRestorationStarted) {
+      LaunchDiagnostics.mark('Initial map drawing ready');
+      unawaited(_restoreSession());
+    }
   }
 
   @override
@@ -1700,7 +1708,10 @@ class _EsriMapState extends State<_EsriMapScreen>
   }
 
   @override
-  void onMapConfigurationReceived(EsriMapConfig config) => setState(() => _config = config);
+  void onMapConfigurationReceived(EsriMapConfig config) {
+    LaunchDiagnostics.mark('Map configuration ready');
+    setState(() => _config = config);
+  }
 
   @override
   void onMapInitializationFailed(Object error) {
@@ -1750,6 +1761,7 @@ class _EsriMapState extends State<_EsriMapScreen>
   void _leaveForFallback(String message) {
     if (_isLeavingScreen || !isMapInitializationLive) return;
     _isLeavingScreen = true;
+    LaunchDiagnostics.mark('Map fallback requested');
     widget.onFailure(message);
   }
 
@@ -4223,7 +4235,10 @@ class _EsriMapState extends State<_EsriMapScreen>
               buildEsriMapViewport(
                 mapBuilder: (_) => ArcGISMapView(
                   controllerProvider: () => _mapViewController,
-                  onMapViewReady: _onMapViewReady,
+                  onMapViewReady: () {
+                    if (!_viewReady) LaunchDiagnostics.mark('Native map view ready');
+                    _onMapViewReady();
+                  },
                   onTap: _onMapTap,
                 ),
                 sceneIndex: indexedStackIndex,

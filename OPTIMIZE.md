@@ -211,6 +211,18 @@ as a hypothesis until iOS evidence identifies the failing phase and mechanism.
 
 ### 1. Capture the failure before choosing a fix
 
+Instrumentation — DONE: native launch logs bracket plugin registration and the
+Flutter delegate launch. Dart console milestones bracket Firebase, environment,
+Hive/preferences initialization, the first frame, map state creation, native-view
+readiness, initial drawing, and fallback. Startup error reporting checks Firebase
+readiness so an early failure does not cause a second Crashlytics initialization
+error. These logs contain stages/timing rather than user location or search data.
+
+Validation: 48 focused map/cache/lifecycle tests pass; Dart analysis has no errors
+or new warnings, and formatting/diff checks pass. Swift compilation and actual
+iOS crash/termination capture remain PENDING: this workspace is Windows and no
+iPhone report or Mac build host is available. The crash cause is still unknown.
+
 - Record the affected iPhone model, iOS version, app version/build, installation
   source, and whether this is a fresh installation or an upgrade. Reproduce a
   cold launch with the existing app data before changing or reinstalling it.
@@ -235,6 +247,14 @@ as a hypothesis until iOS evidence identifies the failing phase and mechanism.
   the next operation caused the failure.
 
 ### 2. Distinguish native plugin startup from map-screen startup
+
+Local framework inspection — DONE: bundled `Runtimecore` reports version 300.0.0,
+build 4935, and minimum iOS 17, with arm64 device and arm64/x86_64 simulator slices.
+The FFI shim has the same slice types; its generic 0.0.1 bundle version is not an
+SDK build identifier. Inspecting these files does not validate the shipped app's
+embedding, signing, or ABI. Physical iOS comparisons remain PENDING. The preserved
+baseline is commit `85ec2ee10`; first-visit mounting is isolated in `568772998`.
+Native dependency removal is conditional on evidence and has not been performed.
 
 There were two relevant Esri startup paths in the implementation baseline:
 
@@ -282,6 +302,11 @@ launch is not evidence that the eventual map visit is safe.
 
 ### 3. Apply the fix supported by the iOS evidence
 
+General resource/lifecycle/recovery changes are implemented above. An iOS-specific
+SDK, Metal, framework-packaging, or unrelated-startup fix remains PENDING until
+the failing phase is identified. No speculative SDK upgrade or target change was
+made, and first-visit deferral is not recorded as a confirmed iOS crash fix.
+
 - If traces show map creation competing with Home startup or causing a resource
   peak, prioritize first-visit initialization (general step 2). If the same failure
   occurs on the first map visit, fix the operation or SDK issue identified by the
@@ -315,6 +340,10 @@ launch is not evidence that the eventual map visit is safe.
   cannot recover a fatal native crash.
 
 ### 4. Validate launch and the eventual map visit
+
+Physical iOS acceptance — PENDING. Local regressions do not establish native iOS
+stability. Retain this gate before broad release, including standalone release
+launches, first map visits, repeated reconstruction, and process/native/GPU memory.
 
 Use profile builds for investigation and the actual release configuration for
 acceptance, on the affected physical iPhone and representative supported iPhones.
