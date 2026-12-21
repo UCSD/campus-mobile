@@ -33,10 +33,17 @@ This is the first recommended change for the Android rendering/resource
 investigation. For the reported iOS launch failure, follow the diagnostic order
 in the iOS section below.
 
-### 2. Initialize the map only on its first visit
+### 2. Initialize the map only on its first visit — DONE
 
-`lib/ui/navigator/bottom.dart` mounts the map alongside the other tabs in an
-`IndexedStack`.
+`lib/ui/navigator/bottom.dart` now uses `FirstVisitTab` to keep an inert
+placeholder until Map is selected, including an initial Map selection from
+navigation. Later tab switches retain the visited tab's state.
+
+Validation: 55 navigation, startup, and viewport tests pass, including no child
+creation on Home, first-visit creation, initial Map selection, and state retention.
+Targeted analysis passes with one existing info in `bottom.dart`; formatting and
+`git diff --check` pass. This defers map-screen startup, not native plugin
+registration; physical iOS launch diagnosis remains pending.
 
 - Defer native map creation, configuration loading, and location startup until
   the map tab opens.
