@@ -34,6 +34,25 @@ class _MapState extends State<_Map> {
 }
 
 void main() {
+  testWidgets('pressure while frames are paused releases the old screen before resumed reconstruction', (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final session = _Session()..camera = 'user camera';
+    await tester.pumpWidget(EsriMapLifecycleHost(isActiveTab: true, builder: (_) => _Map(session)));
+    tester.binding.handleMemoryPressure();
+    await tester.pump();
+    expect(session.disposals, 0, reason: 'An active map only evicts optional resources.');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleMemoryPressure();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(session.disposals, 1);
+    expect(session.creations, 1, reason: 'The old screen must be removed before a new one mounts.');
+    await tester.pump();
+    expect(session.creations, 2);
+    expect(session.camera, 'user camera');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('hidden tab releases its screen and returning recreates it with the same session', (tester) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final session = _Session();

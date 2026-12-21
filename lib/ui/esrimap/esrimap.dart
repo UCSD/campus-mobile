@@ -707,15 +707,17 @@ mixin EsriMapLifecycleCleanup<TResource, TSource> {
     required TResource Function(TResource) createMap,
     required List<TLayer> Function(TResource) detachLayers,
     required TLayer Function(TResource) createLayer,
+    bool Function()? shouldContinue,
   }) async {
-    if (!_canStartOwnedWork) return [];
+    bool canContinue() => _canStartOwnedWork && (shouldContinue?.call() ?? true);
+    if (!canContinue()) return [];
     await loadOwnedMapResource(portalItem);
-    if (!_canStartOwnedWork) return [];
+    if (!canContinue()) return [];
     if (!isWebMap(portalItem)) return [createLayer(portalItem)];
     final map = createMap(portalItem);
-    if (!_canStartOwnedWork) return [];
+    if (!canContinue()) return [];
     await loadOwnedMapResource(map);
-    if (!_canStartOwnedWork) return [];
+    if (!canContinue()) return [];
     return detachLayers(map);
   }
 }
@@ -727,6 +729,7 @@ mixin EsriMapOptionalLoads<TBasemap, TLayer> {
   final _attachedOptionalLayers = Set<TLayer>.identity();
   int _activeOptionalLoads = 0;
   final _optionalLoadWaiters = <Completer<void>>[];
+  int _optionalResourceEpoch = 0;
   int _basemapSelectionRequest = 0;
   bool get isOptionalMapLive;
   bool get isOptionalMapReady;
@@ -745,9 +748,14 @@ mixin EsriMapOptionalLoads<TBasemap, TLayer> {
   void attachOptionalLayer(TLayer layer);
   void assignOptionalBasemap(BasemapType type, TBasemap basemap);
   void onOptionalMapFailure(String key, Object error, {required bool userInitiated});
+  void releaseOptionalBasemap(TBasemap basemap) {}
+  void detachOptionalLayer(TLayer layer) {}
+  bool isOptionalLayerSelected(String key) => false;
 
-  void _requireOptionalWork() {
-    if (!isOptionalMapLive || !isOptionalMapReady) throw StateError('Map is not available');
+  void _requireOptionalWork({int? epoch}) {
+    if (!isOptionalMapLive || !isOptionalMapReady || (epoch != null && epoch != _optionalResourceEpoch)) {
+      throw StateError('Map is not available');
+    }
   }
 
   Future<TBasemap> _getOptionalBasemap(BasemapType type) {
@@ -766,9 +774,10 @@ mixin EsriMapOptionalLoads<TBasemap, TLayer> {
   }
 
   Future<void> _runOptionalBasemapConstruction(BasemapType type, Completer<TBasemap> attempt) async {
+    final epoch = _optionalResourceEpoch;
     try {
       final basemap = await constructOptionalBasemap(type);
-      _requireOptionalWork();
+      _requireOptionalWork(epoch: epoch);
       optionalBasemapCache[type] = basemap;
       attempt.complete(basemap);
     } catch (error, stack) {
@@ -779,6 +788,7 @@ mixin EsriMapOptionalLoads<TBasemap, TLayer> {
   }
 
   Future<T> _withOptionalLoadSlot<T>(Future<T> Function() load) async {
+    final epoch = _optionalResourceEpoch;
     _requireOptionalWork();
     if (_activeOptionalLoads >= 2) {
       final waiter = Completer<void>();
@@ -788,8 +798,10 @@ mixin EsriMapOptionalLoads<TBasemap, TLayer> {
       _activeOptionalLoads++;
     }
     try {
-      _requireOptionalWork();
-      return await load();
+      _requireOptionalWork(epoch: epoch);
+      final result = await load();
+      _requireOptionalWork(epoch: epoch);
+      return result;
     } finally {
       if (_optionalLoadWaiters.isNotEmpty) {
         _optionalLoadWaiters.removeAt(0).complete();
@@ -823,9 +835,10 @@ mixin EsriMapOptionalLoads<TBasemap, TLayer> {
   }
 
   Future<void> _runOptionalLayerConstruction(String key, Completer<List<TLayer>> attempt) async {
+    final epoch = _optionalResourceEpoch;
     try {
       final layers = await constructOptionalLayers(key);
-      _requireOptionalWork();
+      _requireOptionalWork(epoch: epoch);
       if (layers.isEmpty || layers.any((layer) => layer == null)) {
         throw StateError('Layer $key has no valid operational layers');
       }
@@ -856,6 +869,31 @@ mixin EsriMapOptionalLoads<TBasemap, TLayer> {
     return layers;
   });
 
+  void trimOptionalBasemaps() {
+    for (final type in optionalBasemapCache.keys.toList()) {
+      if (type == BasemapType.defaultMap || type == selectedOptionalBasemap) continue;
+      final basemap = optionalBasemapCache.remove(type);
+      if (basemap != null) releaseOptionalBasemap(basemap);
+    }
+  }
+
+  void releaseOptionalLayers(String key) {
+    for (final layer in optionalLayerCache.remove(key) ?? <TLayer?>[]) {
+      if (layer == null) continue;
+      _attachedOptionalLayers.remove(layer);
+      detachOptionalLayer(layer);
+    }
+  }
+
+  void evictUnusedOptionalResources() {
+    _optionalResourceEpoch++;
+    _basemapSelectionRequest++;
+    trimOptionalBasemaps();
+    for (final key in optionalLayerCache.keys.toList()) {
+      if (!isOptionalLayerSelected(key)) releaseOptionalLayers(key);
+    }
+  }
+
   Future<void> selectOptionalBasemap(BasemapType type) async {
     // Even reselecting the displayed type invalidates an older pending request.
     final request = ++_basemapSelectionRequest;
@@ -865,6 +903,7 @@ mixin EsriMapOptionalLoads<TBasemap, TLayer> {
       final basemap = await _ensureOptionalBasemap(type);
       if (!isOptionalMapLive || request != _basemapSelectionRequest) return;
       assignOptionalBasemap(type, basemap);
+      trimOptionalBasemaps();
     } catch (error) {
       if (isOptionalMapLive && request == _basemapSelectionRequest) {
         onOptionalMapFailure(type.name, error, userInitiated: true);
@@ -1127,6 +1166,7 @@ class _EsriMapState extends State<_EsriMapScreen>
   Map<String, List<dynamic>> _transitRouteLayers = {};
   Map<String, bool> _transitRouteVisibility = {};
   bool _isTransitLegendLoading = false;
+  int _legendGeneration = 0;
 
   // 3D Scene Widgets & Keys
   String _sceneMode = 'default';
@@ -1382,6 +1422,23 @@ class _EsriMapState extends State<_EsriMapScreen>
   @override
   BasemapType get selectedOptionalBasemap => _currentBasemapType;
   @override
+  bool isOptionalLayerSelected(String key) => _layerVisible[key] == true;
+  @override
+  void releaseOptionalBasemap(Basemap basemap) {
+    for (final resource in <Loadable>[basemap, ...basemap.baseLayers, ...basemap.referenceLayers]) {
+      if (resource.loadStatus == LoadStatus.loading) resource.cancelLoad();
+      _ownedMapResources.remove(resource);
+    }
+  }
+
+  @override
+  void detachOptionalLayer(Layer layer) {
+    if (canUseMapController) _map.operationalLayers.remove(layer);
+    if (layer.loadStatus == LoadStatus.loading) layer.cancelLoad();
+    _ownedMapResources.remove(layer);
+  }
+
+  @override
   Future<Basemap> constructOptionalBasemap(BasemapType type) => Future.sync(() => createInitialBasemap(type, _config!));
   @override
   Future<List<Layer?>> constructOptionalLayers(String key) => _buildLayerInstances(key, _config!.layers[key]!);
@@ -1607,6 +1664,7 @@ class _EsriMapState extends State<_EsriMapScreen>
   @override
   void dispose() {
     _saveSession();
+    _disposeTransitSwatches();
     _isDisposed = true;
     disposeStartupRetry();
     disposeStartupVisibility();
@@ -1630,6 +1688,38 @@ class _EsriMapState extends State<_EsriMapScreen>
 
   bool _sessionRestorationStarted = false;
   bool _sessionRestorationFinished = false;
+
+  void _disposeTransitSwatches() {
+    _legendGeneration++;
+    for (final image in _transitLegendSwatches.values.toSet()) {
+      image.dispose();
+    }
+    _transitLegendSwatches.clear();
+    _transitLegend.clear();
+    _transitRouteLayers.clear();
+    _isTransitLegendLoading = false;
+  }
+
+  @override
+  void didHaveMemoryPressure() {
+    if (!canUseMapController) return;
+    evictUnusedOptionalResources();
+    final protected = <Loadable>{...requiredInitialMapResources};
+    for (final layer in _map.operationalLayers.where((layer) => layer.isVisible)) {
+      protected.add(layer);
+    }
+    for (final resource in _ownedMapLoads.keys.toList()) {
+      if (protected.contains(resource)) continue;
+      try {
+        if (resource.loadStatus == LoadStatus.loading) resource.cancelLoad();
+      } catch (error) {
+        logMapCleanupFailure(error);
+      }
+    }
+    _disposeTransitSwatches();
+    PaintingBinding.instance.imageCache.clear();
+    setState(() => _showTransitLegendPanel = false);
+  }
 
   Future<void> _restoreSession() async {
     _sessionRestorationStarted = true;
@@ -1856,10 +1946,8 @@ class _EsriMapState extends State<_EsriMapScreen>
       _layerTimers[key]?.cancel();
       _layerTimers.remove(key);
 
-      // Hide layers instead of destroying them to cache their loaded state
-      for (final layer in _layerInstances[key] ?? []) {
-        if (layer != null) layer.isVisible = false;
-      }
+      releaseOptionalLayers(key);
+      if (key == 'tritonTransit') _disposeTransitSwatches();
 
       setState(() {
         _layerVisible[key] = false;
@@ -2019,19 +2107,23 @@ class _EsriMapState extends State<_EsriMapScreen>
     if (!canPerformMapActions) return;
     if (_transitLegend.isNotEmpty) return;
     if (mounted) setState(() => _isTransitLegendLoading = true);
+    final generation = _legendGeneration;
+    bool isCurrent() => canPerformMapActions && generation == _legendGeneration;
+    final swatches = <String, ui.Image>{};
+    var adoptedSwatches = false;
 
     try {
       final uniqueInfosMap = <String, LegendInfo>{};
       final routeLayers = <String, List<dynamic>>{};
 
       Future<void> processContent(dynamic content) async {
-        if (!canPerformMapActions) return;
+        if (!isCurrent()) return;
         if (content is Loadable) {
           try {
             await loadOwnedMapResource(content as Loadable);
           } catch (_) {}
         }
-        if (!canPerformMapActions) return;
+        if (!isCurrent()) return;
 
         bool processedSublayers = false;
 
@@ -2065,7 +2157,7 @@ class _EsriMapState extends State<_EsriMapScreen>
         if (!processedSublayers && content is LayerContent) {
           try {
             final layerInfos = await content.fetchLegendInfos();
-            if (!canPerformMapActions) return;
+            if (!isCurrent()) return;
             for (final info in layerInfos) {
               String name = info.name.trim();
               if (name.isEmpty) continue;
@@ -2081,35 +2173,51 @@ class _EsriMapState extends State<_EsriMapScreen>
 
       for (final layer in instances.whereType<Layer>()) {
         await processContent(layer);
-        if (!canPerformMapActions) return;
+        if (!isCurrent()) return;
       }
 
       final uniqueInfos = uniqueInfosMap.values.toList();
 
-      final swatches = <String, ui.Image>{};
       for (final info in uniqueInfos) {
-        if (!canPerformMapActions) return;
+        if (!isCurrent()) return;
         final swatchImage = await info.symbol?.createSwatch(screenScale: 2.0);
-        if (!canPerformMapActions) return;
-        if (swatchImage != null) swatches[info.name] = await swatchImage.toImage();
+        if (!isCurrent()) return;
+        if (swatchImage != null) {
+          final image = await swatchImage.toImage();
+          if (!isCurrent()) {
+            image.dispose();
+            return;
+          }
+          swatches[info.name] = image;
+        }
       }
 
-      if (canPerformMapActions) {
+      if (isCurrent()) {
+        for (final image in _transitLegendSwatches.values.toSet()) {
+          image.dispose();
+        }
         setState(() {
           _transitLegend = uniqueInfos.where((info) => swatches.containsKey(info.name)).toList();
           _transitLegendSwatches = swatches;
           _transitRouteLayers = routeLayers;
           _transitRouteVisibility = {for (var info in _transitLegend) info.name: true};
         });
+        adoptedSwatches = true;
       }
     } catch (e) {
       debugPrint('Failed to fetch transit legend: $e');
     } finally {
-      if (canPerformMapActions) setState(() => _isTransitLegendLoading = false);
+      if (!adoptedSwatches) {
+        for (final image in swatches.values.toSet()) {
+          image.dispose();
+        }
+      }
+      if (isCurrent()) setState(() => _isTransitLegendLoading = false);
     }
   }
 
   Future<List<Layer?>> _buildLayerInstances(String key, LayerEntry entry) async {
+    final optionalEpoch = _optionalResourceEpoch;
     if (!canUseMapController) return [];
     // Intercept specific layers to forcefully inject vector sublayers, bypassing
     // the remote backend config which still requests slow MapImageLayers.
@@ -2155,6 +2263,7 @@ class _EsriMapState extends State<_EsriMapScreen>
       if (portalUrl != null) {
         final portalItem = PortalItem.withPortalAndItemId(portal: Portal(Uri.parse(portalUrl)), itemId: entry.itemId!);
         return await buildOwnedPortalLayers<Layer>(
+          shouldContinue: () => _canRunMapWork && optionalEpoch == _optionalResourceEpoch,
           portalItem: portalItem,
           isWebMap: (item) => (item as PortalItem).type == PortalItemType.webMap,
           createMap: (item) => ArcGISMap.withItem(item as PortalItem),
@@ -4336,12 +4445,15 @@ class _EsriMapState extends State<_EsriMapScreen>
                       child: EsriMapLeftFabCluster(
                         isDark: isDark,
                         isTransitPanelOpen: _showTransitLegendPanel,
-                        onTransitPressed: () => performMapAction(
-                          () => setState(() {
+                        onTransitPressed: () => performMapAction(() {
+                          setState(() {
                             _showLayersPanel = false;
                             _showTransitLegendPanel = !_showTransitLegendPanel;
-                          }),
-                        ),
+                          });
+                          if (_showTransitLegendPanel && _layerVisible['tritonTransit'] == true) {
+                            unawaited(_fetchTransitLegendInfos(_layerInstances['tritonTransit'] ?? []));
+                          }
+                        }),
                       ),
                     ),
                   ),

@@ -577,6 +577,9 @@ class _OptionalProbe extends _LifecycleProbe with EsriMapOptionalLoads<_FakeStar
   final addedLayers = <_FakeStartupResource>[];
   final selections = <BasemapType>[];
   final optionalErrors = <String>[];
+  final releasedBasemaps = <_FakeStartupResource>[];
+  final detachedLayers = <_FakeStartupResource>[];
+  final selectedLayers = <String>{};
   final retries = <_FakeStartupResource>[];
   final retryAttempts = <_FakeStartupResource, Completer<void>>{};
   final basemapFactories = <BasemapType, Future<_FakeStartupResource> Function()>{};
@@ -601,6 +604,12 @@ class _OptionalProbe extends _LifecycleProbe with EsriMapOptionalLoads<_FakeStar
   Map<String, List<_FakeStartupResource?>> get optionalLayerCache => layerCache;
   @override
   BasemapType get selectedOptionalBasemap => selected;
+  @override
+  void releaseOptionalBasemap(_FakeStartupResource basemap) => releasedBasemaps.add(basemap);
+  @override
+  void detachOptionalLayer(_FakeStartupResource layer) => detachedLayers.add(layer);
+  @override
+  bool isOptionalLayerSelected(String key) => selectedLayers.contains(key);
   @override
   Future<_FakeStartupResource> constructOptionalBasemap(BasemapType type) {
     constructions.add(type.name);
@@ -649,6 +658,49 @@ class _OptionalProbe extends _LifecycleProbe with EsriMapOptionalLoads<_FakeStar
 
 void main() {
   group('Esri optional loads', () {
+    test('basemap switching retains only default and current, and disabled layers detach and reload', () async {
+      final probe = _OptionalProbe()..ready = true;
+      final base = _FakeStartupResource('default')..status = LoadStatus.loaded;
+      probe.basemapCache[BasemapType.defaultMap] = base;
+      for (final type in [BasemapType.light, BasemapType.dark, BasemapType.satellite]) {
+        final resource = _FakeStartupResource(type.name)..status = LoadStatus.loaded;
+        probe.basemapCache[type] = resource;
+        await probe.selectOptionalBasemap(type);
+        expect(probe.basemapCache.keys, unorderedEquals([BasemapType.defaultMap, type]));
+      }
+      expect(probe.releasedBasemaps.map((resource) => resource.name), ['light', 'dark']);
+      final layer = _FakeStartupResource('transit')..status = LoadStatus.loaded;
+      probe.layerFactories['transit'] = () async => [layer];
+      await probe.ensureOptionalLayers('transit');
+      probe.releaseOptionalLayers('transit');
+      expect(probe.detachedLayers, [layer]);
+      expect(probe.layerCache, isEmpty);
+      await probe.ensureOptionalLayers('transit');
+      expect(probe.addedLayers, [layer, layer]);
+    });
+
+    test('pressure preserves visible layers and invalidates late optional construction', () async {
+      final probe = _OptionalProbe()..ready = true;
+      final visible = _FakeStartupResource('visible')..status = LoadStatus.loaded;
+      final hidden = _FakeStartupResource('hidden')..status = LoadStatus.loaded;
+      probe.layerCache.addAll({
+        'visible': [visible],
+        'hidden': [hidden],
+      });
+      probe.selectedLayers.add('visible');
+      final construction = Completer<List<_FakeStartupResource?>>();
+      probe.layerFactories['late'] = () => construction.future;
+      final pending = probe.ensureOptionalLayers('late');
+      final error = expectLater(pending, throwsStateError);
+      await _flushStartupCompletions();
+      probe.evictUnusedOptionalResources();
+      construction.complete([_FakeStartupResource('late')]);
+      await error;
+      expect(probe.layerCache.keys, ['visible']);
+      expect(probe.detachedLayers, [hidden]);
+      expect(probe.addedLayers, isEmpty);
+    });
+
     test('readiness alone does not construct optional resources and disabled selections do no work', () async {
       final probe = _OptionalProbe()..ready = true;
       await _flushStartupCompletions();
@@ -843,6 +895,31 @@ void main() {
     });
   });
   group('Esri owned lifecycle cleanup', () {
+    test('invalidated portal work cannot construct a native map or layer after its load completes', () async {
+      final probe = _LifecycleProbe();
+      var allowed = true;
+      final portal = _FakeStartupResource('portal');
+      var constructions = 0;
+      final pending = probe.buildOwnedPortalLayers<_FakeStartupResource>(
+        portalItem: portal,
+        shouldContinue: () => allowed,
+        isWebMap: (_) => true,
+        createMap: (_) {
+          constructions++;
+          return _FakeStartupResource('temporary map');
+        },
+        detachLayers: (_) => [],
+        createLayer: (_) {
+          constructions++;
+          return _FakeStartupResource('layer');
+        },
+      );
+      allowed = false;
+      portal.succeed();
+      expect(await pending, isEmpty);
+      expect(constructions, 0);
+    });
+
     test('pending owned loads share attempts, settled loads leave tracking, and disposal cancels once', () async {
       final probe = _LifecycleProbe();
       final pending = _FakeStartupResource('pending map');

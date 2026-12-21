@@ -81,7 +81,22 @@ memory effects require physical-device verification.
 `IndexedStack`, `Offstage`, and `TickerMode` alone do not guarantee that native
 graphics work stops. Measure the effect of the chosen lifecycle strategy.
 
-### 4. Bound retained resources and handle memory pressure
+### 4. Bound retained resources and handle memory pressure — DONE
+
+Basemap switching retains Default and the selected basemap (a provisional
+two-entry limit). Disabled operational layers detach and drop their cache entries.
+Legend swatches are explicitly disposed on eviction/removal, with generation
+checks and cleanup for late image conversion. Pressure evicts unused optional
+resources, cancels unprotected optional loads, and invalidates queued/portal work.
+A hidden or paused host releases its old screen before resumed reconstruction;
+camera and selections remain in its session. Flutter's memory-pressure callback
+is used on both mobile platforms.
+
+Validation: 46 startup/lifecycle regressions pass, including retention bounds,
+disabled-layer reloading, stale construction, portal invalidation, and paused-frame
+release ordering. Analysis has no errors or new warnings; formatting/diff checks
+pass. The cache limit and native/GPU memory reduction require device measurement;
+dropping Dart references is not treated as proof of native resource release.
 
 - Keep the current basemap and a small cache whose size is established by device
   measurements.

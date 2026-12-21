@@ -13,6 +13,7 @@ class EsriMapLifecycleHost extends StatefulWidget {
 
 class _EsriMapLifecycleHostState extends State<EsriMapLifecycleHost> with WidgetsBindingObserver {
   AppLifecycleState? _lifecycle;
+  bool _releaseForPressure = false;
 
   @override
   void initState() {
@@ -34,6 +35,17 @@ class _EsriMapLifecycleHostState extends State<EsriMapLifecycleHost> with Widget
   }
 
   @override
+  void didHaveMemoryPressure() {
+    if (!mounted || _releaseForPressure || (widget.isActiveTab && _lifecycle == AppLifecycleState.resumed)) return;
+    setState(() => _releaseForPressure = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _releaseForPressure = false);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) =>
-      widget.isActiveTab && _lifecycle == AppLifecycleState.resumed ? widget.builder(context) : const SizedBox.expand();
+      !_releaseForPressure && widget.isActiveTab && _lifecycle == AppLifecycleState.resumed
+      ? widget.builder(context)
+      : const SizedBox.expand();
 }
