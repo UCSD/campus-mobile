@@ -7,6 +7,7 @@ import 'package:campus_mobile_experimental/ui/home/home.dart';
 // import 'package:campus_mobile_experimental/ui/map/map.dart' as prefix0;
 import 'package:campus_mobile_experimental/ui/esrimap/esrimap.dart';
 import 'package:campus_mobile_experimental/ui/navigator/top.dart';
+import 'package:campus_mobile_experimental/ui/navigator/first_visit_tab.dart';
 import 'package:campus_mobile_experimental/ui/notifications/notifications_list_view.dart';
 import 'package:campus_mobile_experimental/ui/profile/profile.dart';
 import 'package:flutter/material.dart';
@@ -30,11 +31,15 @@ class BottomTabBar extends StatefulWidget {
 }
 
 class _BottomTabBarState extends State<BottomTabBar> {
-  var currentTab = [Home(), EsriMap(), AIAssistantTab(), NotificationsListView(), Profile()];
+  var currentTab = [Home(), const SizedBox.expand(), AIAssistantTab(), NotificationsListView(), Profile()];
 
   @override
   Widget build(BuildContext context) {
     var provider = Provider.of<BottomNavigationBarProvider>(context);
+    currentTab[NavigatorConstants.MAP_TAB] = FirstVisitTab(
+      isActive: provider.currentIndex == NavigatorConstants.MAP_TAB,
+      builder: (_) => const EsriMap(),
+    );
     final theme = Theme.of(context);
     final bool isAssistantTab = provider.currentIndex == NavigatorConstants.AI_ASSISTANT_TAB;
 

@@ -7,10 +7,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _assetPath = EsriMapConfigService.ASSET_FALLBACK_PATH;
 
-String _configJson(String label) => jsonEncode({
+String _configJson(String label, {Map<String, dynamic>? controls}) => jsonEncode({
   'portals': <String, String>{},
   'serviceUrls': <String, String>{},
   'basemaps': {
@@ -18,7 +19,7 @@ String _configJson(String label) => jsonEncode({
   },
   'layers': <String, Object>{},
   'scenes': <String, Object>{},
-  'features': {'aiSearch': false, 'scenes': false},
+  'features': {'aiSearch': false, 'scenes': false, if (controls != null) 'mapControls': controls},
   'searchCategories': <Object>[],
 });
 
@@ -35,6 +36,7 @@ void main() {
   late int remoteRequests;
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     rootBundle.evict(_assetPath);
     service = EsriMapConfigService.forTesting();
     assetReads = 0;
@@ -63,6 +65,62 @@ void main() {
   });
 
   group('EsriMapConfigService retry', () {
+    test(
+      'cached disable controls survive offline startup before map creation',
+      () => http.runWithClient(() async {
+        SharedPreferences.setMockInitialValues({
+          'esri_map_runtime_controls': jsonEncode({
+            'mapEnabled': false,
+            'layers': {'construction': false},
+          }),
+        });
+        await service.loadRuntimeControls();
+        expect(service.runtimeControls.mapEnabled, isFalse);
+        await service.fetch();
+        await service.refreshRemoteControls();
+        expect(service.runtimeControls.mapEnabled, isFalse);
+        expect(service.runtimeControls.layerEnabled('construction'), isFalse);
+        expect(assetReads, 1);
+      }, () => client),
+    );
+
+    test(
+      'remote controls publish, persist, and reject malformed updates without losing the last valid state',
+      () => http.runWithClient(() async {
+        await service.loadRuntimeControls();
+        var changes = 0;
+        service.addListener(() => changes++);
+        remoteResponse = () async => http.Response(
+          _configJson(
+            'Disabled remotely',
+            controls: {
+              'mapEnabled': false,
+              'alternateBasemapsEnabled': false,
+              'locationTrackingEnabled': false,
+              'layers': {'construction': false},
+            },
+          ),
+          200,
+        );
+        await service.fetch();
+        await service.refreshRemoteControls();
+        expect(changes, 1);
+        expect(service.runtimeControls.mapEnabled, isFalse);
+        expect(service.runtimeControls.alternateBasemapsEnabled, isFalse);
+        expect((await service.fetch()).basemaps['defaultMap']!.label, 'Disabled remotely');
+        final restarted = EsriMapConfigService.forTesting();
+        await restarted.loadRuntimeControls();
+        expect(restarted.runtimeControls.mapEnabled, isFalse);
+        expect(restarted.runtimeControls.layerEnabled('construction'), isFalse);
+        remoteResponse = () async => http.Response(_configJson('Malformed', controls: {'mapEnabled': 'true'}), 200);
+        await service.refreshRemoteControls();
+        expect(changes, 1);
+        expect(service.runtimeControls.mapEnabled, isFalse);
+        expect(service.cached!.basemaps['defaultMap']!.label, 'Disabled remotely');
+        expect(assetReads, 1);
+      }, () => client),
+    );
+
     test(
       'missing asset can be read again after the failed fetch',
       () => http.runWithClient(() async {

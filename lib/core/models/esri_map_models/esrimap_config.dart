@@ -4,6 +4,8 @@
 ///              including portals, basemaps, operational layers, scenes, and feature flags.
 /// ============================================================================
 
+import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_runtime_controls.dart';
+
 /// Specification for a base map layer.
 class BaseLayerSpec {
   /// Layer type identifier ('arcgisTiled', 'arcgisVectorTiled', 'arcgisMapImage').
@@ -294,13 +296,21 @@ class FeaturesConfig {
 
   /// Whether 3D scene modes are enabled.
   final bool scenes;
+  final EsriMapRuntimeControls mapControls;
 
   /// Constructs a [FeaturesConfig] instance.
-  const FeaturesConfig({required this.aiSearch, required this.scenes});
+  const FeaturesConfig({
+    required this.aiSearch,
+    required this.scenes,
+    this.mapControls = const EsriMapRuntimeControls(),
+  });
 
   /// Factory constructor to deserialize [FeaturesConfig] from a JSON map.
-  factory FeaturesConfig.fromJson(Map<String, dynamic> json) =>
-      FeaturesConfig(aiSearch: json['aiSearch'] as bool? ?? false, scenes: json['scenes'] as bool? ?? false);
+  factory FeaturesConfig.fromJson(Map<String, dynamic> json) => FeaturesConfig(
+    aiSearch: json['aiSearch'] as bool? ?? false,
+    scenes: json['scenes'] as bool? ?? false,
+    mapControls: EsriMapRuntimeControls.fromJson((json['mapControls'] as Map<String, dynamic>?) ?? {}),
+  );
 }
 
 /// Configuration structure for a search category quick-filter chip.
