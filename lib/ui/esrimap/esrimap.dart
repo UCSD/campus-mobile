@@ -26,6 +26,7 @@ import 'package:campus_mobile_experimental/core/services/esri_map_services/esrim
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_search_service.dart';
 import 'package:campus_mobile_experimental/core/utils/esri_map_feature_flags.dart';
 import 'package:campus_mobile_experimental/core/utils/launch_diagnostics.dart';
+import 'package:campus_mobile_experimental/core/utils/esri_map_selection.dart';
 import 'package:campus_mobile_experimental/ui/common/app_snack_bar.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_ai_search_sheet.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_category_list_panel.dart';
@@ -1024,6 +1025,20 @@ class _EsriMapSession {
   final mapPointResults = <String, List<MapSearchResult>>{};
   String? activeMapPointLayer;
   bool showPoiSheet = false;
+  String fromText = '';
+  String toText = '';
+  (double, double)? fromLatLng;
+  MapSearchResult? routeDestination;
+  String travelMode = 'Walking';
+  bool showRouteFields = false;
+  String? activeRouteField;
+  bool hasRoute = false;
+  bool routeFailed = false;
+  bool routePending = false;
+  double routeMinutes = 0;
+  List<DirectionManeuver> maneuvers = [];
+  List<({Geometry? geometry, ArcGISSymbol? symbol})> routeGraphics = [];
+  Map<String, bool> transitRoutes = {};
 }
 
 class _EsriMapHostState extends State<EsriMap> with WidgetsBindingObserver {
@@ -1149,6 +1164,11 @@ class _EsriMapHostState extends State<EsriMap> with WidgetsBindingObserver {
               isRetryPending: _resetPending || !controls.mapEnabled,
               onQueryChanged: (query) => _session.query = query,
               onResultsChanged: (results) {
+                _session.routeGraphics.clear();
+                _session.hasRoute = false;
+                _session.routeFailed = false;
+                _session.routePending = false;
+                _session.showRouteFields = false;
                 _session.searchResults = results;
                 _session.mappedResults = results;
                 _session.showResults = true;
@@ -1393,6 +1413,18 @@ class _EsriMapState extends State<_EsriMapScreen>
     _mapPointResults.addAll(session.mapPointResults);
     _activeMapPointLayerKey = session.activeMapPointLayer;
     _showPoiSheet = session.showPoiSheet;
+    _fromController.text = session.fromText;
+    _toController.text = session.toText;
+    _fromLatLng = session.fromLatLng;
+    _routeDestination = session.routeDestination;
+    _travelMode = session.travelMode;
+    _showRouteFields = session.showRouteFields;
+    _activeRouteField = session.activeRouteField;
+    _hasRoute = session.hasRoute && !session.routePending && session.routeGraphics.isNotEmpty;
+    _routeFailed = session.routeFailed || session.routePending;
+    _routeTravelTimeMinutes = session.routeMinutes;
+    _routeManeuvers = session.maneuvers.toList();
+    _transitRouteVisibility.addAll(session.transitRoutes);
     _mapRotation = session.viewpoint?.rotation ?? 0;
     _currentScale = session.viewpoint?.targetScale ?? 24000;
     initializeStartupVisibility();
@@ -1972,8 +2004,15 @@ class _EsriMapState extends State<_EsriMapScreen>
         }
       }
       if (!canPerformMapActions) return;
-      _plotResultsOnMap(_mappedResults);
+      _plotResultsOnMap(
+        session.routeGraphics.isEmpty ? prioritizeMapSelection(_mappedResults, _selectedResult) : _mappedResults,
+      );
       _plotMapPointResults();
+      if (!_isRouting && _routeGraphicsOverlay.graphics.isEmpty) {
+        for (final graphic in session.routeGraphics) {
+          _routeGraphicsOverlay.graphics.add(Graphic(geometry: graphic.geometry, symbol: graphic.symbol));
+        }
+      }
       _sessionRestorationFinished = true;
       setState(() {});
     } catch (error) {
@@ -2002,6 +2041,26 @@ class _EsriMapState extends State<_EsriMapScreen>
       ..addAll(_mapPointResults);
     session.activeMapPointLayer = _activeMapPointLayerKey;
     session.showPoiSheet = _showPoiSheet;
+    session.fromText = _fromController.text;
+    session.toText = _toController.text;
+    session.fromLatLng = _fromLatLng;
+    session.routeDestination = _routeDestination;
+    session.travelMode = _travelMode;
+    session.showRouteFields = _showRouteFields;
+    session.activeRouteField = _activeRouteField;
+    session.hasRoute = _hasRoute;
+    session.routeFailed = _routeFailed;
+    session.routePending = _isRouting;
+    session.routeMinutes = _routeTravelTimeMinutes;
+    session.maneuvers = _routeManeuvers.toList();
+    session.transitRoutes = Map.of(_transitRouteVisibility);
+    if (_isRouting || (!_hasRoute && !_routeFailed)) {
+      session.routeGraphics.clear();
+    } else if (_routeGraphicsOverlay.graphics.isNotEmpty) {
+      session.routeGraphics = _routeGraphicsOverlay.graphics
+          .map((graphic) => (geometry: graphic.geometry, symbol: graphic.symbol))
+          .toList();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -2076,13 +2135,13 @@ class _EsriMapState extends State<_EsriMapScreen>
     // 2. Try Fallback to Geolocator last known position
     try {
       final lastKnown = await Geolocator.getLastKnownPosition();
-      if (!canPerformMapActions) return null;
+      if (!canPerformMapActions || !_controls.locationTrackingEnabled) return null;
       if (lastKnown != null) return (lastKnown.latitude, lastKnown.longitude);
     } catch (_) {}
 
     // 3. Try Hive cached location
     final hiveLocation = await _loadLocationFromHive();
-    if (!canPerformMapActions) return null;
+    if (!canPerformMapActions || !_controls.locationTrackingEnabled) return null;
     if (hiveLocation != null) return hiveLocation;
 
     // 4. Fallback to a fresh fetch
@@ -2090,7 +2149,7 @@ class _EsriMapState extends State<_EsriMapScreen>
       final pos = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(timeLimit: Duration(seconds: 5)),
       );
-      if (!canPerformMapActions) return null;
+      if (!canPerformMapActions || !_controls.locationTrackingEnabled) return null;
       return (pos.latitude, pos.longitude);
     } catch (_) {}
 
@@ -2106,6 +2165,9 @@ class _EsriMapState extends State<_EsriMapScreen>
   /// Switches between 2D map view and 3D portal scene views.
   void _setSceneMode(String key) {
     if (!canPerformMapActions) return;
+    if (key != 'default' && (!FeatureFlags.MAP_SCENES_ENABLED || !_controls.scenesEnabled)) return;
+    if (key == 'building3d' && !FeatureFlags.THREE_DIMENSIONAL_SCENE_ENABLED) return;
+    if (key == 'droneView' && !FeatureFlags.DRONE_VIEW_SCENE_ENABLED) return;
     final isSameMode = key == _sceneMode;
     if (isSameMode) return;
     setState(() {
@@ -2277,7 +2339,10 @@ class _EsriMapState extends State<_EsriMapScreen>
     setState(() {
       _transitRouteVisibility[routeName] = isVisible;
     });
+    _applyTransitRouteVisibility(routeName, isVisible);
+  }
 
+  void _applyTransitRouteVisibility(String routeName, bool isVisible) {
     final layers = _transitRouteLayers[routeName] ?? [];
     for (final layer in layers) {
       final allRoutesForLayer = _transitRouteLayers.entries
@@ -2434,9 +2499,14 @@ class _EsriMapState extends State<_EsriMapScreen>
           _transitLegend = uniqueInfos.where((info) => swatches.containsKey(info.name)).toList();
           _transitLegendSwatches = swatches;
           _transitRouteLayers = routeLayers;
-          _transitRouteVisibility = {for (var info in _transitLegend) info.name: true};
+          _transitRouteVisibility = {
+            for (var info in _transitLegend) info.name: _transitRouteVisibility[info.name] ?? true,
+          };
         });
         adoptedSwatches = true;
+        for (final entry in _transitRouteVisibility.entries) {
+          if (!entry.value) _applyTransitRouteVisibility(entry.key, false);
+        }
       }
     } catch (e) {
       debugPrint('Failed to fetch transit legend: $e');
@@ -3333,12 +3403,13 @@ class _EsriMapState extends State<_EsriMapScreen>
   void _selectResultFromList(MapSearchResult result) {
     if (!canPerformMapActions) return;
     final index = _mappedResults.indexOf(result);
-    var isOutOfBounds = index < 0 || index >= _graphicsOverlay.graphics.length;
-    if (isOutOfBounds) {
-      _selectResultFromPin(result);
-      return;
+    for (final graphic in _graphicsOverlay.graphics) {
+      if (index >= 0 && graphic.attributes['resultIndex'] == index && graphic.geometry is ArcGISPoint) {
+        _handlePinTap(result, graphic);
+        return;
+      }
     }
-    _handlePinTap(result, _graphicsOverlay.graphics[index]);
+    _selectResultFromPin(result);
   }
 
   void _selectResultFromPin(MapSearchResult result, {bool updateSearchText = true}) {
@@ -3573,6 +3644,7 @@ class _EsriMapState extends State<_EsriMapScreen>
     _routeGraphicsOverlay.graphics.clear();
     setState(() {
       _hasRoute = false;
+      widget.session.routeGraphics.clear();
       _routeFailed = false;
       _travelMode = 'Walking';
       _routeTravelTimeMinutes = 0;
@@ -3601,6 +3673,7 @@ class _EsriMapState extends State<_EsriMapScreen>
     _cancelPendingSearch();
     _dismissCallout();
     _routeGraphicsOverlay.graphics.clear();
+    widget.session.routeGraphics.clear();
     final destination = _selectedResult;
     final isDestinationNotNull = destination != null;
     if (isDestinationNotNull) {

@@ -158,6 +158,20 @@ and restoration behavior still require device testing.
   external maps app.
 - Keep navigation and error feedback usable when map loading fails.
 
+Restoration follow-up — DONE: reconstruction now retains route fields, completed
+route geometry/symbol values, travel details, and transit visibility choices.
+Pending routes become retryable failure state rather than restarting automatically.
+Selected search locations stay within the marker budget while the full result list
+remains available. List selection resolves pins by result metadata so footprint
+graphics cannot shift the selected pin. New fallback searches clear old routes.
+These values do not retain the old native view, controller, or graphics overlays.
+
+Validation: 95 focused map/navigation/config/cache/selection tests pass. Two added
+selection tests cover a selection beyond the marker limit and matching-result
+replacement. Targeted analysis reports the same nine existing warnings/infos and
+no errors; formatting and diff checks pass. Completed-route and transit-layer
+restoration were reviewed in code and still require native-device acceptance.
+
 A Dart timeout or `try/catch` cannot interrupt a blocked native thread or recover
 a fatal native crash. Recovery behavior must distinguish load errors from native
 rendering failures.
