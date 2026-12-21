@@ -1081,6 +1081,7 @@ class _EsriMapState extends State<EsriMap>
   // Basemaps & Operational Layers State
   BasemapType _currentBasemapType = BasemapType.defaultMap;
   bool _showLayersPanel = false;
+  bool _showTransitLegendPanel = false;
   final Map<String, bool> _layerVisible = {};
   final Map<String, bool> _layerLoading = {};
   final Map<String, List<Layer?>> _layerInstances = {};
@@ -1092,7 +1093,6 @@ class _EsriMapState extends State<EsriMap>
   Map<String, List<dynamic>> _transitRouteLayers = {};
   Map<String, bool> _transitRouteVisibility = {};
   bool _isTransitLegendLoading = false;
-  bool _isTransitLegendMinimized = false;
 
   // 3D Scene Widgets & Keys
   String _sceneMode = 'default';
@@ -1646,7 +1646,10 @@ class _EsriMapState extends State<EsriMap>
     setState(() {
       _sceneMode = key;
       final isNotDefault = key != 'default';
-      if (isNotDefault) _showLayersPanel = false;
+      if (isNotDefault) {
+        _showLayersPanel = false;
+        _showTransitLegendPanel = false;
+      }
       final isConfigNull = _config == null;
       if (isConfigNull) return;
 
@@ -1720,7 +1723,10 @@ class _EsriMapState extends State<EsriMap>
         if (layer != null) layer.isVisible = false;
       }
 
-      setState(() => _layerVisible[key] = false);
+      setState(() {
+        _layerVisible[key] = false;
+        if (key == 'tritonTransit') _showTransitLegendPanel = false;
+      });
       return;
     }
 
@@ -3461,7 +3467,7 @@ class _EsriMapState extends State<EsriMap>
       _dismissCallout();
       setState(() {
         _showLayersPanel = false;
-        _isTransitLegendMinimized = true;
+        _showTransitLegendPanel = false;
       });
       final isSearchFocusEmpty = _searchController.text.isEmpty;
       if (isSearchFocusEmpty) {
@@ -3480,7 +3486,7 @@ class _EsriMapState extends State<EsriMap>
     if (hasFromFocus) {
       setState(() {
         _showLayersPanel = false;
-        _isTransitLegendMinimized = true;
+        _showTransitLegendPanel = false;
         _activeRouteField = 'from';
         final isFromEmpty = _fromController.text.isEmpty;
         if (isFromEmpty) {
@@ -3499,7 +3505,7 @@ class _EsriMapState extends State<EsriMap>
     if (hasToFocus) {
       setState(() {
         _showLayersPanel = false;
-        _isTransitLegendMinimized = true;
+        _showTransitLegendPanel = false;
         _activeRouteField = 'to';
         final isToEmpty = _toController.text.isEmpty;
         if (isToEmpty) {
@@ -3524,6 +3530,10 @@ class _EsriMapState extends State<EsriMap>
 
   void _onMapPointerDown(PointerDownEvent _) {
     if (!canPerformMapActions) return;
+    if (_showTransitLegendPanel) {
+      setState(() => _showTransitLegendPanel = false);
+      return;
+    }
     if (_showLayersPanel) {
       setState(() => _showLayersPanel = false);
       return;
@@ -3621,65 +3631,76 @@ class _EsriMapState extends State<EsriMap>
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Semantics(
-              button: true,
-              label: _isTransitLegendMinimized ? 'Expand transit routes legend' : 'Collapse transit routes legend',
-              child: InkWell(
-                borderRadius: BorderRadius.circular(4),
-                onTap: () =>
-                    performMapAction(() => setState(() => _isTransitLegendMinimized = !_isTransitLegendMinimized)),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: ExcludeSemantics(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text('Transit Routes', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                        const SizedBox(width: 8),
-                        Icon(_isTransitLegendMinimized ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down, size: 18),
-                      ],
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('Transit Routes', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                ),
+                Semantics(
+                  button: true,
+                  label: 'Close transit routes',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(4),
+                    onTap: () => performMapAction(() => setState(() => _showTransitLegendPanel = false)),
+                    child: const Padding(
+                      padding: EdgeInsets.all(2),
+                      child: ExcludeSemantics(child: Icon(Icons.close, size: 18)),
                     ),
                   ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final info in _transitLegend)
+                      InkWell(
+                        onTap: () {
+                          final isVisible = _transitRouteVisibility[info.name] ?? true;
+                          _toggleTransitRoute(info.name, !isVisible);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Opacity(
+                            opacity: (_transitRouteVisibility[info.name] ?? true) ? 1.0 : 0.5,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  (_transitRouteVisibility[info.name] ?? true)
+                                      ? Icons.check_box
+                                      : Icons.check_box_outline_blank,
+                                  size: 16,
+                                  color: Theme.of(context).brightness == Brightness.dark
+                                      ? Colors.grey[400]
+                                      : Theme.of(context).colorScheme.primary,
+                                ),
+                                const SizedBox(width: 8),
+                                if (_transitLegendSwatches[info.name] != null)
+                                  ExcludeSemantics(
+                                    child: RawImage(image: _transitLegendSwatches[info.name], width: 16, height: 16),
+                                  ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    info.name,
+                                    style: const TextStyle(fontSize: 12),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
-            if (!_isTransitLegendMinimized) ...[
-              const SizedBox(height: 6),
-              for (final info in _transitLegend)
-                InkWell(
-                  onTap: () {
-                    final isVisible = _transitRouteVisibility[info.name] ?? true;
-                    _toggleTransitRoute(info.name, !isVisible);
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Opacity(
-                      opacity: (_transitRouteVisibility[info.name] ?? true) ? 1.0 : 0.5,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            (_transitRouteVisibility[info.name] ?? true)
-                                ? Icons.check_box
-                                : Icons.check_box_outline_blank,
-                            size: 16,
-                            color: Theme.of(context).brightness == Brightness.dark
-                                ? Colors.grey[400]
-                                : Theme.of(context).colorScheme.primary,
-                          ),
-                          const SizedBox(width: 8),
-                          if (_transitLegendSwatches[info.name] != null)
-                            ExcludeSemantics(
-                              child: RawImage(image: _transitLegendSwatches[info.name], width: 16, height: 16),
-                            ),
-                          const SizedBox(width: 8),
-                          Text(info.name, style: const TextStyle(fontSize: 12)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-            ],
           ],
         ),
       ),
@@ -3792,7 +3813,12 @@ class _EsriMapState extends State<EsriMap>
                         mapRotation: _mapRotation,
                         isLocationActive: _isLocationActive,
                         isRecenterActive: _isRecenterActive,
-                        onShowLayersPanel: () => performMapAction(() => setState(() => _showLayersPanel = true)),
+                        onShowLayersPanel: () => performMapAction(
+                          () => setState(() {
+                            _showTransitLegendPanel = false;
+                            _showLayersPanel = true;
+                          }),
+                        ),
                         onRecenterOnView: _recenterOnView,
                         onRecenterOnUser: _recenterOnUser,
                         onSnapToNorth: _snapToNorth,
@@ -4159,17 +4185,52 @@ class _EsriMapState extends State<EsriMap>
                   ),
                 ),
 
-              // Transit Legend
-              if (_layerVisible['tritonTransit'] == true && isBottomChromeVisible)
+              // Left-side Transit FAB and route filter panel
+              if (_layerVisible['tritonTransit'] == true && isBottomChromeVisible && _sceneMode == 'default') ...[
                 Positioned(
-                  key: const Key('esri_transit_legend'),
-                  bottom: 16,
-                  left: 8,
+                  key: const Key('esri_left_fab_cluster'),
+                  top: MediaQuery.of(context).padding.top + 68,
+                  left: 16,
                   child: Semantics(
                     sortKey: const OrdinalSortKey(9.0),
-                    child: buildEsriMapControls(enabled: actionsEnabled, child: _buildTransitLegend()),
+                    child: buildEsriMapControls(
+                      enabled: actionsEnabled,
+                      child: EsriMapLeftFabCluster(
+                        isDark: isDark,
+                        isTransitPanelOpen: _showTransitLegendPanel,
+                        onTransitPressed: () => performMapAction(
+                          () => setState(() {
+                            _showLayersPanel = false;
+                            _showTransitLegendPanel = !_showTransitLegendPanel;
+                          }),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
+                if (_showTransitLegendPanel)
+                  Positioned(
+                    key: const Key('esri_transit_panel'),
+                    top: MediaQuery.of(context).padding.top + 68,
+                    left: 76,
+                    child: Semantics(
+                      sortKey: const OrdinalSortKey(9.1),
+                      child: buildEsriMapControls(
+                        enabled: actionsEnabled,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: math.min(260.0, constraints.maxWidth - 76.0 - 16.0),
+                            maxHeight: math.max(
+                              0.0,
+                              constraints.maxHeight - MediaQuery.of(context).padding.top - 68.0 - 16.0,
+                            ),
+                          ),
+                          child: _buildTransitLegend(),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
 
               // Selected Result Detail Slide-over
               buildEsriMapControls(

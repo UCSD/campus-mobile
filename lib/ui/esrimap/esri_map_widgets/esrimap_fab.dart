@@ -156,7 +156,7 @@ class EsriMapFabCluster extends StatelessWidget {
     );
   }
 
-  Widget _circleButton({
+  static Widget _circleButton({
     IconData? icon,
     String? svgAsset,
     Widget? customIcon,
@@ -180,7 +180,9 @@ class EsriMapFabCluster extends StatelessWidget {
     }
 
     Widget accessibleIcon = ExcludeSemantics(child: iconWidget);
-    if (semanticsLabel != null) accessibleIcon = Semantics(label: semanticsLabel, child: accessibleIcon);
+    if (semanticsLabel != null) {
+      accessibleIcon = Semantics(button: true, label: semanticsLabel, child: accessibleIcon);
+    }
 
     return Material(
       elevation: 4,
@@ -195,6 +197,48 @@ class EsriMapFabCluster extends StatelessWidget {
           child: Center(child: accessibleIcon),
         ),
       ),
+    );
+  }
+}
+
+/// Floating action button cluster rendered on the top-left of the map view.
+class EsriMapLeftFabCluster extends StatelessWidget {
+  /// Whether dark theme mode is active.
+  final bool isDark;
+
+  /// Whether the transit route panel is open.
+  final bool isTransitPanelOpen;
+
+  /// Callback when the transit button is pressed.
+  final VoidCallback onTransitPressed;
+
+  /// Constructs an [EsriMapLeftFabCluster] instance.
+  const EsriMapLeftFabCluster({
+    super.key,
+    required this.isDark,
+    required this.isTransitPanelOpen,
+    required this.onTransitPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bgColor = Theme.of(context).scaffoldBackgroundColor;
+    final fgColor = isDark ? Colors.white : Colors.grey[800]!;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        EsriMapFabCluster._circleButton(
+          icon: Icons.directions_bus,
+          semanticsLabel: 'Transit routes',
+          color: isTransitPanelOpen ? EsriMapFabCluster.ACTIVE_COLOR : fgColor,
+          bgColor: bgColor,
+          onTap: onTransitPressed,
+        ),
+        // Later left-side controls can add SizedBox(height: 10) and another
+        // button here without changing positioning or theming.
+      ],
     );
   }
 }
