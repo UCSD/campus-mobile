@@ -190,18 +190,24 @@ class StudentIdDataProvider extends ChangeNotifier {
       if (_isCurrent(section, attempt, session)) {
         section.loading = false;
         _lastUpdated = DateTime.now();
-        // Name and profile start together; avoid publishing one half-finished result.
-        if ((section == _name || section == _profile) && !_name.loading && !_profile.loading && hasName && hasBarcode) {
-          unawaited(
-            HomeWidgetService.syncStudentId(
-              _studentIdNameModel.displayName,
-              _studentIdProfileModel.major,
-              _studentIdProfileModel.barcode,
-            ),
-          );
+        if (section == _name || section == _profile || section == _tsn) {
+          _syncStudentIdIfReady();
         }
         notifyListeners();
       }
+    }
+  }
+
+  void _syncStudentIdIfReady() {
+    if (!_name.loading && !_profile.loading && hasName && hasBarcode) {
+      unawaited(
+        HomeWidgetService.syncStudentId(
+          _studentIdNameModel.displayName,
+          _studentIdProfileModel.major,
+          _studentIdProfileModel.barcode,
+          _studentTsn,
+        ),
+      );
     }
   }
 

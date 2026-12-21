@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import WidgetKit
 
 // Data is written by lib/core/services/home_widget.dart
@@ -47,7 +48,20 @@ struct StudentIdView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       BrandHeader()
-      Text(store?.string(forKey: "student_name") ?? signedOut).font(.headline).foregroundColor(.white).privacySensitive()
+      HStack(alignment: .firstTextBaseline) {
+        Text(store?.string(forKey: "student_name") ?? signedOut)
+          .font(.headline)
+          .foregroundColor(.white)
+          .privacySensitive()
+        Spacer()
+        if let tsn = store?.string(forKey: "student_tsn"), !tsn.isEmpty {
+          Text("TSN \(tsn)")
+            .font(.caption2)
+            .monospacedDigit()
+            .foregroundColor(.white)
+            .privacySensitive()
+        }
+      }
       if let path = store?.string(forKey: "student_barcode"), let barcode = UIImage(contentsOfFile: path) {
         Image(uiImage: barcode).resizable().interpolation(.none)
           .padding(.horizontal, 10).padding(.vertical, 4)  // white quiet zone so scanners can read it

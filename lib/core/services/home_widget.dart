@@ -18,9 +18,10 @@ class HomeWidgetService {
   static Future<void> _runExclusive(Future<void> Function() action) =>
       _lastOperation = (_lastOperation ?? Future<void>.value()).then((_) => action()).catchError((_) {});
 
-  static Future<void> syncStudentId(String name, String major, String barcode) => _runExclusive(() async {
+  static Future<void> syncStudentId(String name, String major, String barcode, String tsn) => _runExclusive(() async {
     await HomeWidget.saveWidgetData<String>('student_name', name.isEmpty ? null : name);
     await HomeWidget.saveWidgetData<String>('student_major', major.isEmpty ? null : major);
+    await HomeWidget.saveWidgetData<String>('student_tsn', tsn.isEmpty ? null : tsn);
     if (barcode.isEmpty) {
       await HomeWidget.saveWidgetData<String>('student_barcode', null);
     } else {
@@ -74,7 +75,13 @@ class HomeWidgetService {
 
   /// Logout: the widgets must never keep showing the previous user's ID.
   static Future<void> clear() => _runExclusive(() async {
-    for (final key in ['student_name', 'student_major', 'student_barcode', for (final day in _days) 'classes_$day']) {
+    for (final key in [
+      'student_name',
+      'student_major',
+      'student_barcode',
+      'student_tsn',
+      for (final day in _days) 'classes_$day',
+    ]) {
       await HomeWidget.saveWidgetData<String>(key, null);
     }
     await HomeWidget.updateWidget(name: 'StudentIdWidget');
