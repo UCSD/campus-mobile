@@ -2292,7 +2292,10 @@ class _EsriMapState extends State<_EsriMapScreen>
 
       setState(() {
         _mapPointResults[key] = results;
-        if (results.isNotEmpty) _activeMapPointLayerKey = key;
+        if (results.isNotEmpty) {
+          _activeMapPointLayerKey = key;
+          _showPoiSheet = true;
+        }
         _layerVisible[key] = results.isNotEmpty;
         _layerLoading[key] = false;
       });
@@ -3365,12 +3368,6 @@ class _EsriMapState extends State<_EsriMapScreen>
       _showPoiSheet = false;
       _showCategoryList = canReopenSearchList;
     });
-    if (!canReopenSearchList) _collapsePoiSheet();
-  }
-
-  void _collapsePoiSheet() {
-    if (!_poiSheetController.isAttached) return;
-    _poiSheetController.animateTo(0.15, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
   }
 
   void _selectResultFromPoiList(MapSearchResult result) {
@@ -4265,7 +4262,7 @@ class _EsriMapState extends State<_EsriMapScreen>
     final shouldShowCatListPanel = actionsEnabled && _showCategoryList && _allCategoryResults.isNotEmpty;
     final shouldShowPoiListPanel =
         actionsEnabled &&
-        (_showPoiSheet || (!_isSearching && !_showSuggestions && _sceneMode == 'default')) &&
+        _showPoiSheet &&
         _poiResults.isNotEmpty &&
         _selectedResult == null &&
         !shouldShowCatListPanel &&
