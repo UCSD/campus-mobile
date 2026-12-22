@@ -37,26 +37,26 @@ Future<void> _pumpPanel(
   VoidCallback? onSeeAllResults,
   void Function(MapSearchResult result)? onSelectResult,
 }) => tester.pumpWidget(
-    MaterialApp(
-      home: Scaffold(
-        body: EsriMapCategoryListPanel(
-          controller: controller,
-          activeCategory: const EsriSearchCategory(
-            label: 'Lecture Halls',
-            icon: Icons.school,
-            poiClassValue: 'Lecture Halls',
-          ),
-          allCategoryResults: allCategoryResults,
-          viewportResults: viewportResults,
-          userLocation: userLocation,
-          onClearSearch: () {},
-          onSeeAllResults: onSeeAllResults ?? () {},
-          onSelectResult: onSelectResult ?? (_) {},
-          iconForResult: (result) => Icons.school,
+  MaterialApp(
+    home: Scaffold(
+      body: EsriMapCategoryListPanel(
+        controller: controller,
+        activeCategory: const EsriSearchCategory(
+          label: 'Lecture Halls',
+          icon: Icons.school,
+          poiClassValue: 'Lecture Halls',
         ),
+        allCategoryResults: allCategoryResults,
+        viewportResults: viewportResults,
+        userLocation: userLocation,
+        onClearSearch: () {},
+        onSeeAllResults: onSeeAllResults ?? () {},
+        onSelectResult: onSelectResult ?? (_) {},
+        iconForResult: (result) => Icons.school,
       ),
     ),
-  );
+  ),
+);
 
 void main() {
   testWidgets('lecture-hall codes remain visible alongside distance and results are selectable', (tester) async {

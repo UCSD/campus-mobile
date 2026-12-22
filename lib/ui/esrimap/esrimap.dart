@@ -4284,9 +4284,7 @@ class _EsriMapState extends State<_EsriMapScreen>
 
   Widget _buildMapPointLayerPanel(List<MapEntry<String, LayerEntry>> entries) {
     final theme = Theme.of(context);
-    final accent = theme.brightness == Brightness.dark
-        ? const Color(0xFFFFCD00)
-        : theme.colorScheme.primary;
+    final accent = theme.brightness == Brightness.dark ? const Color(0xFFFFCD00) : theme.colorScheme.primary;
 
     Widget row(MapEntry<String, LayerEntry> entry) {
       final isActive = _showPoiSheet && _activeMapPointLayerKey == entry.key;
@@ -4906,23 +4904,23 @@ class _EsriMapState extends State<_EsriMapScreen>
                         isMapPointsPanelOpen: _showMapPointLayerPanel,
                         onTransitPressed: hasTransitLayer
                             ? () => performMapAction(() {
-                                  setState(() {
-                                    _showLayersPanel = false;
-                                    _showMapPointLayerPanel = false;
-                                    _showTransitLegendPanel = !_showTransitLegendPanel;
-                                  });
-                                  if (_showTransitLegendPanel && _layerVisible['tritonTransit'] == true) {
-                                    unawaited(_fetchTransitLegendInfos(_layerInstances['tritonTransit'] ?? []));
-                                  }
-                                })
+                                setState(() {
+                                  _showLayersPanel = false;
+                                  _showMapPointLayerPanel = false;
+                                  _showTransitLegendPanel = !_showTransitLegendPanel;
+                                });
+                                if (_showTransitLegendPanel && _layerVisible['tritonTransit'] == true) {
+                                  unawaited(_fetchTransitLegendInfos(_layerInstances['tritonTransit'] ?? []));
+                                }
+                              })
                             : null,
                         onMapPointsPressed: hasVisibleMapPoints
                             ? () => performMapAction(() {
-                                  setState(() {
-                                    _showTransitLegendPanel = false;
-                                    _showMapPointLayerPanel = !_showMapPointLayerPanel;
-                                  });
-                                })
+                                setState(() {
+                                  _showTransitLegendPanel = false;
+                                  _showMapPointLayerPanel = !_showMapPointLayerPanel;
+                                });
+                              })
                             : null,
                       ),
                     ),
