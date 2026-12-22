@@ -7,6 +7,7 @@ import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/authentication.dart';
 import 'package:campus_mobile_experimental/core/models/tgpt_models/chat_message_persistent.dart';
 import 'package:campus_mobile_experimental/core/models/user_profile.dart';
+import 'package:campus_mobile_experimental/core/utils/launch_diagnostics.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
@@ -26,39 +27,67 @@ var executedInitialDeeplinkQuery = false;
 
 void main() async {
   /// Record zoned errors - https://firebase.flutter.dev/docs/crashlytics/usage#zoned-errors
-  runZonedGuarded<Future<void>>(() async {
-    WidgetsFlutterBinding.ensureInitialized();
-    await Firebase.initializeApp();
-
-    final mapsImplementation = GoogleMapsFlutterPlatform.instance;
-    if (mapsImplementation is GoogleMapsFlutterAndroid) {
+  runZonedGuarded<Future<void>>(
+    () async {
+      LaunchDiagnostics.mark('Dart main entered');
       WidgetsFlutterBinding.ensureInitialized();
-      await mapsImplementation.initializeWithRenderer(AndroidMapRenderer.latest);
-    }
+      LaunchDiagnostics.mark('Flutter binding ready; Firebase initialization starting');
+      await Firebase.initializeApp();
+      LaunchDiagnostics.mark('Firebase initialization finished');
 
-    // dotenv loading
-    await dotenv.load(isOptional: true);
+      final mapsImplementation = GoogleMapsFlutterPlatform.instance;
+      if (mapsImplementation is GoogleMapsFlutterAndroid) {
+        WidgetsFlutterBinding.ensureInitialized();
+        LaunchDiagnostics.mark('Android map renderer initialization starting');
+        await mapsImplementation.initializeWithRenderer(AndroidMapRenderer.latest);
+        LaunchDiagnostics.mark('Android map renderer initialization finished');
+      }
 
-    // Uncomment to remove the "Licensed for Developer Use Only" watermark in the ESRI Map
-    // final esriApiKey = dotenv.env['ESRI_API_KEY'];
-    // if (esriApiKey != null && esriApiKey.isNotEmpty) {
-    //   ArcGISEnvironment.apiKey = esriApiKey;
-    // }
-    //
-    // final esriLicenseKey = dotenv.env['ESRI_LICENSE_KEY'];
-    // if (esriLicenseKey != null && esriLicenseKey.isNotEmpty) {
-    //   ArcGISEnvironment.setLicense(esriLicenseKey);
-    // }
+      // dotenv loading
+      LaunchDiagnostics.mark('Environment asset initialization starting');
+      await dotenv.load(isOptional: true);
+      LaunchDiagnostics.mark('Environment asset initialization finished');
 
-    /// Enable crash analytics - https://firebase.flutter.dev/docs/crashlytics/usage#toggle-crashlytics-collection
-    await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(true);
+      // Uncomment to remove the "Licensed for Developer Use Only" watermark in the ESRI Map
+      // final esriApiKey = dotenv.env['ESRI_API_KEY'];
+      // if (esriApiKey != null && esriApiKey.isNotEmpty) {
+      //   ArcGISEnvironment.apiKey = esriApiKey;
+      // }
+      //
+      // final esriLicenseKey = dotenv.env['ESRI_LICENSE_KEY'];
+      // if (esriLicenseKey != null && esriLicenseKey.isNotEmpty) {
+      //   ArcGISEnvironment.setLicense(esriLicenseKey);
+      // }
 
-    /// Record uncaught errors - https://firebase.flutter.dev/docs/crashlytics/usage#handling-uncaught-errors
-    FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterError;
-    await initializeHive();
-    await initializeApp();
-    runApp(CampusMobile());
-  }, (error, stack) => FirebaseCrashlytics.instance.recordError(error, stack));
+      /// Enable crash analytics - https://firebase.flutter.dev/docs/crashlytics/usage#toggle-crashlytics-collection
+      await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(true);
+      LaunchDiagnostics.mark('Crash reporting ready; Hive initialization starting');
+
+      /// Record uncaught errors - https://firebase.flutter.dev/docs/crashlytics/usage#handling-uncaught-errors
+      FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterError;
+      await initializeHive();
+      LaunchDiagnostics.mark('Hive ready; app preferences initialization starting');
+      await initializeApp();
+      LaunchDiagnostics.mark('App preferences ready; starting ${showOnboardingScreen ? 'onboarding' : 'Home'} route');
+      runApp(CampusMobile());
+      WidgetsBinding.instance.addPostFrameCallback((_) => LaunchDiagnostics.mark('First Flutter frame displayed'));
+    },
+    (error, stack) {
+      LaunchDiagnostics.mark('Startup failed: ${error.runtimeType}');
+      debugPrintStack(stackTrace: stack);
+      try {
+        if (Firebase.apps.isNotEmpty) {
+          unawaited(
+            FirebaseCrashlytics.instance.recordError(error, stack).catchError((Object reportingError) {
+              LaunchDiagnostics.mark('Crash reporting unavailable: ${reportingError.runtimeType}');
+            }),
+          );
+        }
+      } catch (reportingError) {
+        LaunchDiagnostics.mark('Crash reporting unavailable: ${reportingError.runtimeType}');
+      }
+    },
+  );
 }
 
 Future<void> initializeHive() async {

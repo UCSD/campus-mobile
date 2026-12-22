@@ -32,9 +32,6 @@ class EsriMapSearchService {
   /// SharedPreferences key used to persist cached building footprints.
   static const String _CACHED_BUILDINGS_KEY = 'esrimap_cached_buildings';
 
-  /// Asset path for the app-managed Points of Interest layer.
-  static const String POINTS_OF_INTEREST_ASSET_PATH = 'assets/esri_map_assets/pointsOfInterest.json';
-
   /// App-managed quick search backed entirely by the curated lecture-hall asset.
   static const String LECTURE_HALLS_CLASS = 'Lecture Halls';
   static const String LECTURE_HALLS_ASSET_PATH = 'assets/esri_map_assets/lectureHallBuildings.json';
@@ -96,9 +93,6 @@ class EsriMapSearchService {
         .where((r) => r.latitude != 0.0 && r.longitude != 0.0)
         .toList();
   }
-
-  /// Loads and caches the app-managed Points of Interest locations.
-  static Future<List<MapSearchResult>> loadPointsOfInterest() => loadMapPointAsset(POINTS_OF_INTEREST_ASSET_PATH);
 
   /// Returns only the curated lecture halls and auditoriums, without any network requests.
   static Future<List<MapSearchResult>> fetchLectureHallResults() async =>

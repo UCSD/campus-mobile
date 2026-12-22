@@ -42,21 +42,20 @@ class FeatureFlags {
 
   /// Controls the availability of alternative basemaps like "Light" and "Dark".
   /// - `true`: The UI will display buttons for these basemaps, and the map controller
-  ///           will instantiate and pre-load them into memory.
+  ///           will load them only when selected.
   /// - `false`: The UI buttons will be hidden, and the map controller will skip
   ///            creating these objects, saving significant memory.
   static const bool MAP_ALTERNATE_BASEMAPS_ENABLED = true;
 
   /// Master switch for all Operational Layers (Transit, Districts, Construction).
   /// - `true`: Renders the "LAYERS" section in the map settings panel.
-  /// - `false`: Hides the entire "LAYERS" section and prevents layer preloading.
+  /// - `false`: Hides the entire "LAYERS" section and prevents optional layer loading.
   static const bool MAP_OPERATIONAL_LAYERS_ENABLED = true;
 
   // Fine-grained layer toggles (Only effective if MAP_OPERATIONAL_LAYERS_ENABLED is true)
   static const bool TRANSIT_OPERATIONAL_LAYER_ENABLED = true;
   static const bool DISTRICTS_OPERATIONAL_LAYER_ENABLED = true;
   static const bool CONSTRUCTION_OPERATIONAL_LAYER_ENABLED = true;
-  static const bool POINTS_OF_INTEREST_OPERATIONAL_LAYER_ENABLED = true;
 
   // ---------------------------------------------------------------------------
   // SCENES Feature (inside the Map Display)

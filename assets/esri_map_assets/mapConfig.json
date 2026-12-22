@@ -121,9 +121,10 @@
       "popup":           false
     },
     "pointsOfInterest": {
-      "label":           "POIs",
+      "label":           "Points Of Interest",
       "thumbnailAsset":  "assets/esri_map_assets/poi-thumbnail.png",
       "source":          "mapPointDetail",
+      "hint":            "Includes: campus landmarks, the Stuart Collection, theaters, and recreational facilities",
       "dataSource": {
         "kind":  "asset",
         "value": "assets/esri_map_assets/pointsOfInterest.json"
@@ -137,6 +138,7 @@
       "label":           "Useful Points",
       "thumbnailAsset":  "assets/esri_map_assets/useful-thumbnail.png",
       "source":          "mapPointDetail",
+      "hint":            "Includes: bathrooms, coffee shops, vending machines, ATMs, hydration stations, and emergency call boxes",
       "dataSource": [
         {
           "kind":  "poiClass",
@@ -188,8 +190,9 @@
     },
     "academicPoints": {
       "label":           "Academic",
-      "thumbnailAsset":  "assets/esri_map_assets/default-thumbnail.png",
+      "thumbnailAsset":  "assets/esri_map_assets/academic-thumbnail.png",
       "source":          "mapPointDetail",
+      "hint":            "Includes:  lecture halls, classrooms, computer labs, conference/meeting rooms, research labs, events spaces, study lounges, and libraries/book return",
       "dataSource": [
         {
           "kind":  "asset",
@@ -228,6 +231,10 @@
           "value":            "Student Services",
           "limit":            200,
           "subtitleContains": "Student Services - Lounges"
+        },
+        {
+          "kind":  "asset",
+          "value": "assets/esri_map_assets/studyExceptions.json"
         }
       ],
       "color":           "#1565C0",
@@ -239,7 +246,7 @@
       "label":           "Student Resident Points",
       "thumbnailAsset":  "assets/esri_map_assets/residential-thumbnail.png",
       "source":          "mapPointDetail",
-      "hint":            "Includes: laundry, lounges, mailboxes, student orgs, student services, medical facilities, dining halls, recreational facilities, emergency call boxes, police department",
+      "hint":            "Includes: laundry, lounges, mailboxes, student orgs, student services, medical facilities, dining halls, recreational facilities, emergency call boxes, and police stations",
       "dataSource": [
         {
           "kind":  "poiClass",

@@ -6,6 +6,7 @@
 
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_basemaps.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_config.dart';
+import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_runtime_controls.dart';
 import 'package:campus_mobile_experimental/core/utils/esri_map_feature_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -41,9 +42,7 @@ class EsriMapLayersPanel extends StatelessWidget {
 
   /// Whether to hide the 3D scene switcher section.
   final bool hideSceneSwitcher;
-
-  /// Whether the Points of Interest tile is enabled for this panel instance.
-  final bool pointsOfInterestEnabled;
+  final EsriMapRuntimeControls runtimeControls;
 
   /// Constructs an [EsriMapLayersPanel] instance.
   const EsriMapLayersPanel({
@@ -58,7 +57,7 @@ class EsriMapLayersPanel extends StatelessWidget {
     required this.onToggleLayer,
     required this.onClose,
     this.hideSceneSwitcher = false,
-    this.pointsOfInterestEnabled = FeatureFlags.POINTS_OF_INTEREST_OPERATIONAL_LAYER_ENABLED,
+    this.runtimeControls = const EsriMapRuntimeControls(),
   }) : super(key: key);
 
   @override
@@ -181,7 +180,11 @@ class EsriMapLayersPanel extends StatelessWidget {
     final bottomPad = MediaQuery.of(context).padding.bottom;
     final isDefault = currentSceneKey == 'default';
     // Hide SCENES entirely from the UI. SET to TRUE when ready to show drone view and 3D view to the user.
-    final showSceneSwitcher = FeatureFlags.MAP_SCENES_ENABLED && config.features.scenes && !hideSceneSwitcher;
+    final showSceneSwitcher =
+        FeatureFlags.MAP_SCENES_ENABLED &&
+        config.features.scenes &&
+        runtimeControls.scenesEnabled &&
+        !hideSceneSwitcher;
 
     return Positioned(
       left: 12,
@@ -252,7 +255,9 @@ class EsriMapLayersPanel extends StatelessWidget {
                                   final t = basemapTypeFromKey(e.key);
                                   var tIsNull = t == null;
                                   if (tIsNull) return false;
-                                  var isAlt = FeatureFlags.MAP_ALTERNATE_BASEMAPS_ENABLED;
+                                  var isAlt =
+                                      FeatureFlags.MAP_ALTERNATE_BASEMAPS_ENABLED &&
+                                      runtimeControls.alternateBasemapsEnabled;
                                   if (isAlt) return true;
                                   var notLight = t != BasemapType.light;
                                   var notDark = t != BasemapType.dark;
@@ -276,42 +281,47 @@ class EsriMapLayersPanel extends StatelessWidget {
                           ),
                         ),
 
-                        if (FeatureFlags.MAP_OPERATIONAL_LAYERS_ENABLED) ...[
-                          const Divider(height: 24, indent: 16, endIndent: 16),
-
-                          sectionLabel('Map Details', padding: const EdgeInsets.fromLTRB(16, 4, 16, 14)),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  for (final entry in config.layers.entries.where((e) {
-                                    var key = e.key;
-                                    var isTransit = key == 'tritonTransit';
-                                    if (isTransit) return FeatureFlags.TRANSIT_OPERATIONAL_LAYER_ENABLED;
-                                    var isDist = key == 'campusDistricts';
-                                    if (isDist) return FeatureFlags.DISTRICTS_OPERATIONAL_LAYER_ENABLED;
-                                    var isConst = key == 'construction';
-                                    if (isConst) return FeatureFlags.CONSTRUCTION_OPERATIONAL_LAYER_ENABLED;
-                                    var isPointsOfInterest = key == 'pointsOfInterest';
-                                    if (isPointsOfInterest) return pointsOfInterestEnabled;
-                                    return true;
-                                  })) ...[
-                                    imageTile(
-                                      label: entry.value.label,
-                                      selected: layerVisible[entry.key] ?? false,
-                                      loading: layerLoading[entry.key] ?? false,
-                                      onTap: () => onToggleLayer(entry.key),
-                                      imageWidget: networkImage(entry.value.thumbnailAsset),
-                                    ),
-                                    const SizedBox(width: 8),
+                        if (FeatureFlags.MAP_OPERATIONAL_LAYERS_ENABLED &&
+                            runtimeControls.operationalLayersEnabled) ...[
+                          for (final isMapPoints in const [false, true]) ...[
+                            const Divider(height: 24, indent: 16, endIndent: 16),
+                            sectionLabel(
+                              isMapPoints ? 'Map Points' : 'Map Details',
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    for (final entry in config.layers.entries.where((e) {
+                                      if (!runtimeControls.layerEnabled(e.key)) return false;
+                                      if (e.value.isMapPointDetail != isMapPoints) return false;
+                                      var key = e.key;
+                                      var isTransit = key == 'tritonTransit';
+                                      if (isTransit) return FeatureFlags.TRANSIT_OPERATIONAL_LAYER_ENABLED;
+                                      var isDist = key == 'campusDistricts';
+                                      if (isDist) return FeatureFlags.DISTRICTS_OPERATIONAL_LAYER_ENABLED;
+                                      var isConst = key == 'construction';
+                                      if (isConst) return FeatureFlags.CONSTRUCTION_OPERATIONAL_LAYER_ENABLED;
+                                      return true;
+                                    })) ...[
+                                      imageTile(
+                                        label: entry.value.label,
+                                        selected: layerVisible[entry.key] ?? false,
+                                        loading: layerLoading[entry.key] ?? false,
+                                        onTap: () => onToggleLayer(entry.key),
+                                        imageWidget: networkImage(entry.value.thumbnailAsset),
+                                      ),
+                                      const SizedBox(width: 8),
+                                    ],
                                   ],
-                                ],
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
                       ],
                     ),
