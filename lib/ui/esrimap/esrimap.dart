@@ -4668,7 +4668,12 @@ class _EsriMapState extends State<_EsriMapScreen>
                             onTapSearchField: () {
                               if (!canPerformMapActions) return;
                               final hasSelectedResult = _selectedResult != null;
-                              if (hasSelectedResult) setState(() => _selectedResult = null);
+                              if (hasSelectedResult || _showPoiSheet) {
+                                setState(() {
+                                  _selectedResult = null;
+                                  _showPoiSheet = false;
+                                });
+                              }
                               final isSearchTextEmpty = _searchController.text.isEmpty;
                               if (isSearchTextEmpty) {
                                 setState(() {
