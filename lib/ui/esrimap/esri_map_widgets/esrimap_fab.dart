@@ -209,15 +209,23 @@ class EsriMapLeftFabCluster extends StatelessWidget {
   /// Whether the transit route panel is open.
   final bool isTransitPanelOpen;
 
-  /// Callback when the transit button is pressed.
-  final VoidCallback onTransitPressed;
+  /// Whether the map points layer selector panel is open.
+  final bool isMapPointsPanelOpen;
+
+  /// Callback when the transit button is pressed, or null to hide it.
+  final VoidCallback? onTransitPressed;
+
+  /// Callback when the map points button is pressed, or null to hide it.
+  final VoidCallback? onMapPointsPressed;
 
   /// Constructs an [EsriMapLeftFabCluster] instance.
   const EsriMapLeftFabCluster({
     super.key,
     required this.isDark,
     required this.isTransitPanelOpen,
-    required this.onTransitPressed,
+    this.isMapPointsPanelOpen = false,
+    this.onTransitPressed,
+    this.onMapPointsPressed,
   });
 
   @override
@@ -229,15 +237,23 @@ class EsriMapLeftFabCluster extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        EsriMapFabCluster._circleButton(
-          icon: Icons.directions_bus,
-          semanticsLabel: 'Transit routes',
-          color: isTransitPanelOpen ? EsriMapFabCluster.ACTIVE_COLOR : fgColor,
-          bgColor: bgColor,
-          onTap: onTransitPressed,
-        ),
-        // Later left-side controls can add SizedBox(height: 10) and another
-        // button here without changing positioning or theming.
+        if (onTransitPressed != null)
+          EsriMapFabCluster._circleButton(
+            icon: Icons.directions_bus,
+            semanticsLabel: 'Transit routes',
+            color: isTransitPanelOpen ? EsriMapFabCluster.ACTIVE_COLOR : fgColor,
+            bgColor: bgColor,
+            onTap: onTransitPressed!,
+          ),
+        if (onTransitPressed != null && onMapPointsPressed != null) const SizedBox(height: 10),
+        if (onMapPointsPressed != null)
+          EsriMapFabCluster._circleButton(
+            icon: Icons.place,
+            semanticsLabel: 'Map points list',
+            color: isMapPointsPanelOpen ? EsriMapFabCluster.ACTIVE_COLOR : fgColor,
+            bgColor: bgColor,
+            onTap: onMapPointsPressed!,
+          ),
       ],
     );
   }

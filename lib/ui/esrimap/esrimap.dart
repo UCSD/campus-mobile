@@ -1345,6 +1345,7 @@ class _EsriMapState extends State<_EsriMapScreen>
   BasemapType _currentBasemapType = BasemapType.defaultMap;
   bool _showLayersPanel = false;
   bool _showTransitLegendPanel = false;
+  bool _showMapPointLayerPanel = false;
   final Map<String, bool> _layerVisible = {};
   final Map<String, bool> _layerLoading = {};
   final Map<String, List<Layer?>> _layerInstances = {};
@@ -2180,6 +2181,7 @@ class _EsriMapState extends State<_EsriMapScreen>
       if (isNotDefault) {
         _showLayersPanel = false;
         _showTransitLegendPanel = false;
+        _showMapPointLayerPanel = false;
       }
       final isConfigNull = _config == null;
       if (isConfigNull) return;
@@ -2298,7 +2300,7 @@ class _EsriMapState extends State<_EsriMapScreen>
         _mapPointResults[key] = results;
         if (results.isNotEmpty) {
           _activeMapPointLayerKey = key;
-          if (!_mapPointsSuppressed) _showPoiSheet = true;
+          _showMapPointLayerPanel = false;
         }
         _layerVisible[key] = results.isNotEmpty;
         _layerLoading[key] = false;
@@ -3041,7 +3043,10 @@ class _EsriMapState extends State<_EsriMapScreen>
   void _suppressMapPointDetails() {
     _dismissCallout();
     _poiGraphicsOverlay.graphics.clear();
-    setState(() => _mapPointsSuppressed = true);
+    setState(() {
+      _mapPointsSuppressed = true;
+      _showMapPointLayerPanel = false;
+    });
   }
 
   void _plotMapPointResults() {
@@ -3364,6 +3369,7 @@ class _EsriMapState extends State<_EsriMapScreen>
       _activeMapPointLayerKey = layerKey;
       _selectedResult = result;
       _showCategoryList = false;
+      _showMapPointLayerPanel = false;
       _showPoiSheet = true;
     });
   }
@@ -4026,6 +4032,7 @@ class _EsriMapState extends State<_EsriMapScreen>
       setState(() {
         _showLayersPanel = false;
         _showTransitLegendPanel = false;
+        _showMapPointLayerPanel = false;
       });
       final isSearchFocusEmpty = _searchController.text.isEmpty;
       if (isSearchFocusEmpty) {
@@ -4045,6 +4052,7 @@ class _EsriMapState extends State<_EsriMapScreen>
       setState(() {
         _showLayersPanel = false;
         _showTransitLegendPanel = false;
+        _showMapPointLayerPanel = false;
         _activeRouteField = 'from';
         final isFromEmpty = _fromController.text.isEmpty;
         if (isFromEmpty) {
@@ -4064,6 +4072,7 @@ class _EsriMapState extends State<_EsriMapScreen>
       setState(() {
         _showLayersPanel = false;
         _showTransitLegendPanel = false;
+        _showMapPointLayerPanel = false;
         _activeRouteField = 'to';
         final isToEmpty = _toController.text.isEmpty;
         if (isToEmpty) {
@@ -4088,8 +4097,11 @@ class _EsriMapState extends State<_EsriMapScreen>
 
   void _onMapPointerDown(PointerDownEvent _) {
     if (!canPerformMapActions) return;
-    if (_showTransitLegendPanel) {
-      setState(() => _showTransitLegendPanel = false);
+    if (_showTransitLegendPanel || _showMapPointLayerPanel) {
+      setState(() {
+        _showTransitLegendPanel = false;
+        _showMapPointLayerPanel = false;
+      });
       return;
     }
     if (_showLayersPanel) {
@@ -4265,6 +4277,93 @@ class _EsriMapState extends State<_EsriMapScreen>
     );
   }
 
+  Widget _buildMapPointLayerPanel(List<MapEntry<String, LayerEntry>> entries) {
+    final theme = Theme.of(context);
+    final accent = theme.colorScheme.primary;
+
+    Widget row(MapEntry<String, LayerEntry> entry) {
+      final isActive = _showPoiSheet && _activeMapPointLayerKey == entry.key;
+      return Semantics(
+        button: true,
+        selected: isActive,
+        label: entry.value.label,
+        child: InkWell(
+          onTap: () => performMapAction(() {
+            setState(() {
+              _activeMapPointLayerKey = entry.key;
+              _showMapPointLayerPanel = false;
+              _showPoiSheet = true;
+            });
+          }),
+          child: ExcludeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Icon(Icons.place, size: 18, color: isActive ? accent : null),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      entry.value.label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, fontWeight: isActive ? FontWeight.bold : FontWeight.normal),
+                    ),
+                  ),
+                  if (isActive) Icon(Icons.check, size: 16, color: accent),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Card(
+      color: theme.scaffoldBackgroundColor.withValues(alpha: 0.9),
+      elevation: 4,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('Map Points', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                ),
+                Semantics(
+                  button: true,
+                  label: 'Close map points',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(4),
+                    onTap: () => performMapAction(() => setState(() => _showMapPointLayerPanel = false)),
+                    child: const Padding(
+                      padding: EdgeInsets.all(2),
+                      child: ExcludeSemantics(child: Icon(Icons.close, size: 18)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [for (final entry in entries) row(entry)],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -4307,6 +4406,13 @@ class _EsriMapState extends State<_EsriMapScreen>
         for (final entry in _mapPointResults.entries)
           if (_layerVisible[entry.key] == true) ...entry.value,
     ];
+    final hasTransitLayer = _layerVisible['tritonTransit'] == true;
+    final visibleMapPointEntries = <MapEntry<String, LayerEntry>>[
+      if (_config != null)
+        for (final entry in _config!.layers.entries)
+          if (entry.value.isMapPointDetail && _layerVisible[entry.key] == true) entry,
+    ];
+    final hasVisibleMapPoints = !_mapPointsSuppressed && visibleMapPointEntries.isNotEmpty;
     final hasMappableResults = actionsEnabled && (_mappedResults.isNotEmpty || visibleMapPointResults.isNotEmpty);
     final isActiveTab = context.select<BottomNavigationBarProvider, bool>(
       (navigation) => navigation.currentIndex == NavigatorConstants.MAP_TAB,
@@ -4381,6 +4487,7 @@ class _EsriMapState extends State<_EsriMapScreen>
                           onShowLayersPanel: () => performMapAction(
                             () => setState(() {
                               _showTransitLegendPanel = false;
+                              _showMapPointLayerPanel = false;
                               _showLayersPanel = true;
                             }),
                           ),
@@ -4762,8 +4869,8 @@ class _EsriMapState extends State<_EsriMapScreen>
                   ),
                 ),
 
-              // Left-side Transit FAB and route filter panel
-              if (_layerVisible['tritonTransit'] == true && isBottomChromeVisible && _sceneMode == 'default') ...[
+              // Left-side FAB cluster and panels
+              if ((hasTransitLayer || hasVisibleMapPoints) && isFabVisible && _sceneMode == 'default') ...[
                 Positioned(
                   key: const Key('esri_left_fab_cluster'),
                   top: MediaQuery.of(context).padding.top + 68,
@@ -4775,20 +4882,32 @@ class _EsriMapState extends State<_EsriMapScreen>
                       child: EsriMapLeftFabCluster(
                         isDark: isDark,
                         isTransitPanelOpen: _showTransitLegendPanel,
-                        onTransitPressed: () => performMapAction(() {
-                          setState(() {
-                            _showLayersPanel = false;
-                            _showTransitLegendPanel = !_showTransitLegendPanel;
-                          });
-                          if (_showTransitLegendPanel && _layerVisible['tritonTransit'] == true) {
-                            unawaited(_fetchTransitLegendInfos(_layerInstances['tritonTransit'] ?? []));
-                          }
-                        }),
+                        isMapPointsPanelOpen: _showMapPointLayerPanel,
+                        onTransitPressed: hasTransitLayer
+                            ? () => performMapAction(() {
+                                  setState(() {
+                                    _showLayersPanel = false;
+                                    _showMapPointLayerPanel = false;
+                                    _showTransitLegendPanel = !_showTransitLegendPanel;
+                                  });
+                                  if (_showTransitLegendPanel && _layerVisible['tritonTransit'] == true) {
+                                    unawaited(_fetchTransitLegendInfos(_layerInstances['tritonTransit'] ?? []));
+                                  }
+                                })
+                            : null,
+                        onMapPointsPressed: hasVisibleMapPoints
+                            ? () => performMapAction(() {
+                                  setState(() {
+                                    _showTransitLegendPanel = false;
+                                    _showMapPointLayerPanel = !_showMapPointLayerPanel;
+                                  });
+                                })
+                            : null,
                       ),
                     ),
                   ),
                 ),
-                if (_showTransitLegendPanel)
+                if (hasTransitLayer && _showTransitLegendPanel)
                   Positioned(
                     key: const Key('esri_transit_panel'),
                     top: MediaQuery.of(context).padding.top + 68,
@@ -4806,6 +4925,28 @@ class _EsriMapState extends State<_EsriMapScreen>
                             ),
                           ),
                           child: _buildTransitLegend(),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (hasVisibleMapPoints && _showMapPointLayerPanel)
+                  Positioned(
+                    key: const Key('esri_map_points_panel'),
+                    top: MediaQuery.of(context).padding.top + 68,
+                    left: 76,
+                    child: Semantics(
+                      sortKey: const OrdinalSortKey(9.1),
+                      child: buildEsriMapControls(
+                        enabled: actionsEnabled,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: math.min(260.0, constraints.maxWidth - 76.0 - 16.0),
+                            maxHeight: math.max(
+                              0.0,
+                              constraints.maxHeight - MediaQuery.of(context).padding.top - 68.0 - 16.0,
+                            ),
+                          ),
+                          child: _buildMapPointLayerPanel(visibleMapPointEntries),
                         ),
                       ),
                     ),
