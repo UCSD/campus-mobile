@@ -4279,10 +4279,14 @@ class _EsriMapState extends State<_EsriMapScreen>
 
   Widget _buildMapPointLayerPanel(List<MapEntry<String, LayerEntry>> entries) {
     final theme = Theme.of(context);
-    final accent = theme.colorScheme.primary;
+    final accent = theme.brightness == Brightness.dark
+        ? const Color(0xFFFFCD00)
+        : theme.colorScheme.primary;
 
     Widget row(MapEntry<String, LayerEntry> entry) {
       final isActive = _showPoiSheet && _activeMapPointLayerKey == entry.key;
+      final color = entry.value.color?.trim();
+      final icon = iconDataForName(entry.value.icon ?? 'place');
       return Semantics(
         button: true,
         selected: isActive,
@@ -4300,7 +4304,13 @@ class _EsriMapState extends State<_EsriMapScreen>
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(
                 children: [
-                  Icon(Icons.place, size: 18, color: isActive ? accent : null),
+                  color == null || color.isEmpty
+                      ? Icon(icon, size: 18, color: isActive ? accent : null)
+                      : CircleAvatar(
+                          radius: 12,
+                          backgroundColor: colorFromHex(color),
+                          child: Icon(icon, size: 14, color: Colors.white),
+                        ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
