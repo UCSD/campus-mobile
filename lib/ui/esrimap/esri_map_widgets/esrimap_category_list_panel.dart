@@ -18,6 +18,9 @@ class EsriMapCategoryListPanel extends StatelessWidget {
   /// Active search category being displayed.
   final EsriSearchCategory? activeCategory;
 
+  /// Optional color for the header icon; falls back to the theme color when null.
+  final Color? headerIconColor;
+
   /// Unfiltered list of all results for this category.
   final List<MapSearchResult> allCategoryResults;
 
@@ -44,6 +47,7 @@ class EsriMapCategoryListPanel extends StatelessWidget {
     Key? key,
     required this.controller,
     required this.activeCategory,
+    this.headerIconColor,
     required this.allCategoryResults,
     required this.viewportResults,
     required this.userLocation,
@@ -95,6 +99,7 @@ class EsriMapCategoryListPanel extends StatelessWidget {
           scrollController: scrollController,
           headerTitle: headerTitle,
           headerIcon: activeCategory?.icon ?? Icons.place,
+          headerIconColor: headerIconColor,
           onClose: onClearSearch,
           onHeaderTap: () {
             if (controller.isAttached) {

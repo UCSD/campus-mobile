@@ -9,6 +9,7 @@ Widget buildSlideOverContent({
   required ScrollController scrollController,
   required String headerTitle,
   IconData? headerIcon,
+  Color? headerIconColor,
   required VoidCallback onClose,
   VoidCallback? onHeaderTap,
   Widget? trailing,
@@ -53,7 +54,11 @@ Widget buildSlideOverContent({
                     child: Row(
                       children: [
                         if (hasHeaderIcon) ...[
-                          Icon(headerIcon, size: 18, color: isDark ? Colors.white70 : Colors.grey[700]),
+                          Icon(
+                            headerIcon,
+                            size: 18,
+                            color: headerIconColor ?? (isDark ? Colors.white70 : Colors.grey[700]),
+                          ),
                           const SizedBox(width: 8),
                         ],
                         Expanded(

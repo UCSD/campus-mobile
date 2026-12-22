@@ -1298,6 +1298,11 @@ class _EsriMapState extends State<_EsriMapScreen>
     return key == null ? null : _config?.layers[key];
   }
 
+  Color? get _activeMapPointColor {
+    final color = _activeMapPointEntry?.color?.trim();
+    return color == null || color.isEmpty ? null : colorFromHex(color);
+  }
+
   EsriSearchCategory get _pointsOfInterestCategory {
     final entry = _activeMapPointEntry;
     return EsriSearchCategory(
@@ -4853,6 +4858,7 @@ class _EsriMapState extends State<_EsriMapScreen>
                       key: const Key('poi_list_panel'),
                       controller: _poiSheetController,
                       activeCategory: _pointsOfInterestCategory,
+                      headerIconColor: _activeMapPointColor,
                       allCategoryResults: _poiResults,
                       viewportResults: EsriMapSearchService.filterToViewport(_poiResults, _getViewportEnvelopeWGS84()),
                       userLocation: _getUserLatLng(),
