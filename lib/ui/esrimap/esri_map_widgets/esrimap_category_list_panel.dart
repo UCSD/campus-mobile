@@ -33,7 +33,7 @@ class EsriMapCategoryListPanel extends StatelessWidget {
   /// Callback to clear search and close panel.
   final VoidCallback onClearSearch;
 
-  /// Callback when "See all results" button is tapped.
+  /// Callback when the "See more results" button is tapped.
   final VoidCallback onSeeAllResults;
 
   /// Callback when a item in the list is tapped.
@@ -91,8 +91,14 @@ class EsriMapCategoryListPanel extends StatelessWidget {
       snapSizes: snaps,
       builder: (context, scrollController) {
         final isResultsEmpty = results.isEmpty;
-        final headerTitle = isResultsEmpty ? '$label - None in view' : '$label - ${results.length} in view';
-        final hasMoreTotalResults = allCategoryResults.length > results.length;
+        final visibleCount = results.length;
+        final totalCount = allCategoryResults.length;
+        final hasResultsOutsideView = totalCount > visibleCount;
+        final headerTitle = isResultsEmpty
+            ? '$label - None in view'
+            : hasResultsOutsideView
+            ? '$label - $visibleCount of $totalCount in view'
+            : '$label - $visibleCount in view';
 
         return buildSlideOverContent(
           context: context,
@@ -114,13 +120,13 @@ class EsriMapCategoryListPanel extends StatelessWidget {
               }
             }
           },
-          trailing: hasMoreTotalResults
+          trailing: hasResultsOutsideView
               ? TextButton.icon(
                   icon: ExcludeSemantics(
                     child: Icon(Icons.layers_outlined, size: 16, color: isDark ? Colors.white54 : Colors.grey[600]),
                   ),
                   label: Text(
-                    'See all ${allCategoryResults.length} results',
+                    'See more results',
                     style: TextStyle(fontSize: 13, color: isDark ? Colors.white54 : Colors.grey[600]),
                   ),
                   style: TextButton.styleFrom(
