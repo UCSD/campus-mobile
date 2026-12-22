@@ -1025,6 +1025,7 @@ class _EsriMapSession {
   final mapPointResults = <String, List<MapSearchResult>>{};
   String? activeMapPointLayer;
   bool showPoiSheet = false;
+  bool mapPointsSuppressed = false;
   String fromText = '';
   String toText = '';
   (double, double)? fromLatLng;
@@ -1288,6 +1289,7 @@ class _EsriMapState extends State<_EsriMapScreen>
   final Map<String, int> _mapPointLoadIds = {};
   String? _activeMapPointLayerKey;
   bool _showPoiSheet = false;
+  bool _mapPointsSuppressed = false;
 
   List<MapSearchResult> get _poiResults => _mapPointResults[_activeMapPointLayerKey] ?? const [];
 
@@ -1413,6 +1415,7 @@ class _EsriMapState extends State<_EsriMapScreen>
     _mapPointResults.addAll(session.mapPointResults);
     _activeMapPointLayerKey = session.activeMapPointLayer;
     _showPoiSheet = session.showPoiSheet;
+    _mapPointsSuppressed = session.mapPointsSuppressed;
     _fromController.text = session.fromText;
     _toController.text = session.toText;
     _fromLatLng = session.fromLatLng;
@@ -2041,6 +2044,7 @@ class _EsriMapState extends State<_EsriMapScreen>
       ..addAll(_mapPointResults);
     session.activeMapPointLayer = _activeMapPointLayerKey;
     session.showPoiSheet = _showPoiSheet;
+    session.mapPointsSuppressed = _mapPointsSuppressed;
     session.fromText = _fromController.text;
     session.toText = _toController.text;
     session.fromLatLng = _fromLatLng;
@@ -2294,16 +2298,16 @@ class _EsriMapState extends State<_EsriMapScreen>
         _mapPointResults[key] = results;
         if (results.isNotEmpty) {
           _activeMapPointLayerKey = key;
-          _showPoiSheet = true;
+          if (!_mapPointsSuppressed) _showPoiSheet = true;
         }
         _layerVisible[key] = results.isNotEmpty;
         _layerLoading[key] = false;
       });
       _plotMapPointResults();
-      _zoomToResults(results);
+      if (!_mapPointsSuppressed) _zoomToResults(results);
 
       final hint = _config?.layers[key]?.hint?.trim();
-      if (results.isNotEmpty && hint != null && hint.isNotEmpty) {
+      if (!_mapPointsSuppressed && results.isNotEmpty && hint != null && hint.isNotEmpty) {
         AppSnackBar.show(context, hint);
       }
     } catch (error) {
@@ -2759,6 +2763,7 @@ class _EsriMapState extends State<_EsriMapScreen>
     if (q.isEmpty) return;
     _cancelSearchDebounce();
     _focusNode.unfocus();
+    _suppressMapPointDetails();
     _performSearch(q, ++_searchRequestId);
   }
 
@@ -2876,6 +2881,7 @@ class _EsriMapState extends State<_EsriMapScreen>
     _focusNode.unfocus();
     _fromFocusNode.unfocus();
     _toFocusNode.unfocus();
+    _suppressMapPointDetails();
 
     try {
       var isRec = category.poiClassValue == EsriMapSearchService.RECREATION_CLASS;
@@ -3032,8 +3038,15 @@ class _EsriMapState extends State<_EsriMapScreen>
     }
   }
 
+  void _suppressMapPointDetails() {
+    _dismissCallout();
+    _poiGraphicsOverlay.graphics.clear();
+    setState(() => _mapPointsSuppressed = true);
+  }
+
   void _plotMapPointResults() {
     if (!canPerformMapActions) return;
+    if (_mapPointsSuppressed) return;
     _dismissCallout();
     _poiGraphicsOverlay.graphics.clear();
     for (final entry in _mapPointResults.entries) {
@@ -3656,6 +3669,7 @@ class _EsriMapState extends State<_EsriMapScreen>
       _showSuggestions = false;
       _showCategoryList = false;
       _showPoiSheet = false;
+      _mapPointsSuppressed = false;
       _activeCategory = null;
       _selectedResult = null;
       _lastSelectedResult = null;
@@ -3663,6 +3677,7 @@ class _EsriMapState extends State<_EsriMapScreen>
       _fromLatLng = null;
       _routeDestination = null;
     });
+    _plotMapPointResults();
   }
 
   void _clearRoute() {
@@ -4288,8 +4303,9 @@ class _EsriMapState extends State<_EsriMapScreen>
     final isLayersPanelVisible = actionsEnabled && _showLayersPanel && _config != null;
     final isSearchEnabledAndDefault = FeatureFlags.MAP_SEARCH_ENABLED && isDefaultScene && _startupError == null;
     final visibleMapPointResults = [
-      for (final entry in _mapPointResults.entries)
-        if (_layerVisible[entry.key] == true) ...entry.value,
+      if (!_mapPointsSuppressed)
+        for (final entry in _mapPointResults.entries)
+          if (_layerVisible[entry.key] == true) ...entry.value,
     ];
     final hasMappableResults = actionsEnabled && (_mappedResults.isNotEmpty || visibleMapPointResults.isNotEmpty);
     final isActiveTab = context.select<BottomNavigationBarProvider, bool>(
