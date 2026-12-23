@@ -1042,19 +1042,17 @@ class _EsriMapSession {
   Map<String, bool> transitRoutes = {};
 }
 
-class _EsriMapHostState extends State<EsriMap> with WidgetsBindingObserver {
+class _EsriMapHostState extends State<EsriMap> {
   final _session = _EsriMapSession();
   String? _error;
   int _generation = 0;
   bool _resetPending = false;
   bool _controlsLoaded = false;
-  Timer? _controlsTimer;
 
   @override
   void initState() {
     super.initState();
     LaunchDiagnostics.mark('Map host entered');
-    WidgetsBinding.instance.addObserver(this);
     EsriMapConfigService.instance.addListener(_onControlsChanged);
     unawaited(_prepareControls());
   }
@@ -1074,33 +1072,9 @@ class _EsriMapHostState extends State<EsriMap> with WidgetsBindingObserver {
     if (mounted) setState(() {});
   }
 
-  void _syncControlsTimer() {
-    final active =
-        mounted &&
-        context.read<BottomNavigationBarProvider>().currentIndex == NavigatorConstants.MAP_TAB &&
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    if (!active) {
-      _controlsTimer?.cancel();
-      _controlsTimer = null;
-    } else {
-      _controlsTimer ??= Timer.periodic(const Duration(minutes: 5), (_) {
-        if (mounted &&
-            context.read<BottomNavigationBarProvider>().currentIndex == NavigatorConstants.MAP_TAB &&
-            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-          unawaited(EsriMapConfigService.instance.refreshRemoteControls());
-        }
-      });
-    }
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) => _syncControlsTimer();
-
   @override
   void dispose() {
-    _controlsTimer?.cancel();
     EsriMapConfigService.instance.removeListener(_onControlsChanged);
-    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
@@ -1140,7 +1114,6 @@ class _EsriMapHostState extends State<EsriMap> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final generation = _generation;
     final controls = EsriMapConfigService.instance.runtimeControls;
-    _syncControlsTimer();
     return EsriMapLifecycleHost(
       isActiveTab: context.select<BottomNavigationBarProvider, bool>(
         (navigation) => navigation.currentIndex == NavigatorConstants.MAP_TAB,
