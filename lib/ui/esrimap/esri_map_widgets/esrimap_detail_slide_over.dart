@@ -302,7 +302,7 @@ class EsriMapDetailSlideOver extends StatelessWidget {
   final bool routeFailed;
   final String travelMode;
   final double routeTravelTimeMinutes;
-  final List<dynamic> routeManeuvers;
+  final List<DirectionManeuver> routeManeuvers;
   final (double, double)? fromLatLng;
   final void Function(MapSearchResult result) onGetDirections;
   final void Function(String mode) onTravelModeChanged;

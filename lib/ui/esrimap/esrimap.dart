@@ -6,10 +6,6 @@
 /// ============================================================================
 
 import 'dart:async';
-import 'dart:convert' as galleryJson;
-import 'package:campus_mobile_experimental/core/models/dining.dart' as galleryDining;
-import 'package:campus_mobile_experimental/core/models/parking.dart' as galleryParking;
-import 'package:campus_mobile_experimental/core/models/availability.dart' as galleryAvailability;
 import 'dart:math' as math;
 
 import 'package:arcgis_maps/arcgis_maps.dart';
@@ -163,7 +159,7 @@ mixin EsriMapInitialization<TMap, TBasemap> {
   bool get hasMapStartupError => false;
 
   bool get canUseMapController => isMapInitializationLive && _mapAttached;
-  bool get canPerformMapActions => (_mapGalleryMode || canUseMapController) && !isMapStartupLoading && !hasMapStartupError;
+  bool get canPerformMapActions => canUseMapController && !isMapStartupLoading && !hasMapStartupError;
 
   T? readMapController<T>(T? Function() read) => canUseMapController ? read() : null;
   T? performMapAction<T>(T Function() action) => canPerformMapActions ? action() : null;
@@ -511,7 +507,7 @@ mixin EsriMapStartupRetry<TResource> on EsriMapInitialReadiness<TResource> {
   void attachStartupRetryMap();
   void onStartupRetryChanged();
 
-  bool get isStartupRetryPending => _mapGalleryMode ? _galleryRetry : _startupRetryWait != null;
+  bool get isStartupRetryPending => _startupRetryWait != null;
 
   @visibleForTesting
   Future<void> retryStartup() => _retryStartup();
@@ -1041,7 +1037,7 @@ class _EsriMapSession {
   bool routeFailed = false;
   bool routePending = false;
   double routeMinutes = 0;
-  List<dynamic> maneuvers = [];
+  List<DirectionManeuver> maneuvers = [];
   List<({Geometry? geometry, ArcGISSymbol? symbol})> routeGraphics = [];
   Map<String, bool> transitRoutes = {};
 }
@@ -1316,7 +1312,7 @@ class _EsriMapState extends State<_EsriMapScreen>
   bool _routeFailed = false;
   String _travelMode = 'Walking';
   double _routeTravelTimeMinutes = 0;
-  List<dynamic> _routeManeuvers = [];
+  List<DirectionManeuver> _routeManeuvers = [];
   bool _showRouteFields = false;
   String? _activeRouteField;
   (double, double)? _fromLatLng;
@@ -1333,7 +1329,7 @@ class _EsriMapState extends State<_EsriMapScreen>
   final Map<String, List<Layer?>> _layerInstances = {};
 
   // Legend State
-  List<dynamic> _transitLegend = [];
+  List<LegendInfo> _transitLegend = [];
   Map<String, ui.Image> _transitLegendSwatches = {};
   Map<String, List<dynamic>> _transitRouteLayers = {};
   Map<String, bool> _transitRouteVisibility = {};
@@ -1385,12 +1381,6 @@ class _EsriMapState extends State<_EsriMapScreen>
   @override
   void initState() {
     super.initState();
-    if (_mapGalleryMode) {
-      _mapGalleryState = this;
-      _config = EsriMapConfigService.instance.cached;
-      _currentScale = 24000;
-      return;
-    }
     EsriMapConfigService.instance.addListener(_applyRuntimeControls);
     final session = widget.session;
     _searchController.text = session.query;
@@ -1430,7 +1420,6 @@ class _EsriMapState extends State<_EsriMapScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_mapGalleryMode) return;
     observeStartupNavigation(Provider.of<BottomNavigationBarProvider>(context));
   }
 
@@ -1487,7 +1476,7 @@ class _EsriMapState extends State<_EsriMapScreen>
   bool get hasMapStartupError => _startupError != null;
 
   @override
-  bool get isMapStartupLoading => _mapGalleryMode ? _galleryLoading : !_initialMapReady || isStartupRetryPending;
+  bool get isMapStartupLoading => !_initialMapReady || isStartupRetryPending;
 
   @override
   bool get isStartupRetryMapCreated => _mapCreated;
@@ -3873,7 +3862,7 @@ class _EsriMapState extends State<_EsriMapScreen>
   // Helper getters & AI callbacks
   // ---------------------------------------------------------------------------
 
-  (double lat, double lng)? _getUserLatLng() => _mapGalleryMode ? (_galleryOptions['userLocation'] == true ? (32.879, -117.236) : null) : readMapController(() {
+  (double lat, double lng)? _getUserLatLng() => readMapController(() {
     final pos = _mapViewController.locationDisplay.location?.position;
     final isPosNull = pos == null;
     if (isPosNull) return null;
@@ -3885,7 +3874,7 @@ class _EsriMapState extends State<_EsriMapScreen>
     return (wgs.y, wgs.x);
   });
 
-  Envelope? _getViewportEnvelopeWGS84() => _mapGalleryMode ? _galleryEnvelope() : readMapController(() {
+  Envelope? _getViewportEnvelopeWGS84() => readMapController(() {
     final vp = _mapViewController.getCurrentViewpoint(ViewpointType.boundingGeometry);
     final geom = vp?.targetGeometry;
     final isGeomNull = geom == null;
@@ -4364,8 +4353,6 @@ class _EsriMapState extends State<_EsriMapScreen>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    if (_mapGalleryMode && _galleryOptions.containsKey('hostPending') && _galleryOptions['hostPending'] == true) return const SizedBox.expand();
-    if (_mapGalleryMode && _galleryOptions['fallback'] != null) return _galleryFallback();
     // The dark basemap carries its own contrast: overlay chrome switches to
     // the app's dark theme even when the rest of the app is light (MA-728).
     final isDarkBasemap = _currentBasemapType == BasemapType.dark;
@@ -4424,7 +4411,7 @@ class _EsriMapState extends State<_EsriMapScreen>
             children: [
               // Map View Stack (2D Map View vs 3D Scene View)
               buildEsriMapViewport(
-                mapBuilder: (_) => _mapGalleryMode ? _galleryBackdrop(_currentBasemapType) : ArcGISMapView(
+                mapBuilder: (_) => ArcGISMapView(
                   controllerProvider: () => _mapViewController,
                   onMapViewReady: () {
                     if (!_viewReady) LaunchDiagnostics.mark('Native map view ready');
@@ -4440,11 +4427,10 @@ class _EsriMapState extends State<_EsriMapScreen>
                 onRetry: _retryStartup,
                 isRetryPending: isStartupRetryPending,
                 isActiveTab: isActiveTab,
-                isMapAttached: _mapGalleryMode || _mapAttached,
+                isMapAttached: _mapAttached,
                 isLoading: isMapStartupLoading,
               ),
 
-              if (_mapGalleryMode && _galleryOptions['callout'] != null) _galleryCallout(context, isDark),
               // Hidden Semantics nodes for Map Pins / Graphics
               if (hasMappableResults && isDefaultScene)
                 ListenableBuilder(
@@ -4550,9 +4536,9 @@ class _EsriMapState extends State<_EsriMapScreen>
                           child: EsriMapLocationFab(
                             isDark: isDark,
                             isLocationActive: _isLocationActive,
-                            isUserVisible: _mapGalleryMode ? (_galleryOptions['userVisible'] == true) : isUserVisible,
+                            isUserVisible: isUserVisible,
                             isLoading: _isLocatingUser,
-                            bearingToUser: _mapGalleryMode ? (_galleryOptions['bearing'] as num?)?.toDouble() : screenAngle,
+                            bearingToUser: screenAngle,
                             mapRotation: _mapRotation,
                             onRecenterOnUser: _recenterOnUser,
                           ),
@@ -4772,7 +4758,6 @@ class _EsriMapState extends State<_EsriMapScreen>
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
                               child: EsriMapSuggestionsPanel(
-                                key: _mapGalleryMode ? ValueKey(_galleryOptions['id']) : null,
                                 categories: _categories,
                                 recentSearches: _recentSearches,
                                 showRouteFields: _showRouteFields,
@@ -4871,7 +4856,7 @@ class _EsriMapState extends State<_EsriMapScreen>
                     sortKey: const OrdinalSortKey(8.0),
                     child: ValueListenableBuilder<double>(
                       valueListenable: _viewpointDisplay.scale,
-                      builder: (_, scale, _) => EsriMapScaleBar(key: _mapGalleryMode ? ValueKey(_galleryOptions['id']) : null, scale: scale, isDark: isDark, autoFade: !_mapGalleryMode || _galleryOptions['scale'] != true),
+                      builder: (_, scale, _) => EsriMapScaleBar(scale: scale, isDark: isDark),
                     ),
                   ),
                 ),
@@ -5064,171 +5049,4 @@ class _EsriMapState extends State<_EsriMapScreen>
     // dark basemap without restyling each component.
     return Theme(data: isDarkBasemap ? campusMobileDarkTheme : Theme.of(context), child: mapScaffold);
   }
-}
-
-// Screenshot-only fixture support. Removed from the repository after the build.
-bool _mapGalleryMode = false;
-bool _galleryLoading = false;
-bool _galleryRetry = false;
-Map<String,dynamic> _galleryOptions = {};
-_EsriMapState? _mapGalleryState;
-final mapGalleryDark = ValueNotifier<bool>(false);
-final mapGalleryAccessible = ValueNotifier<bool>(false);
-void enableMapGallery() => _mapGalleryMode = true;
-
-const _galleryBuilding = MapSearchResult(name:'Geisel Library',subtitle:'Library · Building',latitude:32.881,longitude:-117.237,address:'9500 Gilman Drive, La Jolla, CA',source:MapSearchSource.building,websiteUrl:'https://library.ucsd.edu');
-const _galleryPoi = MapSearchResult(name:'Price Center',subtitle:'Dining and Beverage',latitude:32.879,longitude:-117.236,description:'Campus dining, coffee, shops and student meeting spaces.',source:MapSearchSource.poi,websiteUrl:'https://universitycenters.ucsd.edu');
-const _galleryNoWebsite = MapSearchResult(name:'Muir Study Room',subtitle:'Study',latitude:32.880,longitude:-117.240,description:'A quiet study space with tables and seating.',source:MapSearchSource.poi);
-const _galleryBare = MapSearchResult(name:'Lecture Hall',subtitle:'Building',latitude:32.879,longitude:-117.239,source:MapSearchSource.building);
-const _galleryResults = [_galleryBuilding,_galleryPoi,_galleryNoWebsite,_galleryBare];
-
-class _GalleryStep { const _GalleryStep(this.directionText,this.length); final String directionText; final double length; }
-class _GalleryLegend { const _GalleryLegend(this.name); final String name; }
-
-Widget _galleryBackdrop(BasemapType type) {
-  final asset = switch(type) {
-    BasemapType.defaultMap => 'gallery-map-background.png',
-    BasemapType.light => 'light-thumbnail.png',
-    BasemapType.dark => 'dark-thumbnail.png',
-    BasemapType.satellite => 'satellite-thumbnail.png',
-    _ => 'blueprint_thumbnail.png',
-  };
-  return Stack(fit:StackFit.expand,children:[
-    Image.asset('assets/esri_map_assets/$asset',fit:BoxFit.cover),
-    if (_galleryOptions['route'] == 'success') CustomPaint(painter:_GalleryRoutePainter()),
-    if (_galleryOptions['pins'] == true || _galleryOptions['detail'] != null || _galleryOptions['category'] != null)
-      const Align(alignment:Alignment(-.15,-.12),child:Icon(Icons.location_pin,color:Color(0xFF006A96),size:38)),
-  ]);
-}
-class _GalleryRoutePainter extends CustomPainter {
-  @override void paint(Canvas canvas,Size size) {
-    final p=Path()..moveTo(size.width*.25,size.height*.66)..lineTo(size.width*.25,size.height*.43)..lineTo(size.width*.50,size.height*.43)..lineTo(size.width*.50,size.height*.28);
-    canvas.drawPath(p,Paint()..color=const Color(0xFF0074D9)..strokeWidth=5..style=PaintingStyle.stroke..strokeJoin=StrokeJoin.round);
-  }
-  @override bool shouldRepaint(covariant CustomPainter oldDelegate)=>false;
-}
-Envelope? _galleryEnvelope() {
-  final view = _galleryOptions['view'];
-  if (view=='none') return Envelope.fromXY(xMin:-117.20,yMin:32.85,xMax:-117.19,yMax:32.86,spatialReference:SpatialReference.wgs84);
-  if (view=='partial') return Envelope.fromXY(xMin:-117.238,yMin:32.878,xMax:-117.235,yMax:32.882,spatialReference:SpatialReference.wgs84);
-  return null;
-}
-
-extension _GalleryCapture on _EsriMapState {
-  Widget _galleryFallback() {
-    final kind=_galleryOptions['fallback'] as String;
-    final message=switch(kind) {
-      'disabled'=>'The interactive map is currently unavailable. Search is still available below.',
-      'configuration'=>'Map configuration could not load. Search is still available below.',
-      'rendering'=>'Map could not display. Please try again.',
-      _=>'Map is taking longer than expected. Try again.',
-    };
-    return EsriMapFallback(
-      key:ValueKey(_galleryOptions['id']),message:message,
-      initialQuery:_galleryOptions['query'] as String? ?? '',
-      initialResults:_galleryOptions['results']==true ? _galleryResults : const [],
-      isRetryPending:_galleryOptions['retry']==true,
-      onRetry:(){},
-      search: (_) async {
-        if(_galleryOptions['feedback']=='loading') await Future<void>.delayed(const Duration(minutes:1));
-        if(_galleryOptions['feedback']=='search-error') throw StateError('Staged search failure');
-        return _galleryOptions['feedback']=='empty' ? const [] : _galleryResults;
-      },
-      openExternal:(_) async=>false,
-    );
-  }
-}
-
-Widget _galleryCallout(BuildContext context,bool isDark) {
-  final kind=_galleryOptions['callout'] as String;
-  final result=kind=='building' ? _galleryBuilding : _galleryPoi;
-  final dining=<galleryDining.DiningModel>[];
-  final parking=<galleryParking.ParkingModel>[];
-  final availability=<galleryAvailability.AvailabilityModel?>[];
-  if(kind.startsWith('dining')) {
-    final hours=kind=='dining-closed'?'Closed-Closed':'08:00-22:00';
-    dining.add(galleryDining.DiningModel(name:result.name,address:'',description:'',location:'',paymentFilterTypes:'',paymentOptions:[],regularHours:galleryDining.RegularHours(mon:hours,tue:hours,wed:hours,thu:hours,fri:hours,sat:hours,sun:hours),tel:'')..distance=.4);
-  }
-  if(kind.startsWith('parking')) {
-    final open=kind=='parking-low'?10:kind=='parking-medium'?45:90;
-    parking.add(galleryParking.ParkingModel(neighborhood:'Campus',isStructure:true,locationId:'demo',locationName:result.name,locationContext:'',locationProvider:'',availability:kind=='parking-no-data'?{}:{'S':{'Open':open,'Total':100}}));
-  }
-  if(kind.startsWith('busy')) {
-    final percent=kind=='busy-high' ? 0.9 : kind=='busy-medium' ? 0.5 : 0.1;
-    availability.add(galleryAvailability.AvailabilityModel(id:1,name:'Campus',subLocations:[galleryAvailability.SubLocations(id:1,name:result.name,percentage:percent,isActive:true,floors:[])]));
-  }
-  return Positioned(top:250,left:64,right:64,child:Material(elevation:6,color:Theme.of(context).scaffoldBackgroundColor,borderRadius:BorderRadius.circular(10),child:Padding(padding:const EdgeInsets.all(14),child:EsriMapCalloutContent(result:result,detail:kind=='empty'?'':result.address.isNotEmpty?result.address:result.subtitle,isDark:isDark,diningModels:dining,parkingModels:parking,availabilityModels:availability))));
-}
-
-Future<String> captureMapGalleryState(String? command) async {
-  if(command==null) return 'ready';
-  final o=galleryJson.jsonDecode(command) as Map<String,dynamic>;
-  if(o['op']=='ready') return _mapGalleryState?.mounted==true ? 'ready':'waiting';
-  if(o['op']=='extend') {
-    final s=_mapGalleryState!;
-    final c=o['poi']==true?s._poiSheetController:s._categorySheetController;
-    if(c.isAttached)c.jumpTo((o['size'] as num).toDouble());
-    return 'extended';
-  }
-  final s=_mapGalleryState;
-  if(s==null || !s.mounted) return 'waiting';
-  s._focusNode.unfocus();s._fromFocusNode.unfocus();s._toFocusNode.unfocus();
-  _galleryOptions=o;
-  mapGalleryDark.value=o['dark']==true;
-  mapGalleryAccessible.value=o['accessible']==true;
-  _galleryLoading=o['loading']==true;
-  _galleryRetry=o['retry']==true;
-  s.setState(() {
-    s._config=EsriMapConfigService.instance.cached;
-    s._controls=EsriMapRuntimeControls(locationTrackingEnabled:o['locationOff']!=true,alternateBasemapsEnabled:o['alternatesOff']!=true,operationalLayersEnabled:o['layersOff']!=true);
-    s._startupError=o['startupError'] as String?;
-    s._searchController.text=o['query'] as String? ?? '';
-    s._searchResults=o['results']==true?_galleryResults.toList():[];
-    s._showResults=o['showResults']==true;
-    s._isSearching=o['searching']==true;
-    s._matchingPoiClasses=o['classMatches']==true?['Dining and Beverage','Parking']:[];
-    s._showSuggestions=o['suggestions']==true;
-    s._recentSearches=o['history']==true?List.generate(7,(i)=>_galleryResults[i%4]):[];
-    s._mappedResults=o['pins']==true?_galleryResults.toList():[];
-    s._showCategoryList=o['category']!=null;
-    s._allCategoryResults=o['category']!=null?_galleryResults.toList():[];
-    s._activeCategory=o['category']!=null?s._categories.firstWhere((c)=>c.label==o['category']):null;
-    s._selectedResult=switch(o['detail']){'building'=>_galleryBuilding,'bare'=>_galleryBare,'no-website'=>_galleryNoWebsite,'poi'=>_galleryPoi,'website-no-host'=>const MapSearchResult(name:'Price Center',subtitle:'Dining and Beverage',latitude:32.879,longitude:-117.236,source:MapSearchSource.poi,description:'Campus dining, shops and student meeting spaces.',websiteUrl:'campus-page'),'long'=>MapSearchResult(name:'Price Center',subtitle:'Dining and Beverage',latitude:32.879,longitude:-117.236,source:MapSearchSource.poi,description:List.filled(12,'Campus dining, shops, meeting rooms and student spaces.').join(' '),websiteUrl:'https://universitycenters.ucsd.edu'),_=>null};
-    s._detailSheetMinimized.value=o['minimized']==true;
-    s._isRouting=o['route']=='calculating';
-    s._hasRoute=o['route']=='success';
-    s._routeFailed=o['route']=='failed';
-    s._showRouteFields=o['routing']==true;
-    s._fromController.text=o['from'] as String? ?? '';
-    s._toController.text=o['to'] as String? ?? '';
-    s._activeRouteField=o['activeField'] as String?;
-    s._fromLatLng=o['fromLocation']==true?(32.878,-117.236):null;
-    s._routeTravelTimeMinutes=(o['minutes'] as num?)?.toDouble()??8.2;
-    s._routeManeuvers=o['steps']==true?[const _GalleryStep('Start at Location 1',0),const _GalleryStep('Continue north on Library Walk',280),const _GalleryStep('Turn left toward Location 2',60),const _GalleryStep('Arrive at Location 2',0)]:[];
-    s._showLayersPanel=o['display']==true;
-    s._currentBasemapType=basemapTypeFromKey(o['basemap'] as String? ?? 'defaultMap')??BasemapType.defaultMap;
-    s._layerVisible.clear();s._layerLoading.clear();
-    for(final key in (o['layers'] as List? ?? []))s._layerVisible[key as String]=true;
-    for(final key in (o['layerLoading'] as List? ?? [])){s._layerVisible[key as String]=true;s._layerLoading[key]=true;}
-    s._showTransitLegendPanel=o['transit']!=null;
-    s._isTransitLegendLoading=o['transit']=='loading';
-    s._transitLegend=o['transit']=='ready'?[const _GalleryLegend('Blue Line'),const _GalleryLegend('Mesa South'),const _GalleryLegend('Regents Express')]:[];
-    s._transitRouteVisibility.clear();if(o['transitUnchecked']==true)s._transitRouteVisibility['Mesa South']=false;
-    s._showMapPointLayerPanel=o['mapPoints']==true;
-    s._mapPointResults.clear();
-    s._activeMapPointLayerKey=o['poiLayer'] as String?;
-    s._showPoiSheet=o['poiLayer']!=null;
-    if(s._activeMapPointLayerKey!=null)s._mapPointResults[s._activeMapPointLayerKey!]=_galleryResults.toList();
-    s._isLocationActive=o['locationActive']==true;
-    s._isLocatingUser=o['locating']==true;
-    s._isRecenterActive=o['centerActive']==true;
-    s._mapRotation=(o['rotation'] as num?)?.toDouble()??0;
-  });
-  await Future<void>.delayed(const Duration(milliseconds:80));
-  if(o['keyboard']==true && o['fallback']==null){
-    if(o['activeField']=='from')s._fromFocusNode.requestFocus();else if(o['activeField']=='to')s._toFocusNode.requestFocus();else s._focusNode.requestFocus();
-  }
-  if(o['snackbar']!=null)ScaffoldMessenger.of(s.context).showSnackBar(SnackBar(content:Text(o['snackbar'] as String),duration:const Duration(minutes:1)));
-  else ScaffoldMessenger.of(s.context).clearSnackBars();
-  return _mapGalleryMode ? 'staged' : 'staged';
 }
