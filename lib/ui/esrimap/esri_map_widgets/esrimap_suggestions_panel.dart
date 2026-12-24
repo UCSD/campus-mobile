@@ -230,7 +230,7 @@ class _EsriMapSuggestionsPanelState extends State<EsriMapSuggestionsPanel> {
                   width: 52,
                   height: 52,
                   decoration: BoxDecoration(color: category.color, shape: BoxShape.circle),
-                  child: Icon(category.icon, size: 22, color: Theme.of(context).scaffoldBackgroundColor),
+                  child: Icon(category.icon, size: 22, color: Colors.white),
                 ),
                 const SizedBox(height: 6),
                 Text(

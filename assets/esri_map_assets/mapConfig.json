@@ -29,19 +29,13 @@
         }
       ]
     },
-    "light": {
-      "label": "Light",
-      "thumbnailAsset": "https://dvsbke0idzv4u.cloudfront.net/thumbnails/light-thumbnail.png",
+    "satellite": {
+      "label": "Satellite",
+      "thumbnailAsset": "https://dvsbke0idzv4u.cloudfront.net/thumbnails/satellite-thumbnail.png",
       "baseLayers": [
         {
-          "type": "arcgisVectorTiled",
-          "portalKey": "ago",
-          "itemId": "291da5eab3a0412593b66d384379f89f"
-        },
-        {
-          "type": "arcgisVectorTiled",
-          "portalKey": "age",
-          "itemId": "6643ee62af494f5bafe7dfdb8eb3f857"
+          "type": "arcgisTiled",
+          "serviceKey": "worldImagery"
         }
       ]
     },
@@ -61,20 +55,26 @@
         }
       ]
     },
-    "satellite": {
-      "label": "Satellite",
-      "thumbnailAsset": "https://dvsbke0idzv4u.cloudfront.net/thumbnails/satellite-thumbnail.png",
-      "baseLayers": [
-        {
-          "type": "arcgisTiled",
-          "serviceKey": "worldImagery"
-        }
-      ]
-    },
     "blueprint": {
       "label": "Blueprint",
       "thumbnailAsset": "assets/esri_map_assets/blueprint_thumbnail.png",
       "baseLayers": []
+    },
+    "light": {
+      "label": "Light",
+      "thumbnailAsset": "https://dvsbke0idzv4u.cloudfront.net/thumbnails/light-thumbnail.png",
+      "baseLayers": [
+        {
+          "type": "arcgisVectorTiled",
+          "portalKey": "ago",
+          "itemId": "291da5eab3a0412593b66d384379f89f"
+        },
+        {
+          "type": "arcgisVectorTiled",
+          "portalKey": "age",
+          "itemId": "6643ee62af494f5bafe7dfdb8eb3f857"
+        }
+      ]
     }
   },
 
@@ -327,21 +327,21 @@
 
   "searchCategories": [
     {
+      "label": "Parking",
+      "poiClass": "Parking",
+      "icon": "local_parking",
+      "color": "#00629B"
+    },
+    {
       "label": "Food",
       "poiClass": "Dining and Beverage",
       "icon": "restaurant",
-      "color": "#00C6D7"
+      "color": "#FFCD00"
     },
     {
       "label": "Study",
       "poiClass": "Library",
       "icon": "menu_book",
-      "color": "#D462AD"
-    },
-    {
-      "label": "Parking",
-      "poiClass": "Parking",
-      "icon": "local_parking",
       "color": "#6E963B"
     },
     {
@@ -354,7 +354,7 @@
       "label": "Lecture Halls",
       "poiClass": "Lecture Halls",
       "icon": "school",
-      "color": "#5D67A8"
+      "color": "#00C6D7"
     }
   ]
 }

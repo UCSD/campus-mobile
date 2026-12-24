@@ -1364,7 +1364,7 @@ class _EsriMapState extends State<_EsriMapScreen>
           label: 'Lecture Halls',
           icon: Icons.school,
           poiClassValue: EsriMapSearchService.LECTURE_HALLS_CLASS,
-          color: Color(0xFF5D67A8),
+          color: Color(0xFF00C6D7),
         ),
       );
     }
