@@ -24,12 +24,15 @@ void main() {
       final jsonMap = jsonDecode(configString) as Map<String, dynamic>;
       final config = EsriMapConfig.fromJson(jsonMap);
 
-      // Verify Default basemap includes Living Atlas Light Gray vector base and UCSD campus vector tile
+      // Default remains colored when the campus service is unavailable.
       final defaultBasemap = config.basemaps['defaultMap'];
       expect(defaultBasemap, isNotNull);
       expect(defaultBasemap!.baseLayers.length, 2);
-      expect(defaultBasemap.baseLayers.any((l) => l.itemId == '291da5eab3a0412593b66d384379f89f'), isTrue);
+      expect(defaultBasemap.baseLayers.any((l) => l.itemId == defaultBasemapBackgroundItemId), isTrue);
       expect(defaultBasemap.baseLayers.any((l) => l.itemId == 'e19f33d2c1f44967aef673306c483913'), isTrue);
+      expect(campusBasemapLayerSpecs(BasemapType.defaultMap, config).map((layer) => layer.itemId), [
+        'e19f33d2c1f44967aef673306c483913',
+      ]);
 
       expect(config.basemaps.keys, ['defaultMap', 'satellite', 'dark', 'blueprint']);
 
@@ -52,6 +55,22 @@ void main() {
       expect(blueprintBasemap!.label, 'Blueprint');
       expect(blueprintBasemap.baseLayers, isEmpty);
       expect(blueprintBasemap.thumbnailAsset, 'assets/esri_map_assets/blueprint_thumbnail.png');
+    });
+
+    test('a legacy white background never overlays Default as campus detail', () async {
+      final jsonMap =
+          jsonDecode(await rootBundle.loadString('assets/esri_map_assets/mapConfig.json')) as Map<String, dynamic>;
+      final baseLayers = jsonMap['basemaps']['defaultMap']['baseLayers'] as List;
+      baseLayers.first['itemId'] = '291da5eab3a0412593b66d384379f89f';
+      baseLayers.add({'type': 'arcgisVectorTiled', 'itemId': darkBasemapBackgroundItemId});
+      final config = EsriMapConfig.fromJson(jsonMap);
+
+      expect(campusBasemapLayerSpecs(BasemapType.defaultMap, config).map((layer) => layer.itemId), [
+        'e19f33d2c1f44967aef673306c483913',
+      ]);
+      expect(campusBasemapLayerSpecs(BasemapType.dark, config).map((layer) => layer.itemId), [
+        '09d7b3934b6c4c2cad8380c04e08c1b1',
+      ]);
     });
 
     test('basemapKey and basemapTypeFromKey mapping', () {

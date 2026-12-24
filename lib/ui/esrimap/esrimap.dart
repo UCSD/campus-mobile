@@ -24,6 +24,7 @@ import 'package:campus_mobile_experimental/core/services/esri_map_services/esrim
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_config_service.dart';
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_location_cache_writer.dart';
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_route_service.dart';
+import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_resource_retry.dart';
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_search_service.dart';
 import 'package:campus_mobile_experimental/core/utils/esri_map_feature_flags.dart';
 import 'package:campus_mobile_experimental/core/utils/launch_diagnostics.dart';
@@ -1415,6 +1416,7 @@ class _EsriMapState extends State<_EsriMapScreen>
   void _syncMapActivity() {
     if (!isMapInitializationLive) return;
     if (!_canRunMapWork) {
+      _campusBasemapRetry.pause();
       _campusPoints.suspend();
       _suspendLayerRefresh();
       unawaited(_stopOwnedLocationSource(_locationDataSource));
@@ -1711,11 +1713,18 @@ class _EsriMapState extends State<_EsriMapScreen>
   }
 
   List<ArcGISVectorTiledLayer>? _campusBasemapLayers;
-  bool _campusBasemapLoading = false;
+  late final _campusBasemapRetry = EsriMapResourceRetry(
+    isActive: () =>
+        canPerformMapActions &&
+        _config != null &&
+        _currentBasemapType == BasemapType.defaultMap &&
+        _sceneMode == 'default',
+    load: _loadCampusBasemapDetails,
+  );
 
-  Future<void> _ensureCampusBasemapDetails() async {
-    if (!canPerformMapActions || _campusBasemapLoading || _config == null) return;
-    _campusBasemapLoading = true;
+  Future<void> _ensureCampusBasemapDetails() => _campusBasemapRetry.retryNow();
+
+  Future<bool> _loadCampusBasemapDetails() async {
     try {
       final basemap = _basemaps[BasemapType.defaultMap]!;
       final layers = _campusBasemapLayers ??= buildCampusBasemapLayers(
@@ -1724,21 +1733,44 @@ class _EsriMapState extends State<_EsriMapScreen>
         trackResource: trackOwnedMapResource,
       );
       for (final layer in layers) {
-        if (!canPerformMapActions) return;
-        if (basemap.baseLayers.contains(layer)) continue;
+        if (!_campusBasemapRetry.isActive()) return false;
+        if (basemap.baseLayers.contains(layer)) {
+          final view = _mapViewController.getLayerViewState(layer);
+          final failedView =
+              view != null &&
+              (view.status.contains(LayerViewStatus.error) ||
+                  (view.error != null && !view.status.contains(LayerViewStatus.warning)));
+          if (failedView) {
+            // Recreate a failed layer view without switching map types or moving
+            // the camera. Its working public background stays on the map.
+            final index = basemap.baseLayers.indexOf(layer);
+            basemap.baseLayers.removeAt(index);
+            basemap.baseLayers.insert(index, layer);
+          }
+          continue;
+        }
         try {
           await loadOwnedMapResource(layer, retry: layer.loadStatus == LoadStatus.failedToLoad);
-          if (!canPerformMapActions) return;
+          if (!_campusBasemapRetry.isActive()) return false;
           basemap.baseLayers.add(layer);
         } catch (error) {
           debugPrint('Campus map details unavailable; retaining the public background: $error');
         }
       }
+      return layers.every((layer) {
+        if (!basemap.baseLayers.contains(layer)) return false;
+        final view = _mapViewController.getLayerViewState(layer);
+        if (view == null || view.status.contains(LayerViewStatus.loading)) return false;
+        final available =
+            view.status.contains(LayerViewStatus.active) || view.status.contains(LayerViewStatus.outOfScale);
+        return available &&
+            !view.status.contains(LayerViewStatus.error) &&
+            (view.error == null || view.status.contains(LayerViewStatus.warning));
+      });
     } catch (error) {
       debugPrint('Campus map details could not start; retaining the public background: $error');
-    } finally {
-      _campusBasemapLoading = false;
     }
+    return false;
   }
 
   @override
@@ -1917,6 +1949,7 @@ class _EsriMapState extends State<_EsriMapScreen>
 
   @override
   void dispose() {
+    _campusBasemapRetry.dispose();
     EsriMapConfigService.instance.removeListener(_applyRuntimeControls);
     _saveSession();
     _campusPoints.removeListener(_onCampusPointsChanged);
@@ -2177,7 +2210,8 @@ class _EsriMapState extends State<_EsriMapScreen>
   /// Switches active basemap without resetting viewpoint frame.
   void _switchBasemap(BasemapType newType) {
     if (!canPerformMapActions) return;
-    unawaited(selectOptionalBasemap(newType));
+    _campusBasemapRetry.pause();
+    unawaited(selectOptionalBasemap(newType).then((_) => _ensureCampusBasemapDetails()));
   }
 
   /// Switches between 2D map view and 3D portal scene views.
@@ -2244,6 +2278,11 @@ class _EsriMapState extends State<_EsriMapScreen>
         );
       }
     });
+    if (key == 'default') {
+      unawaited(_ensureCampusBasemapDetails());
+    } else {
+      _campusBasemapRetry.pause();
+    }
   }
 
   /// Toggles visibility of operational layers configured in map settings.

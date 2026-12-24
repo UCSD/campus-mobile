@@ -122,6 +122,7 @@ Future<String> _inspect(String? command) async {
       'baseLoads': [
         for (final layer in map?.basemap?.baseLayers ?? <Layer>[])
           {
+            'uri': layer is ArcGISVectorTiledLayer ? layer.uri?.toString() : null,
             'load': layer.loadStatus.name,
             'view': controller.scale.isFinite
                 ? controller.getLayerViewState(layer)?.status.map((s) => s.name).toList()

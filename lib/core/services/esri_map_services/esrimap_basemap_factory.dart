@@ -8,6 +8,22 @@ import 'package:arcgis_maps/arcgis_maps.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_basemaps.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_config.dart';
 
+const defaultBasemapBackgroundItemId = 'de26a3cf4cc9451298ea173c4b324736';
+const darkBasemapBackgroundItemId = '5e9b3685f4c24d8781073dd928ebda50';
+const _publicBackgroundItemIds = {
+  defaultBasemapBackgroundItemId,
+  darkBasemapBackgroundItemId,
+  '291da5eab3a0412593b66d384379f89f', // Legacy Light Gray background.
+};
+
+/// Remote configurations can still contain the old white canvas. It must not
+/// be added over the colored background as a supplemental campus layer.
+List<BaseLayerSpec> campusBasemapLayerSpecs(BasemapType type, EsriMapConfig config) =>
+    config.basemaps[basemapKey(type)]?.baseLayers
+        .where((layer) => layer.type == 'arcgisVectorTiled' && !_publicBackgroundItemIds.contains(layer.itemId))
+        .toList() ??
+    [];
+
 /// Uses the item's published style directly, preserving its custom symbology.
 /// Enterprise's default-style endpoint can return an error page; request the
 /// published JSON style explicitly instead of relying on item indirection.
@@ -24,7 +40,7 @@ Uri vectorTileStyleUri(String portalUrl, String itemId) {
 ///
 /// To provide complete geographical background (coastlines, ocean, islands, regional streets)
 /// without ever displaying "Map data not yet available" raster watermarks or requiring API keys:
-/// 1. Public Esri Living Atlas Vector Tile base layers are used as the foundation (Light Gray / Dark Gray Canvas Base).
+/// 1. Public Esri Living Atlas Vector Tile base layers are used as the foundation (World Street Map / Dark Gray Canvas).
 ///    Vector tiles scale seamlessly to building/room level (Level 22+) without tile cutoff watermarks.
 /// 2. Custom UC San Diego campus vector tile layers are layered directly on top to display campus-specific facilities.
 Basemap buildBasemap(
@@ -48,11 +64,11 @@ Basemap buildBasemap(
 
   // 2. Global Public Vector Tile Base (Coastlines, ocean, off-campus streets, islands)
   // Living Atlas Item IDs (100% public, keyless vector tile services hosted by Esri):
-  // - Light Gray Canvas Base: 291da5eab3a0412593b66d384379f89f
+  // - World Street Map: de26a3cf4cc9451298ea173c4b324736
   // - Dark Gray Canvas Base:  5e9b3685f4c24d8781073dd928ebda50
   final globalBaseItemId = switch (type) {
-    BasemapType.dark => '5e9b3685f4c24d8781073dd928ebda50',
-    _ => '291da5eab3a0412593b66d384379f89f',
+    BasemapType.dark => darkBasemapBackgroundItemId,
+    _ => defaultBasemapBackgroundItemId,
   };
 
   ArcGISVectorTiledLayer ownedVectorLayer(String portalUrl, String itemId) {
@@ -78,21 +94,14 @@ List<ArcGISVectorTiledLayer> buildCampusBasemapLayers(
   void Function(Loadable)? trackResource,
 }) {
   final layers = <ArcGISVectorTiledLayer>[];
-  final globalBaseItemId = type == BasemapType.dark
-      ? '5e9b3685f4c24d8781073dd928ebda50'
-      : '291da5eab3a0412593b66d384379f89f';
   ArcGISVectorTiledLayer ownedVectorLayer(String portalUrl, String itemId) {
     final layer = ArcGISVectorTiledLayer.withUri(vectorTileStyleUri(portalUrl, itemId));
     trackResource?.call(layer);
     return layer;
   }
 
-  final entry = config.basemaps[basemapKey(type)];
   final portalUrl = config.portals['age'] ?? 'https://admin-enterprise-gis.ucsd.edu/portal';
-  final vectorLayers = entry?.baseLayers.where((l) => l.type == 'arcgisVectorTiled').toList() ?? [];
-
-  // Filter out any duplicate reference to the global base item ID
-  final campusVectorLayers = vectorLayers.where((l) => l.itemId != globalBaseItemId).toList();
+  final campusVectorLayers = campusBasemapLayerSpecs(type, config);
 
   if (campusVectorLayers.isNotEmpty) {
     for (final layer in campusVectorLayers) {
