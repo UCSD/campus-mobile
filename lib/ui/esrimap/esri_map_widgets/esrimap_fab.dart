@@ -247,12 +247,15 @@ class EsriMapLeftFabCluster extends StatelessWidget {
           ),
         if (onTransitPressed != null && onMapPointsPressed != null) const SizedBox(height: 10),
         if (onMapPointsPressed != null)
-          EsriMapFabCluster._circleButton(
-            icon: Icons.place,
-            semanticsLabel: 'Map points list',
-            color: isMapPointsPanelOpen ? EsriMapFabCluster.ACTIVE_COLOR : fgColor,
-            bgColor: bgColor,
-            onTap: onMapPointsPressed!,
+          KeyedSubtree(
+            key: const Key('esri_campus_points_fab'),
+            child: EsriMapFabCluster._circleButton(
+              icon: Icons.place,
+              semanticsLabel: 'Campus Points',
+              color: isMapPointsPanelOpen ? EsriMapFabCluster.ACTIVE_COLOR : fgColor,
+              bgColor: bgColor,
+              onTap: onMapPointsPressed!,
+            ),
           ),
       ],
     );

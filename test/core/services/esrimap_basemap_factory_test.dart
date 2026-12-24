@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_basemaps.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_config.dart';
+import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_basemap_factory.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -8,6 +9,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('EsriMapConfig & Vector Basemaps', () {
+    test('vector styles use portal resources without item data or the service default style', () {
+      for (final portal in ['https://www.arcgis.com', 'https://admin-enterprise-gis.ucsd.edu/portal/']) {
+        final uri = vectorTileStyleUri(portal, 'campus-item');
+        expect(uri.path, endsWith('/sharing/rest/content/items/campus-item/resources/styles/root.json'));
+        expect(uri.path, isNot(contains('//')));
+        expect(uri.host, Uri.parse(portal).host);
+        expect(uri.queryParameters, {'f': 'json'});
+      }
+    });
+
     test('mapConfig.json parses Living Atlas and UCSD vector tile basemap configurations correctly', () async {
       final configString = await rootBundle.loadString('assets/esri_map_assets/mapConfig.json');
       final jsonMap = jsonDecode(configString) as Map<String, dynamic>;

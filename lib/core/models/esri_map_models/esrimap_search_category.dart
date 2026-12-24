@@ -44,6 +44,8 @@ IconData iconDataForName(String name) {
       return Icons.directions_bus;
     case 'school':
       return Icons.school;
+    case 'home':
+      return Icons.home;
     default:
       return Icons.place;
   }

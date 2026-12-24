@@ -154,9 +154,9 @@ void main() {
         jsonDecode(await rootBundle.loadString(EsriMapConfigService.ASSET_FALLBACK_PATH)) as Map<String, dynamic>;
     final categories = json['searchCategories'] as List;
     expect(categories.map((category) => category['label']), [
+      'Parking',
       'Food',
       'Study',
-      'Parking',
       'Recreation',
       'Lecture Halls',
     ]);

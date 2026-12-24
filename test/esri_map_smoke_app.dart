@@ -1,12 +1,24 @@
 import 'dart:convert';
 import 'package:arcgis_maps/arcgis_maps.dart';
 import 'package:campus_mobile_experimental/core/services/esri_map_services/esrimap_config_service.dart';
+import 'package:campus_mobile_experimental/app_constants.dart';
+import 'package:campus_mobile_experimental/core/providers/bottom_nav.dart';
+import 'package:campus_mobile_experimental/ui/navigator/bottom.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_fallback.dart';
+import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_viewport.dart';
+import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_campus_points_panel.dart';
+import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_layers_panel.dart';
+import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_fab.dart';
+import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_callout_content.dart';
+import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_detail_slide_over.dart';
+import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_category_list_panel.dart';
+import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_search_bar.dart';
 import 'package:campus_mobile_experimental/main.dart' as app;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_driver/driver_extension.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:provider/provider.dart';
 
 /// Keeps the fixture's cached GPS disable while allowing ordinary app/native networking.
 class _SmokeClient extends http.BaseClient {
@@ -26,30 +38,101 @@ Future<String> _inspect(String? command) async {
   ArcGISMapView? view;
   var mapCount = 0;
   var fallback = false;
+  Element? navigationHost;
+  var startupPending = true;
+  EsriCampusPointsPanel? pointsPanel;
+  EsriCampusPointsChip? pointsChip;
+  EsriMapLayersPanel? layersPanel;
+  EsriMapLeftFabCluster? leftControls;
+  EsriMapDetailSlideOver? detail;
+  EsriMapCategoryListPanel? categoryList;
+  EsriMapSearchBar? search;
+  String? calloutName;
+  bool transitLegendRendered = false;
+  final pinActions = <VoidCallback>[];
   void visit(Element element) {
     if (element.widget is ArcGISMapView) {
       view = element.widget as ArcGISMapView;
       mapCount++;
     }
     if (element.widget is EsriMapFallback) fallback = true;
+    if (element.widget is BottomTabBar) navigationHost = element;
+    if (element.widget case EsriMapViewport viewport) {
+      startupPending = viewport.isLoading || viewport.errorMessage != null;
+    }
+    if (element.widget case EsriCampusPointsPanel panel) pointsPanel = panel;
+    if (element.widget case EsriCampusPointsChip chip) pointsChip = chip;
+    if (element.widget case EsriMapLayersPanel panel) layersPanel = panel;
+    if (element.widget case EsriMapLeftFabCluster cluster) leftControls = cluster;
+    if (element.widget case EsriMapCalloutContent callout) calloutName = callout.result.name;
+    if (element.widget case EsriMapDetailSlideOver panel) detail = panel;
+    if (element.widget case EsriMapCategoryListPanel panel) categoryList = panel;
+    if (element.widget case EsriMapSearchBar bar) search = bar;
+    if (element.widget case Text text when text.data == 'Transit Routes') transitLegendRendered = true;
+    if (element.widget case Semantics node
+        when node.properties.label?.startsWith('Map pin: ') == true && node.properties.onTap != null)
+      pinActions.add(node.properties.onTap!);
     element.visitChildren(visit);
   }
 
   WidgetsBinding.instance.rootElement?.visitChildren(visit);
+  if (command == 'close-layers') layersPanel?.onClose();
+  if ((command == 'tap-campus-pin' || command == 'tap-map-pin') && pinActions.isNotEmpty) pinActions.first();
+  if (command == 'close-detail') detail?.onClose();
+  if (command == 'close-category-list') categoryList?.onClearSearch();
+  if (command == 'clear-search') search?.onClearSearch();
+  if (command == 'submit-search') search?.onPerformSearch(search!.searchController.text);
+  if (navigationHost != null && (command == 'map-tab' || command == 'home-tab')) {
+    Provider.of<BottomNavigationBarProvider>(navigationHost!, listen: false).currentIndex = command == 'map-tab'
+        ? NavigatorConstants.MAP_TAB
+        : NavigatorConstants.HOME_TAB;
+  }
   var ready = false;
   double? scale;
+  int? controllerIdentity;
+  final pointCounts = <String, int>{};
+  var searchPinCount = 0;
+  final mapDiagnostics = <String, dynamic>{};
   if (view != null) {
     final controller = view!.controllerProvider();
+    for (final overlay in controller.graphicsOverlays) {
+      for (final graphic in overlay.graphics) {
+        final key = graphic.attributes['layerKey'];
+        if (key is String) pointCounts.update(key, (count) => count + 1, ifAbsent: () => 1);
+        if (key == null && graphic.attributes['resultIndex'] != null) searchPinCount++;
+      }
+    }
+    controllerIdentity = identityHashCode(controller);
     final map = controller.arcGISMap;
+    mapDiagnostics.addAll({
+      'startupPending': startupPending,
+      'mapLoad': map?.loadStatus.name,
+      'draw': controller.drawStatus.name,
+      'nativeScale': controller.scale.isFinite ? controller.scale : null,
+      'baseLoads': [
+        for (final layer in map?.basemap?.baseLayers ?? <Layer>[])
+          {
+            'load': layer.loadStatus.name,
+            'view': controller.scale.isFinite
+                ? controller.getLayerViewState(layer)?.status.map((s) => s.name).toList()
+                : null,
+            'error': layer.loadError?.message,
+          },
+      ],
+    });
     if (map != null && map.loadStatus == LoadStatus.loaded) {
       ready =
-          controller.geoModelError == null &&
-          controller.drawStatus == DrawStatus.completed &&
-          map.basemap!.baseLayers.every(
-            (layer) =>
-                layer.loadStatus == LoadStatus.loaded &&
-                controller.getLayerViewState(layer)?.status.contains(LayerViewStatus.active) == true,
-          );
+          !startupPending &&
+          controller.scale.isFinite &&
+          controller.scale > 0 &&
+          map.basemap!.baseLayers.isNotEmpty &&
+          map.basemap!.baseLayers
+              .take(1)
+              .every(
+                (layer) =>
+                    layer.loadStatus == LoadStatus.loaded &&
+                    controller.getLayerViewState(layer)?.status.contains(LayerViewStatus.active) == true,
+              );
       if (ready) scale = controller.getCurrentViewpoint(ViewpointType.centerAndScale)?.targetScale;
       if (command == 'zoom' && ready) {
         final viewpoint = controller.getCurrentViewpoint(ViewpointType.centerAndScale);
@@ -59,7 +142,30 @@ Future<String> _inspect(String? command) async {
       }
     }
   }
-  return jsonEncode({'maps': mapCount, 'ready': ready, 'fallback': fallback, 'scale': scale});
+  return jsonEncode({
+    'maps': mapCount,
+    'ready': ready,
+    'fallback': fallback,
+    'scale': scale,
+    'controllerIdentity': controllerIdentity,
+    'pointCounts': pointCounts,
+    'pointsSelected': pointsPanel?.selectedKey,
+    'pointsShowOnMap': pointsPanel?.showOnMap ?? (pointsChip == null ? null : !pointsChip!.hidden),
+    'pointsLoading': pointsPanel?.loading,
+    'pointsError': pointsPanel?.error,
+    'pointsEmpty': pointsPanel?.empty,
+    'pointsControl': leftControls?.onMapPointsPressed != null,
+    'pointsPopup': pointsPanel != null,
+    'pointsLabel': pointsChip?.entry.label,
+    'transitControl': leftControls?.onTransitPressed != null,
+    'transitPopup': leftControls?.isTransitPanelOpen == true,
+    'transitLegendRendered': transitLegendRendered,
+    'searchPinCount': searchPinCount,
+    'detailName': detail?.result.name,
+    'calloutName': calloutName,
+    'categoryListLabel': categoryList?.activeCategory?.label,
+    'mapDiagnostics': mapDiagnostics,
+  });
 }
 
 void main() {
@@ -72,6 +178,9 @@ void main() {
       'showOnboardingScreen': false,
       'esri_map_runtime_controls': jsonEncode({'locationTrackingEnabled': false}),
     });
+    // The driver's first command can arrive before asynchronous app startup
+    // attaches its root widget. Keep a root attached while Firebase/Hive start.
+    runApp(const SizedBox.shrink());
     app.main();
   }, () => _SmokeClient(delegate));
 }

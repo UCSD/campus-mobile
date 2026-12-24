@@ -5,6 +5,7 @@
 /// ============================================================================
 
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_basemaps.dart';
+import 'package:campus_mobile_experimental/core/models/esri_map_models/campus_points_controller.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_config.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_runtime_controls.dart';
 import 'package:campus_mobile_experimental/core/utils/esri_map_feature_flags.dart';
@@ -43,6 +44,8 @@ class EsriMapLayersPanel extends StatelessWidget {
   /// Whether to hide the 3D scene switcher section.
   final bool hideSceneSwitcher;
   final EsriMapRuntimeControls runtimeControls;
+  final bool campusPointsEnabled;
+  final VoidCallback? onToggleCampusPoints;
 
   /// Constructs an [EsriMapLayersPanel] instance.
   const EsriMapLayersPanel({
@@ -58,6 +61,8 @@ class EsriMapLayersPanel extends StatelessWidget {
     required this.onClose,
     this.hideSceneSwitcher = false,
     this.runtimeControls = const EsriMapRuntimeControls(),
+    this.campusPointsEnabled = false,
+    this.onToggleCampusPoints,
   }) : super(key: key);
 
   @override
@@ -77,6 +82,7 @@ class EsriMapLayersPanel extends StatelessWidget {
     );
 
     Widget imageTile({
+      Key? key,
       required String label,
       required bool selected,
       required VoidCallback onTap,
@@ -84,6 +90,7 @@ class EsriMapLayersPanel extends StatelessWidget {
       bool loading = false,
     }) {
       return Semantics(
+        key: key,
         button: true,
         selected: selected,
         label: loading ? '$label, loading' : label,
@@ -282,12 +289,9 @@ class EsriMapLayersPanel extends StatelessWidget {
 
                         if (FeatureFlags.MAP_OPERATIONAL_LAYERS_ENABLED &&
                             runtimeControls.operationalLayersEnabled) ...[
-                          for (final isMapPoints in const [false, true]) ...[
+                          ...[
                             const Divider(height: 24, indent: 16, endIndent: 16),
-                            sectionLabel(
-                              isMapPoints ? 'Map Points' : 'Map Details',
-                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-                            ),
+                            sectionLabel('Map Details', padding: const EdgeInsets.fromLTRB(16, 4, 16, 14)),
                             Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 12),
                               child: SingleChildScrollView(
@@ -297,7 +301,7 @@ class EsriMapLayersPanel extends StatelessWidget {
                                   children: [
                                     for (final entry in config.layers.entries.where((e) {
                                       if (!runtimeControls.layerEnabled(e.key)) return false;
-                                      if (e.value.isMapPointDetail != isMapPoints) return false;
+                                      if (e.value.isMapPointDetail) return false;
                                       var key = e.key;
                                       var isTransit = key == 'tritonTransit';
                                       if (isTransit) return FeatureFlags.TRANSIT_OPERATIONAL_LAYER_ENABLED;
@@ -316,6 +320,30 @@ class EsriMapLayersPanel extends StatelessWidget {
                                       ),
                                       const SizedBox(width: 8),
                                     ],
+                                    if (onToggleCampusPoints != null &&
+                                        availableCampusPointEntries(config, runtimeControls).isNotEmpty)
+                                      imageTile(
+                                        label: 'Campus Points',
+                                        key: const Key('esri_campus_points_tile'),
+                                        selected: campusPointsEnabled,
+                                        onTap: onToggleCampusPoints!,
+                                        imageWidget: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            Image.asset(
+                                              'assets/esri_map_assets/default-thumbnail.png',
+                                              fit: BoxFit.cover,
+                                            ),
+                                            Center(
+                                              child: CircleAvatar(
+                                                radius: 16,
+                                                backgroundColor: Theme.of(context).colorScheme.primary,
+                                                child: const Icon(Icons.place, size: 22, color: Colors.white),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),

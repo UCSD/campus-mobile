@@ -13,6 +13,7 @@ import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_ai_search_model.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_basemaps.dart';
+import 'package:campus_mobile_experimental/core/models/esri_map_models/campus_points_controller.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_config.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_runtime_controls.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_search_category.dart';
@@ -27,9 +28,9 @@ import 'package:campus_mobile_experimental/core/services/esri_map_services/esrim
 import 'package:campus_mobile_experimental/core/utils/esri_map_feature_flags.dart';
 import 'package:campus_mobile_experimental/core/utils/launch_diagnostics.dart';
 import 'package:campus_mobile_experimental/core/utils/esri_map_selection.dart';
-import 'package:campus_mobile_experimental/ui/common/app_snack_bar.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_ai_search_sheet.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_category_list_panel.dart';
+import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_campus_points_panel.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_detail_slide_over.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_fab.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_layers_panel.dart';
@@ -952,6 +953,7 @@ mixin EsriMapStartupVisibility on WidgetsBindingObserver {
       navigation.addListener(_onStartupNavigationChanged);
     }
     _syncStartupTimer();
+    onStartupNavigationChanged();
   }
 
   @override
@@ -964,7 +966,11 @@ mixin EsriMapStartupVisibility on WidgetsBindingObserver {
   void _onStartupNavigationChanged() {
     if (!isStartupWaitLive || _startupVisibilityDisposed) return;
     _syncStartupTimer();
+    onStartupNavigationChanged();
   }
+
+  /// Lets a retained screen suspend optional work and resume unfinished startup.
+  void onStartupNavigationChanged() {}
 
   void notifyStartupWaitStateChanged() => _syncStartupTimer();
 
@@ -1024,6 +1030,9 @@ class _EsriMapSession {
   bool showCategoryList = false;
   final mapPointResults = <String, List<MapSearchResult>>{};
   String? activeMapPointLayer;
+  bool? campusPointsEnabled;
+  bool campusPointsShowOnMap = true;
+  String? selectedMapPointLayer;
   bool showPoiSheet = false;
   bool mapPointsSuppressed = false;
   String fromText = '';
@@ -1201,9 +1210,12 @@ class _EsriMapState extends State<_EsriMapScreen>
 
   // Active Category & Pin Plotting State
   MapSearchResult? _selectedResultValue;
+  String? _selectedMapPointLayerKey;
+  bool _pendingCampusCalloutDismissal = false;
   MapSearchResult? get _selectedResult => _selectedResultValue;
   set _selectedResult(MapSearchResult? value) {
     _selectedResultValue = value;
+    _selectedMapPointLayerKey = null;
     if (value != null) _detailSheetMinimized.value = false;
   }
 
@@ -1215,8 +1227,12 @@ class _EsriMapState extends State<_EsriMapScreen>
 
   // Map-point detail layer state
   final Map<String, List<MapSearchResult>> _mapPointResults = {};
-  final Map<String, int> _mapPointLoadIds = {};
-  String? _activeMapPointLayerKey;
+  late final _campusPoints = CampusPointsController<MapSearchResult>(
+    results: _mapPointResults,
+    load: (key) => EsriMapSearchService.loadMapPointResults(_config!.layers[key]!.dataSource!),
+  );
+  String? get _activeMapPointLayerKey => _campusPoints.selectedKey;
+  String? _previousCampusPointKey;
   bool _showPoiSheet = false;
   bool _mapPointsSuppressed = false;
 
@@ -1344,11 +1360,19 @@ class _EsriMapState extends State<_EsriMapScreen>
     _mappedResults = session.mappedResults.toList();
     _allCategoryResults = session.categoryResults.toList();
     _selectedResult = session.selectedResult;
+    _selectedMapPointLayerKey = session.selectedMapPointLayer;
     _activeCategory = session.category;
     _showResults = session.showResults;
     _showCategoryList = session.showCategoryList;
     _mapPointResults.addAll(session.mapPointResults);
-    _activeMapPointLayerKey = session.activeMapPointLayer;
+    _campusPoints.restore(
+      enabled: session.campusPointsEnabled,
+      legacyVisibleLayers: session.visibleLayers,
+      showOnMap: session.campusPointsShowOnMap,
+      selectedKey: session.activeMapPointLayer,
+    );
+    _campusPoints.addListener(_onCampusPointsChanged);
+    _previousCampusPointKey = session.activeMapPointLayer;
     _showPoiSheet = session.showPoiSheet;
     _mapPointsSuppressed = session.mapPointsSuppressed;
     _fromController.text = session.fromText;
@@ -1382,15 +1406,33 @@ class _EsriMapState extends State<_EsriMapScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
+    _syncMapActivity();
+  }
+
+  @override
+  void onStartupNavigationChanged() => _syncMapActivity();
+
+  void _syncMapActivity() {
     if (!isMapInitializationLive) return;
-    if (state != AppLifecycleState.resumed) {
+    if (!_canRunMapWork) {
+      _campusPoints.suspend();
       _suspendLayerRefresh();
       unawaited(_stopOwnedLocationSource(_locationDataSource));
     } else {
-      if (_canRunMapWork && !_mapCreated) unawaited(_fetchConfigThenInit());
+      if (!_mapCreated) {
+        unawaited(_fetchConfigThenInit());
+      } else if (!_mapAttached) {
+        _attachMapIfReady();
+      }
       if (canUseMapController) {
         _applyRuntimeControls();
-        observeInitialMap(retryFailed: isStartupRetryPending);
+        // Network loads may have failed while inactive. Retry those resources
+        // on the existing map instead of reconstructing its native view.
+        observeInitialMap(retryFailed: true);
+        unawaited(_ensureCampusBasemapDetails());
+        if (canPerformMapActions && !_sessionRestorationStarted) unawaited(_restoreSession());
+        if (canPerformMapActions) unawaited(_campusPoints.resume());
+        if (canPerformMapActions) _plotMapPointResults();
         unawaited(_startLocationDisplay());
         for (final key in _layerVisible.keys.where((key) => _layerVisible[key] == true)) {
           final entry = _config?.layers[key];
@@ -1536,14 +1578,16 @@ class _EsriMapState extends State<_EsriMapScreen>
     setState(() {});
     notifyStartupRetryStateChanged();
     notifyStartupWaitStateChanged();
-    if (_startupError != null) {
+    if (_startupError != null && !_startupTimedOut) {
       _leaveForFallback(_startupError!);
       return;
     }
     if (canPerformMapActions && !_sessionRestorationStarted) {
       LaunchDiagnostics.mark('Initial map drawing ready');
+      unawaited(_ensureCampusBasemapDetails());
       unawaited(_restoreSession());
     }
+    if (canPerformMapActions) unawaited(_campusPoints.resume());
   }
 
   @override
@@ -1659,9 +1703,42 @@ class _EsriMapState extends State<_EsriMapScreen>
 
   @override
   Basemap createInitialBasemap(BasemapType type, EsriMapConfig config) {
-    final basemap = buildBasemap(type, config, trackResource: trackOwnedMapResource);
+    // The public background is sufficient to use the map. Enterprise detail
+    // must not block startup or discard a working map when its service fails.
+    final basemap = buildBasemap(type, config, trackResource: trackOwnedMapResource, includeCampusLayers: false);
     _trackBasemap(basemap);
     return basemap;
+  }
+
+  List<ArcGISVectorTiledLayer>? _campusBasemapLayers;
+  bool _campusBasemapLoading = false;
+
+  Future<void> _ensureCampusBasemapDetails() async {
+    if (!canPerformMapActions || _campusBasemapLoading || _config == null) return;
+    _campusBasemapLoading = true;
+    try {
+      final basemap = _basemaps[BasemapType.defaultMap]!;
+      final layers = _campusBasemapLayers ??= buildCampusBasemapLayers(
+        BasemapType.defaultMap,
+        _config!,
+        trackResource: trackOwnedMapResource,
+      );
+      for (final layer in layers) {
+        if (!canPerformMapActions) return;
+        if (basemap.baseLayers.contains(layer)) continue;
+        try {
+          await loadOwnedMapResource(layer, retry: layer.loadStatus == LoadStatus.failedToLoad);
+          if (!canPerformMapActions) return;
+          basemap.baseLayers.add(layer);
+        } catch (error) {
+          debugPrint('Campus map details unavailable; retaining the public background: $error');
+        }
+      }
+    } catch (error) {
+      debugPrint('Campus map details could not start; retaining the public background: $error');
+    } finally {
+      _campusBasemapLoading = false;
+    }
   }
 
   @override
@@ -1681,6 +1758,7 @@ class _EsriMapState extends State<_EsriMapScreen>
   void onMapConfigurationReceived(EsriMapConfig config) {
     LaunchDiagnostics.mark('Map configuration ready');
     setState(() => _config = config);
+    _configureCampusPoints();
   }
 
   @override
@@ -1809,7 +1887,9 @@ class _EsriMapState extends State<_EsriMapScreen>
     void updateStartup() {
       if (!canUseMapController) return;
       if (_initialMapReady && _mapViewController.geoModelError != null) {
-        _leaveForFallback('Map could not display. Search is still available below.');
+        // A temporary rendering/network error must not discard a usable map.
+        // ArcGIS retains its map and handles native surface recovery on resume.
+        debugPrint('Map rendering interrupted: ${_mapViewController.geoModelError}');
         return;
       }
       pruneOwnedMapResources();
@@ -1839,6 +1919,8 @@ class _EsriMapState extends State<_EsriMapScreen>
   void dispose() {
     EsriMapConfigService.instance.removeListener(_applyRuntimeControls);
     _saveSession();
+    _campusPoints.removeListener(_onCampusPointsChanged);
+    _campusPoints.dispose();
     _disposeTransitSwatches();
     _isDisposed = true;
     disposeStartupRetry();
@@ -1868,20 +1950,16 @@ class _EsriMapState extends State<_EsriMapScreen>
     final controls = EsriMapConfigService.instance.runtimeControls;
     if ((_controls.sameAs(controls) && !_controlsPendingApplication) || !isMapInitializationLive) return;
     _controls = controls;
+    _configureCampusPoints();
     if (!canUseMapController) {
       _controlsPendingApplication = true;
       return;
     }
     _controlsPendingApplication = false;
     for (final key in {..._layerInstances.keys, ..._layerVisible.keys, ..._layerLoading.keys}) {
+      if (_config?.layers[key]?.isMapPointDetail == true) continue;
       if (isOptionalLayerEnabled(key)) continue;
       _layerVisible[key] = false;
-      _mapPointLoadIds[key] = (_mapPointLoadIds[key] ?? 0) + 1;
-      _mapPointResults.remove(key);
-      if (_activeMapPointLayerKey == key) {
-        _activeMapPointLayerKey = null;
-        _showPoiSheet = false;
-      }
       releaseOptionalLayers(key);
       if (key == 'tritonTransit') _disposeTransitSwatches();
     }
@@ -1891,6 +1969,7 @@ class _EsriMapState extends State<_EsriMapScreen>
     }
     evictUnusedOptionalResources();
     _plotMapPointResults();
+    if (canPerformMapActions) unawaited(_campusPoints.resume());
     _mapViewController.locationDisplay.showLocation = controls.locationTrackingEnabled;
     if (!controls.locationTrackingEnabled) unawaited(_stopOwnedLocationSource(_locationDataSource));
     setState(() {});
@@ -1935,11 +2014,8 @@ class _EsriMapState extends State<_EsriMapScreen>
       if (session.basemap != BasemapType.defaultMap) await selectOptionalBasemap(session.basemap);
       for (final key in session.visibleLayers.toList()) {
         if (!canPerformMapActions) return;
-        if (_mapPointResults.containsKey(key)) {
-          _layerVisible[key] = true;
-        } else {
-          await _toggleLayer(key);
-        }
+        if (_config?.layers[key]?.isMapPointDetail == true) continue;
+        await _toggleLayer(key);
       }
       if (!canPerformMapActions) return;
       _plotResultsOnMap(
@@ -1978,6 +2054,9 @@ class _EsriMapState extends State<_EsriMapScreen>
       ..clear()
       ..addAll(_mapPointResults);
     session.activeMapPointLayer = _activeMapPointLayerKey;
+    session.campusPointsEnabled = _campusPoints.enabled;
+    session.campusPointsShowOnMap = _campusPoints.showOnMap;
+    session.selectedMapPointLayer = _selectedMapPointLayerKey;
     session.showPoiSheet = _showPoiSheet;
     session.mapPointsSuppressed = _mapPointsSuppressed;
     session.fromText = _fromController.text;
@@ -2175,10 +2254,7 @@ class _EsriMapState extends State<_EsriMapScreen>
     final isEntryNull = entry == null;
     if (isEntryNull) return;
 
-    if (entry.isMapPointDetail) {
-      await _toggleMapPointDetail(key);
-      return;
-    }
+    if (entry.isMapPointDetail) return;
 
     final isAlreadyVisible = _layerVisible[key] == true;
     if (isAlreadyVisible) {
@@ -2211,70 +2287,44 @@ class _EsriMapState extends State<_EsriMapScreen>
     }
   }
 
-  Future<void> _toggleMapPointDetail(String key) async {
-    if (!canPerformMapActions) return;
-    if (_layerLoading[key] == true) return;
-    if (_layerVisible[key] == true) {
-      _turnOffMapPointDetail(key);
-      return;
-    }
+  List<MapEntry<String, LayerEntry>> get _campusPointEntries =>
+      _config == null ? const [] : availableCampusPointEntries(_config!, _controls);
 
-    final source = _config?.layers[key]?.dataSource;
-    if (source == null) return;
-
-    final loadId = (_mapPointLoadIds[key] ?? 0) + 1;
-    _mapPointLoadIds[key] = loadId;
-    setState(() => _layerLoading[key] = true);
-
-    try {
-      final results = await EsriMapSearchService.loadMapPointResults(source);
-      if (!canPerformMapActions || _mapPointLoadIds[key] != loadId) return;
-
-      setState(() {
-        _mapPointResults[key] = results;
-        if (results.isNotEmpty) {
-          _activeMapPointLayerKey = key;
-          _showMapPointLayerPanel = false;
-        }
-        _layerVisible[key] = results.isNotEmpty;
-        _layerLoading[key] = false;
-      });
-      _plotMapPointResults();
-      if (!_mapPointsSuppressed) _zoomToResults(results);
-
-      final hint = _config?.layers[key]?.hint?.trim();
-      if (!_mapPointsSuppressed && results.isNotEmpty && hint != null && hint.isNotEmpty) {
-        AppSnackBar.show(context, hint);
-      }
-    } catch (error) {
-      debugPrint('Failed to load map point detail $key: $error');
-      if (!canPerformMapActions || _mapPointLoadIds[key] != loadId) return;
-      setState(() {
-        _layerVisible[key] = false;
-        _layerLoading[key] = false;
-      });
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text("Couldn't load ${_config?.layers[key]?.label ?? key}.")));
-    }
+  void _configureCampusPoints() {
+    if (_config == null) return;
+    _campusPoints.configure(_campusPointEntries.map((entry) => entry.key));
   }
 
-  void _turnOffMapPointDetail(String key) {
-    _mapPointLoadIds[key] = (_mapPointLoadIds[key] ?? 0) + 1;
-    final wasSelected = _mapPointResults[key]?.contains(_selectedResult) ?? false;
-    if (_activeMapPointLayerKey == key) _closePoiSheet();
-
-    setState(() {
-      _mapPointResults.remove(key);
-      _layerVisible[key] = false;
-      _layerLoading[key] = false;
-      final remaining = _mapPointResults.keys.where((candidate) => _layerVisible[candidate] == true).toList();
-      if (_activeMapPointLayerKey == key) {
-        _activeMapPointLayerKey = remaining.isEmpty ? null : remaining.last;
-      }
-      if (wasSelected) _selectedResult = null;
-    });
+  void _onCampusPointsChanged() {
+    if (!isMapInitializationLive) return;
+    for (final key in CampusPointsController.categoryKeys) {
+      _layerVisible[key] = _campusPoints.showsPoints && key == _activeMapPointLayerKey;
+      _layerLoading[key] = _campusPoints.loading && key == _activeMapPointLayerKey;
+    }
+    if (!_campusPoints.enabled) _showMapPointLayerPanel = false;
+    if (_previousCampusPointKey != _activeMapPointLayerKey) _showPoiSheet = false;
+    _previousCampusPointKey = _activeMapPointLayerKey;
+    if (!_campusPoints.showsPoints) _showPoiSheet = false;
+    if (_selectedMapPointLayerKey != null &&
+        (!_campusPoints.showsPoints || _selectedMapPointLayerKey != _activeMapPointLayerKey)) {
+      _pendingCampusCalloutDismissal = true;
+      _selectedResult = null;
+      _lastSelectedResult = null;
+      _showPoiSheet = false;
+    }
     _plotMapPointResults();
+    setState(() {});
+  }
+
+  void _toggleCampusPoints() {
+    if (!canPerformMapActions || _campusPointEntries.isEmpty) return;
+    final enable = !_campusPoints.enabled;
+    setState(() {
+      _showMapPointLayerPanel = enable;
+      _showTransitLegendPanel = false;
+      if (enable) _showLayersPanel = false;
+    });
+    unawaited(_campusPoints.setEnabled(enable));
   }
 
   void _toggleTransitRoute(String routeName, bool isVisible) {
@@ -2422,7 +2472,11 @@ class _EsriMapState extends State<_EsriMapScreen>
 
       for (final info in uniqueInfos) {
         if (!isCurrent()) return;
-        final swatchImage = await info.symbol?.createSwatch(screenScale: 2.0);
+        final symbol = info.symbol;
+        // Some service symbols have no supported Dart subtype. Their automatic
+        // swatch bounds can crash the native renderer; keep their route labels.
+        if (symbol == null || symbol.runtimeType == ArcGISSymbol) continue;
+        final swatchImage = await symbol.createSwatch(width: 16, height: 16, screenScale: 2.0);
         if (!isCurrent()) return;
         if (swatchImage != null) {
           final image = await swatchImage.toImage();
@@ -2439,7 +2493,7 @@ class _EsriMapState extends State<_EsriMapScreen>
           image.dispose();
         }
         setState(() {
-          _transitLegend = uniqueInfos.where((info) => swatches.containsKey(info.name)).toList();
+          _transitLegend = uniqueInfos;
           _transitLegendSwatches = swatches;
           _transitRouteLayers = routeLayers;
           _transitRouteVisibility = {
@@ -2985,25 +3039,23 @@ class _EsriMapState extends State<_EsriMapScreen>
 
   void _plotMapPointResults() {
     if (!canPerformMapActions) return;
-    if (_mapPointsSuppressed) return;
-    _dismissCallout();
+    if (_selectedMapPointLayerKey != null || _pendingCampusCalloutDismissal) _dismissCallout();
+    _pendingCampusCalloutDismissal = false;
     _poiGraphicsOverlay.graphics.clear();
-    for (final entry in _mapPointResults.entries) {
-      if (_layerVisible[entry.key] != true) continue;
-      final color = colorFromHex(_config?.layers[entry.key]?.color);
-
-      for (int i = 0; i < entry.value.length; i++) {
-        if (_poiGraphicsOverlay.graphics.length >= _MAX_DISPLAYED_MARKERS) break;
-        final result = entry.value[i];
-        final point = ArcGISPoint(x: result.longitude, y: result.latitude, spatialReference: SpatialReference.wgs84);
-        final graphic = Graphic(
-          geometry: point,
-          symbol: SimpleMarkerSymbol(style: SimpleMarkerSymbolStyle.circle, color: color, size: 14),
-        );
-        graphic.attributes['resultIndex'] = i;
-        graphic.attributes['layerKey'] = entry.key;
-        _poiGraphicsOverlay.graphics.add(graphic);
-      }
+    final key = _activeMapPointLayerKey;
+    if (key == null) return;
+    final results = _campusPoints.displayedResults(suppressed: _mapPointsSuppressed, limit: _MAX_DISPLAYED_MARKERS);
+    final color = colorFromHex(_config?.layers[key]?.color);
+    for (int i = 0; i < results.length; i++) {
+      final result = results[i];
+      final point = ArcGISPoint(x: result.longitude, y: result.latitude, spatialReference: SpatialReference.wgs84);
+      final graphic = Graphic(
+        geometry: point,
+        symbol: SimpleMarkerSymbol(style: SimpleMarkerSymbolStyle.circle, color: color, size: 14),
+      );
+      graphic.attributes['resultIndex'] = i;
+      graphic.attributes['layerKey'] = key;
+      _poiGraphicsOverlay.graphics.add(graphic);
     }
   }
 
@@ -3254,8 +3306,10 @@ class _EsriMapState extends State<_EsriMapScreen>
     _graphicsOverlay.clearSelection();
     _poiGraphicsOverlay.clearSelection();
     graphic.isSelected = true;
-    _mapViewController.callout.showCalloutForGeoElement(
-      graphic,
+    // Anchor to the plotted point directly. Native geo-element anchoring tries
+    // to rasterize unsupported symbol bounds and can crash the Android renderer.
+    _mapViewController.callout.showAt(
+      ArcGISPoint(x: result.longitude, y: result.latitude, spatialReference: SpatialReference.wgs84),
       leaderPosition: LeaderPosition.bottom,
       style: CalloutStyle(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -3264,7 +3318,9 @@ class _EsriMapState extends State<_EsriMapScreen>
         borderWidth: 0.5,
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         minWidth: 96,
-        // Removed maxWidth to allow the callout to size dynamically based on contextual data without clipping
+        // A finite bitmap size is required by the native custom-callout renderer.
+        maxWidth: 240,
+        autoAdjustWidth: false,
         offset: const Offset(0, -10),
       ),
       contentBuilder: (_, __) => EsriMapCalloutContent(
@@ -3289,10 +3345,12 @@ class _EsriMapState extends State<_EsriMapScreen>
     _showCalloutForGraphic(result, graphic);
 
     _selectResultFromPin(result, updateSearchText: false);
+    _selectedMapPointLayerKey = graphic.attributes['layerKey'] as String?;
   }
 
   void _handleMapPointPinTap(String layerKey, MapSearchResult result, Graphic graphic) {
     if (!canPerformMapActions) return;
+    if (!_campusPoints.showsPoints || _mapPointsSuppressed || layerKey != _activeMapPointLayerKey) return;
     if (_showRouteFields) {
       _handlePinTap(result, graphic);
       return;
@@ -3300,8 +3358,8 @@ class _EsriMapState extends State<_EsriMapScreen>
 
     _showCalloutForGraphic(result, graphic);
     setState(() {
-      _activeMapPointLayerKey = layerKey;
       _selectedResult = result;
+      _selectedMapPointLayerKey = layerKey;
       _showCategoryList = false;
       _showMapPointLayerPanel = false;
       _showPoiSheet = true;
@@ -3342,13 +3400,14 @@ class _EsriMapState extends State<_EsriMapScreen>
     _selectResultFromPin(result);
   }
 
-  String? _mapPointLayerForResult(MapSearchResult? result) {
-    if (result == null) return null;
-    for (final entry in _mapPointResults.entries) {
-      if (entry.value.contains(result)) return entry.key;
-    }
-    return null;
-  }
+  String? _mapPointLayerForResult(MapSearchResult? result) =>
+      result != null &&
+          identical(result, _selectedResult) &&
+          _campusPoints.showsPoints &&
+          !_mapPointsSuppressed &&
+          _selectedMapPointLayerKey == _activeMapPointLayerKey
+      ? _selectedMapPointLayerKey
+      : null;
 
   void _selectResultFromList(MapSearchResult result) {
     if (!canPerformMapActions) return;
@@ -3425,7 +3484,6 @@ class _EsriMapState extends State<_EsriMapScreen>
     final owner = _mapPointLayerForResult(_selectedResult);
     if (canReopenList && owner != null) {
       setState(() {
-        _activeMapPointLayerKey = owner;
         _selectedResult = null;
         _showPoiSheet = true;
       });
@@ -4211,100 +4269,23 @@ class _EsriMapState extends State<_EsriMapScreen>
     );
   }
 
-  Widget _buildMapPointLayerPanel(List<MapEntry<String, LayerEntry>> entries) {
-    final theme = Theme.of(context);
-    final accent = theme.brightness == Brightness.dark ? const Color(0xFFFFCD00) : theme.colorScheme.primary;
-
-    Widget row(MapEntry<String, LayerEntry> entry) {
-      final isActive = _showPoiSheet && _activeMapPointLayerKey == entry.key;
-      final color = entry.value.color?.trim();
-      final icon = iconDataForName(entry.value.icon ?? 'place');
-      return Semantics(
-        button: true,
-        selected: isActive,
-        label: entry.value.label,
-        child: InkWell(
-          onTap: () => performMapAction(() {
-            setState(() {
-              _activeMapPointLayerKey = entry.key;
-              _showMapPointLayerPanel = false;
-              _showPoiSheet = true;
-            });
-          }),
-          child: ExcludeSemantics(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(
-                children: [
-                  color == null || color.isEmpty
-                      ? Icon(icon, size: 18, color: isActive ? accent : null)
-                      : CircleAvatar(
-                          radius: 12,
-                          backgroundColor: colorFromHex(color),
-                          child: Icon(icon, size: 14, color: Colors.white),
-                        ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      entry.value.label,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, fontWeight: isActive ? FontWeight.bold : FontWeight.normal),
-                    ),
-                  ),
-                  if (isActive) Icon(Icons.check, size: 16, color: accent),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Card(
-      color: theme.scaffoldBackgroundColor.withValues(alpha: 0.9),
-      elevation: 4,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text('Map Points', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                ),
-                Semantics(
-                  button: true,
-                  label: 'Close map points',
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(4),
-                    onTap: () => performMapAction(() => setState(() => _showMapPointLayerPanel = false)),
-                    child: const Padding(
-                      padding: EdgeInsets.all(2),
-                      child: ExcludeSemantics(child: Icon(Icons.close, size: 18)),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Flexible(
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [for (final entry in entries) row(entry)],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _buildMapPointLayerPanel(List<MapEntry<String, LayerEntry>> entries) => EsriCampusPointsPanel(
+    key: const Key('esri_campus_points_selector'),
+    entries: entries,
+    selectedKey: _activeMapPointLayerKey,
+    showOnMap: _campusPoints.showOnMap,
+    loading: _campusPoints.loading,
+    error: _campusPoints.error != null,
+    empty: _campusPoints.hasLoaded && _poiResults.isEmpty,
+    onSelected: (key) => performMapAction(() {
+      if (key == _activeMapPointLayerKey) return;
+      setState(() => _showPoiSheet = false);
+      unawaited(_campusPoints.select(key));
+    }),
+    onShowChanged: (value) => performMapAction(() => unawaited(_campusPoints.setShowOnMap(value))),
+    onRetry: () => performMapAction(() => unawaited(_campusPoints.ensureLoaded(retry: true))),
+    onClose: () => performMapAction(() => setState(() => _showMapPointLayerPanel = false)),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -4343,18 +4324,13 @@ class _EsriMapState extends State<_EsriMapScreen>
     final isBottomChromeVisible = isFabVisible && !shouldShowPoiListPanel;
     final isLayersPanelVisible = actionsEnabled && _showLayersPanel && _config != null;
     final isSearchEnabledAndDefault = FeatureFlags.MAP_SEARCH_ENABLED && isDefaultScene && _startupError == null;
-    final visibleMapPointResults = [
-      if (!_mapPointsSuppressed)
-        for (final entry in _mapPointResults.entries)
-          if (_layerVisible[entry.key] == true) ...entry.value,
-    ];
+    final visibleMapPointResults = _campusPoints.displayedResults(
+      suppressed: _mapPointsSuppressed,
+      limit: _MAX_DISPLAYED_MARKERS,
+    );
     final hasTransitLayer = _layerVisible['tritonTransit'] == true;
-    final visibleMapPointEntries = <MapEntry<String, LayerEntry>>[
-      if (_config != null)
-        for (final entry in _config!.layers.entries)
-          if (entry.value.isMapPointDetail && _layerVisible[entry.key] == true) entry,
-    ];
-    final hasVisibleMapPoints = !_mapPointsSuppressed && visibleMapPointEntries.isNotEmpty;
+    final campusPointEntries = _campusPointEntries;
+    final hasCampusPoints = _campusPoints.enabled && campusPointEntries.isNotEmpty;
     final hasMappableResults = actionsEnabled && (_mappedResults.isNotEmpty || visibleMapPointResults.isNotEmpty);
     final isActiveTab = context.select<BottomNavigationBarProvider, bool>(
       (navigation) => navigation.currentIndex == NavigatorConstants.MAP_TAB,
@@ -4379,7 +4355,7 @@ class _EsriMapState extends State<_EsriMapScreen>
                 scene3D: _scene3DWidget,
                 sceneDrone: _sceneDroneWidget,
                 onPointerDown: _onMapPointerDown,
-                errorMessage: _startupError,
+                errorMessage: _startupTimedOut ? null : _startupError,
                 onRetry: _retryStartup,
                 isRetryPending: isStartupRetryPending,
                 isActiveTab: isActiveTab,
@@ -4818,7 +4794,7 @@ class _EsriMapState extends State<_EsriMapScreen>
                 ),
 
               // Left-side FAB cluster and panels
-              if ((hasTransitLayer || hasVisibleMapPoints) && isFabVisible && _sceneMode == 'default') ...[
+              if ((hasTransitLayer || hasCampusPoints) && isFabVisible && _sceneMode == 'default') ...[
                 Positioned(
                   key: const Key('esri_left_fab_cluster'),
                   top: MediaQuery.of(context).padding.top + 68,
@@ -4843,7 +4819,7 @@ class _EsriMapState extends State<_EsriMapScreen>
                                 }
                               })
                             : null,
-                        onMapPointsPressed: hasVisibleMapPoints
+                        onMapPointsPressed: hasCampusPoints
                             ? () => performMapAction(() {
                                 setState(() {
                                   _showTransitLegendPanel = false;
@@ -4877,31 +4853,31 @@ class _EsriMapState extends State<_EsriMapScreen>
                       ),
                     ),
                   ),
-                if (hasVisibleMapPoints && _showMapPointLayerPanel)
-                  Positioned(
-                    key: const Key('esri_map_points_panel'),
-                    top: MediaQuery.of(context).padding.top + 68,
-                    left: 76,
+                if (hasCampusPoints && _showMapPointLayerPanel)
+                  positionCampusPointsPanel(
+                    topPadding: MediaQuery.of(context).padding.top,
+                    viewport: constraints.biggest,
+                    hasTransit: hasTransitLayer,
                     child: Semantics(
                       sortKey: const OrdinalSortKey(9.1),
                       child: buildEsriMapControls(
                         enabled: actionsEnabled,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: math.min(260.0, constraints.maxWidth - 76.0 - 16.0),
-                            maxHeight: math.max(
-                              0.0,
-                              constraints.maxHeight - MediaQuery.of(context).padding.top - 68.0 - 16.0,
-                            ),
-                          ),
-                          child: _buildMapPointLayerPanel(visibleMapPointEntries),
-                        ),
+                        child: _buildMapPointLayerPanel(campusPointEntries),
                       ),
                     ),
                   ),
               ],
 
               // Selected Result Detail Slide-over
+              if (hasCampusPoints && isBottomChromeVisible && isDefaultScene && _activeMapPointEntry != null)
+                positionCampusPointsChip(
+                  viewport: constraints.biggest,
+                  entry: _activeMapPointEntry!,
+                  hidden: !_campusPoints.showOnMap,
+                  suppressed: _mapPointsSuppressed,
+                  textScale: MediaQuery.textScalerOf(context).scale(10) / 10,
+                ),
+
               buildEsriMapControls(
                 enabled: actionsEnabled,
                 child: AnimatedSwitcher(
@@ -4988,6 +4964,8 @@ class _EsriMapState extends State<_EsriMapScreen>
                   currentSceneKey: _sceneMode,
                   layerVisible: _layerVisible,
                   layerLoading: _layerLoading,
+                  campusPointsEnabled: _campusPoints.enabled,
+                  onToggleCampusPoints: campusPointEntries.isEmpty ? null : _toggleCampusPoints,
                   hideSceneSwitcher: _selectedResult != null || _showCategoryList || _showPoiSheet,
                   onSwitchBasemap: _switchBasemap,
                   onSetSceneMode: _setSceneMode,

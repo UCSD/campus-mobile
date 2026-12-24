@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
-/// Releases the native screen while hidden; its owner retains user session data.
+/// Creates the map on its first visible visit and retains it for the app session.
+/// The ArcGIS platform view handles pausing and resuming its native surface.
 class EsriMapLifecycleHost extends StatefulWidget {
   const EsriMapLifecycleHost({super.key, required this.isActiveTab, required this.builder, this.restartToken = 0});
 
@@ -14,29 +15,39 @@ class EsriMapLifecycleHost extends StatefulWidget {
 
 class _EsriMapLifecycleHostState extends State<EsriMapLifecycleHost> with WidgetsBindingObserver {
   AppLifecycleState? _lifecycle;
-  bool _releaseForPressure = false;
+  bool _hasMountedScreen = false;
+  bool _restartPending = false;
 
   @override
   void initState() {
     super.initState();
     _lifecycle = WidgetsBinding.instance.lifecycleState;
+    _mountIfReady();
     WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!mounted || _lifecycle == state) return;
-    setState(() => _lifecycle = state);
+    setState(() {
+      _lifecycle = state;
+      _mountIfReady();
+    });
   }
 
   @override
   void didUpdateWidget(EsriMapLifecycleHost oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _mountIfReady();
     if (widget.restartToken == oldWidget.restartToken) return;
-    _releaseForPressure = true;
+    _restartPending = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) setState(() => _releaseForPressure = false);
+      if (mounted) setState(() => _restartPending = false);
     });
+  }
+
+  void _mountIfReady() {
+    if (widget.isActiveTab && _lifecycle == AppLifecycleState.resumed) _hasMountedScreen = true;
   }
 
   @override
@@ -46,17 +57,6 @@ class _EsriMapLifecycleHostState extends State<EsriMapLifecycleHost> with Widget
   }
 
   @override
-  void didHaveMemoryPressure() {
-    if (!mounted || _releaseForPressure || (widget.isActiveTab && _lifecycle == AppLifecycleState.resumed)) return;
-    setState(() => _releaseForPressure = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) setState(() => _releaseForPressure = false);
-    });
-  }
-
-  @override
   Widget build(BuildContext context) =>
-      !_releaseForPressure && widget.isActiveTab && _lifecycle == AppLifecycleState.resumed
-      ? widget.builder(context)
-      : const SizedBox.expand();
+      _hasMountedScreen && !_restartPending ? widget.builder(context) : const SizedBox.expand();
 }

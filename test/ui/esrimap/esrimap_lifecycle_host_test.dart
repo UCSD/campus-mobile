@@ -54,7 +54,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('pressure while frames are paused releases the old screen before resumed reconstruction', (tester) async {
+  testWidgets('memory pressure retains the map while active and while frames are paused', (tester) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final session = _Session()..camera = 'user camera';
     await tester.pumpWidget(EsriMapLifecycleHost(isActiveTab: true, builder: (_) => _Map(session)));
@@ -65,15 +65,15 @@ void main() {
     tester.binding.handleMemoryPressure();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
-    expect(session.disposals, 1);
-    expect(session.creations, 1, reason: 'The old screen must be removed before a new one mounts.');
+    expect(session.disposals, 0);
+    expect(session.creations, 1, reason: 'Memory pressure must not destroy the map session.');
     await tester.pump();
-    expect(session.creations, 2);
+    expect(session.creations, 1);
     expect(session.camera, 'user camera');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('hidden tab releases its screen and returning recreates it with the same session', (tester) async {
+  testWidgets('first visit mounts once and tab switches retain the same screen', (tester) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final session = _Session();
     Widget app(bool active) => EsriMapLifecycleHost(isActiveTab: active, builder: (_) => _Map(session));
@@ -83,15 +83,15 @@ void main() {
     session.camera = 'user camera';
     expect(session.creations, 1);
     await tester.pumpWidget(app(false));
-    expect(session.disposals, 1);
+    expect(session.disposals, 0);
     await tester.pumpWidget(app(true));
-    expect(session.creations, 2);
+    expect(session.creations, 1);
     expect(session.camera, 'user camera');
     await tester.pumpWidget(const SizedBox.shrink());
-    expect(session.disposals, 2);
+    expect(session.disposals, 1);
   });
 
-  testWidgets('only a resumed active tab creates a screen and repeated resume does not duplicate it', (tester) async {
+  testWidgets('notification shade and background transitions retain the mounted screen', (tester) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     final session = _Session();
     await tester.pumpWidget(EsriMapLifecycleHost(isActiveTab: true, builder: (_) => _Map(session)));
@@ -107,12 +107,24 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
     expect(session.creations, 1);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    await tester.pump();
-    expect(session.disposals, 1);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pump();
-    expect(session.creations, 2);
+    for (var cycle = 0; cycle < 5; cycle++) {
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+        await tester.pump();
+        expect(session.disposals, 0, reason: 'The native map must survive $state.');
+        expect(session.creations, 1);
+      }
+    }
     await tester.pumpWidget(const SizedBox.shrink());
+    expect(session.disposals, 1);
   });
 }

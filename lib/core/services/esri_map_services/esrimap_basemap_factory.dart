@@ -8,6 +8,18 @@ import 'package:arcgis_maps/arcgis_maps.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_basemaps.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_config.dart';
 
+/// Uses the item's published style directly, preserving its custom symbology.
+/// Enterprise's default-style endpoint can return an error page; request the
+/// published JSON style explicitly instead of relying on item indirection.
+Uri vectorTileStyleUri(String portalUrl, String itemId) {
+  final portal = Uri.parse(portalUrl);
+  final path = portal.path.replaceFirst(RegExp(r'/+$'), '');
+  return portal.replace(
+    path: '$path/sharing/rest/content/items/$itemId/resources/styles/root.json',
+    queryParameters: const {'f': 'json'},
+  );
+}
+
 /// Constructs an ArcGIS [Basemap] for the requested [type] using configuration settings in [config].
 ///
 /// To provide complete geographical background (coastlines, ocean, islands, regional streets)
@@ -15,7 +27,12 @@ import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_c
 /// 1. Public Esri Living Atlas Vector Tile base layers are used as the foundation (Light Gray / Dark Gray Canvas Base).
 ///    Vector tiles scale seamlessly to building/room level (Level 22+) without tile cutoff watermarks.
 /// 2. Custom UC San Diego campus vector tile layers are layered directly on top to display campus-specific facilities.
-Basemap buildBasemap(BasemapType type, EsriMapConfig config, {void Function(Loadable)? trackResource}) {
+Basemap buildBasemap(
+  BasemapType type,
+  EsriMapConfig config, {
+  void Function(Loadable)? trackResource,
+  bool includeCampusLayers = true,
+}) {
   // 1. Satellite & Blueprint Basemaps: Use modern BasemapStyle for optimized CDN
   // routing and faster raster loading.
   switch (type) {
@@ -38,19 +55,38 @@ Basemap buildBasemap(BasemapType type, EsriMapConfig config, {void Function(Load
     _ => '291da5eab3a0412593b66d384379f89f',
   };
 
-  ArcGISVectorTiledLayer ownedVectorLayer(PortalItem item) {
-    trackResource?.call(item);
-    final layer = ArcGISVectorTiledLayer.withItem(item);
+  ArcGISVectorTiledLayer ownedVectorLayer(String portalUrl, String itemId) {
+    final layer = ArcGISVectorTiledLayer.withUri(vectorTileStyleUri(portalUrl, itemId));
     trackResource?.call(layer);
     return layer;
   }
 
-  final globalLayer = ownedVectorLayer(
-    PortalItem.withPortalAndItemId(portal: Portal.arcGISOnline(), itemId: globalBaseItemId),
-  );
+  final globalLayer = ownedVectorLayer('https://www.arcgis.com', globalBaseItemId);
   basemap.baseLayers.add(globalLayer);
 
-  // 3. Custom UC San Diego Campus Vector Tile Layer (campus buildings, walkways, landscaping)
+  if (includeCampusLayers) {
+    basemap.baseLayers.addAll(buildCampusBasemapLayers(type, config, trackResource: trackResource));
+  }
+  return basemap;
+}
+
+// 3. Custom UC San Diego Campus Vector Tile Layer (campus buildings, walkways, landscaping)
+/// Builds supplemental campus detail independently of the public background.
+List<ArcGISVectorTiledLayer> buildCampusBasemapLayers(
+  BasemapType type,
+  EsriMapConfig config, {
+  void Function(Loadable)? trackResource,
+}) {
+  final layers = <ArcGISVectorTiledLayer>[];
+  final globalBaseItemId = type == BasemapType.dark
+      ? '5e9b3685f4c24d8781073dd928ebda50'
+      : '291da5eab3a0412593b66d384379f89f';
+  ArcGISVectorTiledLayer ownedVectorLayer(String portalUrl, String itemId) {
+    final layer = ArcGISVectorTiledLayer.withUri(vectorTileStyleUri(portalUrl, itemId));
+    trackResource?.call(layer);
+    return layer;
+  }
+
   final entry = config.basemaps[basemapKey(type)];
   final portalUrl = config.portals['age'] ?? 'https://admin-enterprise-gis.ucsd.edu/portal';
   final vectorLayers = entry?.baseLayers.where((l) => l.type == 'arcgisVectorTiled').toList() ?? [];
@@ -63,9 +99,8 @@ Basemap buildBasemap(BasemapType type, EsriMapConfig config, {void Function(Load
       final pUrl = layer.portalKey != null ? config.portals[layer.portalKey!] : portalUrl;
       var hasValidUrlAndId = pUrl != null && layer.itemId != null;
       if (hasValidUrlAndId) {
-        final portal = pUrl.contains('arcgis.com') ? Portal.arcGISOnline() : Portal(Uri.parse(pUrl));
-        final campusLayer = ownedVectorLayer(PortalItem.withPortalAndItemId(portal: portal, itemId: layer.itemId!));
-        basemap.baseLayers.add(campusLayer);
+        final campusLayer = ownedVectorLayer(pUrl, layer.itemId!);
+        layers.add(campusLayer);
       }
     }
   } else {
@@ -75,11 +110,9 @@ Basemap buildBasemap(BasemapType type, EsriMapConfig config, {void Function(Load
       _ => 'e19f33d2c1f44967aef673306c483913',
     };
 
-    final fallbackLayer = ownedVectorLayer(
-      PortalItem.withPortalAndItemId(portal: Portal(Uri.parse(portalUrl)), itemId: fallbackItemId),
-    );
-    basemap.baseLayers.add(fallbackLayer);
+    final fallbackLayer = ownedVectorLayer(portalUrl, fallbackItemId);
+    layers.add(fallbackLayer);
   }
 
-  return basemap;
+  return layers;
 }

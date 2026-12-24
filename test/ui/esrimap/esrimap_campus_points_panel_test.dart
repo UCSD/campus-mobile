@@ -1,0 +1,321 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:campus_mobile_experimental/core/models/esri_map_models/campus_points_controller.dart';
+import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_basemaps.dart';
+import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_config.dart';
+import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_runtime_controls.dart';
+import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_campus_points_panel.dart';
+import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_fab.dart';
+import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_layers_panel.dart';
+import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_scale_bar.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+EsriMapConfig configuration() {
+  final json = jsonDecode(File('assets/esri_map_assets/mapConfig.json').readAsStringSync()) as Map<String, dynamic>;
+  for (final group in ['basemaps', 'layers']) {
+    for (final entry in (json[group] as Map).values) {
+      entry['thumbnailAsset'] = 'assets/esri_map_assets/default-thumbnail.png';
+    }
+  }
+  return EsriMapConfig.fromJson(json);
+}
+
+Widget layers({VoidCallback? onToggle, EsriMapRuntimeControls controls = const EsriMapRuntimeControls()}) =>
+    EsriMapLayersPanel(
+      config: configuration(),
+      currentBasemapType: BasemapType.defaultMap,
+      currentSceneKey: 'default',
+      layerVisible: const {},
+      layerLoading: const {},
+      onSwitchBasemap: (_) {},
+      onSetSceneMode: (_) {},
+      onToggleLayer: (_) {},
+      onClose: () {},
+      onToggleCampusPoints: onToggle,
+      campusPointsEnabled: true,
+      runtimeControls: controls,
+    );
+
+Widget panel({
+  String selected = 'pointsOfInterest',
+  bool show = true,
+  bool loading = false,
+  bool error = false,
+  bool empty = false,
+  ValueChanged<String>? onSelected,
+  ValueChanged<bool>? onShow,
+  VoidCallback? onClose,
+  VoidCallback? onRetry,
+}) => EsriCampusPointsPanel(
+  entries: availableCampusPointEntries(configuration(), const EsriMapRuntimeControls()),
+  selectedKey: selected,
+  showOnMap: show,
+  onSelected: onSelected ?? (_) {},
+  onShowChanged: onShow ?? (_) {},
+  onClose: onClose ?? () {},
+  onRetry: onRetry ?? () {},
+  loading: loading,
+  error: error,
+  empty: empty,
+);
+
+void main() {
+  test('availability follows stable order and runtime layer controls', () {
+    final config = configuration();
+    expect(
+      availableCampusPointEntries(config, const EsriMapRuntimeControls()).map((e) => e.key),
+      CampusPointsController.categoryKeys,
+    );
+    expect(
+      availableCampusPointEntries(
+        config,
+        const EsriMapRuntimeControls(layers: {'pointsOfInterest': false, 'academicPoints': false}),
+      ).map((e) => e.key),
+      ['usefulPoints', 'studentResidentPoints'],
+    );
+    expect(availableCampusPointEntries(config, const EsriMapRuntimeControls(operationalLayersEnabled: false)), isEmpty);
+  });
+
+  testWidgets('Map Details consolidates points and retains existing detail order', (tester) async {
+    var toggles = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Stack(children: [layers(onToggle: () => toggles++)]),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Map Points'), findsNothing);
+    expect(find.text('Map Details'), findsOneWidget);
+    for (final name in ['Points of Interest', 'Useful Points', 'Academic Points', 'Student Resident Points']) {
+      expect(find.text(name), findsNothing);
+    }
+    final positions = [
+      'Transit',
+      'Districts',
+      'Construction',
+      'Campus Points',
+    ].map((name) => tester.getTopLeft(find.text(name)).dx).toList();
+    expect(positions, orderedEquals([...positions]..sort()));
+    await tester.tap(find.text('Campus Points'));
+    expect(toggles, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('controls omit Campus Points when no category is available', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Stack(
+            children: [
+              layers(
+                onToggle: () {},
+                controls: EsriMapRuntimeControls(
+                  layers: {for (final key in CampusPointsController.categoryKeys) key: false},
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Campus Points'), findsNothing);
+    expect(find.text('Transit'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('radio choices switch one category without closing and visibility is independent', (tester) async {
+    final semantics = tester.ensureSemantics();
+    var selected = 'pointsOfInterest';
+    var show = true;
+    var closes = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: StatefulBuilder(
+              builder: (context, setState) => panel(
+                selected: selected,
+                show: show,
+                onSelected: (key) => setState(() => selected = key),
+                onShow: (value) => setState(() => show = value),
+                onClose: () => closes++,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.widgetList<RadioListTile<String>>(find.byType(RadioListTile<String>)).where((r) => r.selected),
+      hasLength(1),
+    );
+    await tester.tap(find.text('Academic Points'));
+    await tester.pump();
+    expect(selected, 'academicPoints');
+    expect(closes, 0);
+    expect(
+      tester
+          .widgetList<RadioListTile<String>>(find.byType(RadioListTile<String>))
+          .where((r) => r.selected)
+          .single
+          .value,
+      'academicPoints',
+    );
+    await tester.tap(find.text('Show on map'));
+    await tester.pump();
+    expect(show, isFalse);
+    expect(selected, 'academicPoints');
+    expect(find.bySemanticsLabel('Academic Points'), findsWidgets);
+    for (final icon in tester.widgetList<Icon>(
+      find.descendant(of: find.byType(CircleAvatar), matching: find.byType(Icon)),
+    )) {
+      expect(icon.color, Colors.white);
+    }
+    await tester.tap(find.byTooltip('Close Campus Points'));
+    expect(closes, 1);
+    semantics.dispose();
+  });
+
+  testWidgets('loading, empty, and retry remain usable without losing selection', (tester) async {
+    var retry = 0;
+    Future<void> pump({bool loading = false, bool error = false, bool empty = false}) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: panel(
+              selected: 'usefulPoints',
+              loading: loading,
+              error: error,
+              empty: empty,
+              onRetry: () => retry++,
+            ),
+          ),
+        ),
+      ),
+    );
+    await pump(loading: true);
+    expect(find.text('Loading points…'), findsOneWidget);
+    expect(find.byType(RadioListTile<String>), findsNWidgets(4));
+    await pump(empty: true);
+    expect(find.text('No points found'), findsOneWidget);
+    await pump(error: true);
+    await tester.tap(find.text('Retry'));
+    expect(retry, 1);
+    expect(
+      tester
+          .widgetList<RadioListTile<String>>(find.byType(RadioListTile<String>))
+          .where((r) => r.selected)
+          .single
+          .value,
+      'usefulPoints',
+    );
+  });
+
+  testWidgets('short phones, large text, and both themes keep the chooser inside the map', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final size in [const Size(320, 568), const Size(430, 932)]) {
+      for (final brightness in Brightness.values) {
+        for (final hasTransit in [false, true]) {
+          await tester.binding.setSurfaceSize(size);
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData(brightness: brightness),
+              home: MediaQuery(
+                data: MediaQueryData(size: size, textScaler: const TextScaler.linear(2)),
+                child: Scaffold(
+                  appBar: AppBar(),
+                  bottomNavigationBar: const SizedBox(height: 73),
+                  body: LayoutBuilder(
+                    builder: (context, constraints) => Stack(
+                      children: [
+                        positionCampusPointsPanel(
+                          topPadding: 0,
+                          viewport: constraints.biggest,
+                          hasTransit: hasTransit,
+                          child: panel(),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final bounds = tester.getRect(find.byType(EsriCampusPointsPanel));
+          expect(bounds.left, 76);
+          expect(bounds.top, 56 + 68 + (hasTransit ? 58 : 0));
+          expect(bounds.right, lessThanOrEqualTo(size.width - 16));
+          expect(bounds.bottom, lessThanOrEqualTo(size.height - 73 - 16));
+          await tester.ensureVisible(find.text('Student Resident Points'));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(tester.widget<Card>(find.byType(Card)).color!.a, 1);
+        }
+      }
+    }
+  });
+
+  testWidgets('hidden chip and floating Campus Points control remain available', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              EsriMapLeftFabCluster(isDark: false, isTransitPanelOpen: false, onMapPointsPressed: () => taps++),
+              EsriCampusPointsChip(entry: configuration().layers['academicPoints']!, hidden: true),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Academic Points · Hidden'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Campus Points'));
+    expect(taps, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('long category chip and scale bar do not overlap on small phones or with large text', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    for (final scale in [38.4, 24000.0, 230000.0]) {
+      for (final textScale in [1.0, 2.0]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(size: const Size(320, 568), textScaler: TextScaler.linear(textScale)),
+              child: Scaffold(
+                body: Stack(
+                  children: [
+                    positionCampusPointsChip(
+                      viewport: const Size(320, 568),
+                      entry: configuration().layers['studentResidentPoints']!,
+                      hidden: true,
+                      suppressed: false,
+                      textScale: textScale,
+                    ),
+                    Positioned(
+                      bottom: 24,
+                      right: 16,
+                      child: EsriMapScaleBar(scale: scale, isDark: false, autoFade: false),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final chip = tester.getRect(find.byType(EsriCampusPointsChip));
+        final bar = tester.getRect(find.byType(EsriMapScaleBar));
+        expect(chip.right, lessThanOrEqualTo(bar.left));
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
+}

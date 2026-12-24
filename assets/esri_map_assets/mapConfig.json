@@ -104,7 +104,7 @@
       "popup":           false
     },
     "pointsOfInterest": {
-      "label":           "Points Of Interest",
+      "label":           "Points of Interest",
       "thumbnailAsset":  "assets/esri_map_assets/poi-thumbnail.png",
       "source":          "mapPointDetail",
       "hint":            "Includes: campus landmarks, the Stuart Collection, theaters, and recreational facilities",
@@ -172,7 +172,7 @@
       "popup":           false
     },
     "academicPoints": {
-      "label":           "Academic",
+      "label":           "Academic Points",
       "thumbnailAsset":  "assets/esri_map_assets/academic-thumbnail.png",
       "source":          "mapPointDetail",
       "hint":            "Includes:  lecture halls, classrooms, computer labs, conference/meeting rooms, research labs, events spaces, study lounges, and libraries/book return",
@@ -278,7 +278,7 @@
         }
       ],
       "color":           "#FC8900",
-      "icon":            "place",
+      "icon":            "home",
       "refreshInterval": 0,
       "popup":           false
     }
