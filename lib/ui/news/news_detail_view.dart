@@ -1,3 +1,4 @@
+import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/ui/common/app_snack_bar.dart';
 import 'package:campus_mobile_experimental/core/models/news.dart';
 import 'package:campus_mobile_experimental/ui/common/container_view.dart';
@@ -13,6 +14,7 @@ class NewsDetailView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ContainerView(
+      title: RouteTitles.TITLE_MAP[RoutePaths.NEWS_DETAIL_VIEW],
       child: ListView(
         children: [
           Builder(

@@ -51,6 +51,7 @@ class NewsList extends StatelessWidget {
             ),
           )
         : ContainerView(
+            title: RouteTitles.TITLE_MAP[RoutePaths.NEWS_VIEW_ALL],
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8.0),
               child: ListView(

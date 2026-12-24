@@ -11,7 +11,10 @@ class ManageParkingView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final parking = Provider.of<ParkingDataProvider>(context);
-    return ContainerView(child: _buildBody(context, parking));
+    return ContainerView(
+      title: RouteTitles.TITLE_MAP[RoutePaths.MANAGE_PARKING_VIEW],
+      child: _buildBody(context, parking),
+    );
   }
 
   Widget _buildBody(BuildContext context, ParkingDataProvider parking) {

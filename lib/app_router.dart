@@ -68,14 +68,12 @@ class Router {
       case RoutePaths.NEWS_VIEW_ALL:
         return MaterialPageRoute(
           builder: (context) {
-            Provider.of<CustomAppBar>(context).changeTitle(settings.name);
             return NewsList();
           },
         );
       case RoutePaths.EVENTS_VIEW_ALL:
         return MaterialPageRoute(
           builder: (context) {
-            Provider.of<CustomAppBar>(context).changeTitle(settings.name);
             return EventsCardList();
           },
         );
@@ -83,7 +81,6 @@ class Router {
         Item newsItem = settings.arguments as Item;
         return MaterialPageRoute(
           builder: (context) {
-            Provider.of<CustomAppBar>(context).changeTitle(settings.name);
             return NewsDetailView(data: newsItem);
           },
         );
@@ -99,7 +96,6 @@ class Router {
         EventModel data = settings.arguments as EventModel;
         return MaterialPageRoute(
           builder: (context) {
-            Provider.of<CustomAppBar>(context).changeTitle(settings.name);
             return EventDetailView(data: data);
           },
         );
@@ -113,7 +109,6 @@ class Router {
       case RoutePaths.MANAGE_AVAILABILITY_VIEW:
         return MaterialPageRoute(
           builder: (context) {
-            Provider.of<CustomAppBar>(context).changeTitle(settings.name);
             return ManageAvailabilityView();
           },
         );
@@ -121,14 +116,12 @@ class Router {
         SubLocations subLocation = settings.arguments as SubLocations;
         return MaterialPageRoute(
           builder: (context) {
-            Provider.of<CustomAppBar>(context).changeTitle(settings.name);
             return AvailabilityDetailedView(subLocation: subLocation);
           },
         );
       case RoutePaths.DINING_VIEW_ALL_DINING_OPTIONS:
         return MaterialPageRoute(
           builder: (context) {
-            Provider.of<CustomAppBar>(context).changeTitle(settings.name);
             return DiningList(showSearch: true);
           },
         );
@@ -136,7 +129,6 @@ class Router {
         DiningModel data = settings.arguments as DiningModel;
         return MaterialPageRoute(
           builder: (context) {
-            Provider.of<CustomAppBar>(context).changeTitle(settings.name);
             return DiningDetailView(data: data);
           },
         );
@@ -158,14 +150,12 @@ class Router {
       case RoutePaths.MANAGE_PARKING_VIEW:
         return MaterialPageRoute(
           builder: (context) {
-            Provider.of<CustomAppBar>(context).changeTitle(settings.name);
             return ManageParkingView();
           },
         );
       case RoutePaths.SPOT_TYPES_VIEW:
         return MaterialPageRoute(
           builder: (context) {
-            Provider.of<CustomAppBar>(context).changeTitle(settings.name);
             return SpotTypesView();
           },
         );
@@ -198,7 +188,6 @@ class Router {
       case RoutePaths.CLASS_SCHEDULE_VIEW_ALL:
         return MaterialPageRoute(
           builder: (context) {
-            Provider.of<CustomAppBar>(context).changeTitle(settings.name);
             return ClassList();
           },
         );

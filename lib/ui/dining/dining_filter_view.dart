@@ -18,6 +18,7 @@ class DiningFilterView extends StatelessWidget {
     // A ContainerView with a Column allows us to overlap the filter list
     // on top of the current screen. That way, we don't need nested navigators.
     return ContainerView(
+      title: RouteTitles.TITLE_MAP[RoutePaths.DINING_VIEW_ALL_DINING_OPTIONS],
       child: Column(
         children: <Widget>[
           Padding(

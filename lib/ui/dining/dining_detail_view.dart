@@ -1,3 +1,4 @@
+import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/core/models/dining.dart' as prefix0;
 import 'package:campus_mobile_experimental/ui/common/container_view.dart';
 import 'package:campus_mobile_experimental/ui/common/directions_helper.dart';
@@ -32,6 +33,7 @@ class _DiningDetailViewState extends State<DiningDetailView> {
   Widget build(BuildContext context) {
     final detailWidgets = buildDetailView(context, widget.data);
     return ContainerView(
+      title: RouteTitles.TITLE_MAP[RoutePaths.DINING_OPTION_DETAIL_VIEW],
       child: ListView.separated(
         itemCount: detailWidgets.length,
         separatorBuilder: (context, index) => SizedBox(height: 8),

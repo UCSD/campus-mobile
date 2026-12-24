@@ -1,3 +1,4 @@
+import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/core/models/events.dart';
 import 'package:campus_mobile_experimental/core/providers/events.dart';
 import 'package:campus_mobile_experimental/ui/common/container_view.dart';
@@ -42,6 +43,7 @@ class EventsCardList extends StatelessWidget {
       );
     } else {
       return ContainerView(
+        title: RouteTitles.TITLE_MAP[RoutePaths.EVENTS_VIEW_ALL],
         child: listOfEvents.isEmpty ? const Center(child: const Text('No events found.')) : const EventsAll(),
       );
     }

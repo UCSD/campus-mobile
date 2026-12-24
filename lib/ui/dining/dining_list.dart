@@ -88,6 +88,7 @@ class _DiningListState extends State<DiningList> {
         : Stack(
             children: [
               ContainerView(
+                title: RouteTitles.TITLE_MAP[RoutePaths.DINING_VIEW_ALL_DINING_OPTIONS],
                 child: ListView.separated(
                   padding: const EdgeInsets.only(left: 16, right: 16),
                   itemCount: (listOfDiners.isEmpty ? 1 : listOfDiners.length) + (widget.showSearch ? 1 : 0),

@@ -1,3 +1,4 @@
+import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/core/models/scheduled_class.dart';
 import 'package:campus_mobile_experimental/core/providers/classes.dart';
 import 'package:campus_mobile_experimental/ui/common/container_view.dart';
@@ -9,7 +10,8 @@ import 'package:campus_mobile_experimental/app_styles.dart';
 
 class ClassList extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => ContainerView(child: buildSchedule(context));
+  Widget build(BuildContext context) =>
+      ContainerView(title: RouteTitles.TITLE_MAP[RoutePaths.CLASS_SCHEDULE_VIEW_ALL], child: buildSchedule(context));
 
   Widget buildSchedule(BuildContext context) {
     List<Widget> list = [];
