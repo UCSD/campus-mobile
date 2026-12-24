@@ -17,7 +17,7 @@ Widget positionCampusPointsPanel({
     left: 76,
     child: ConstrainedBox(
       constraints: BoxConstraints(
-        maxWidth: math.max(0, math.min(260, viewport.width - 92)),
+        maxWidth: math.max(0, math.min(240, viewport.width - 92)),
         maxHeight: math.max(0, viewport.height - top - 16),
       ),
       child: child,
@@ -54,115 +54,161 @@ class EsriCampusPointsPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final foreground = isDark ? Colors.white : Colors.grey[900]!;
+    final secondary = isDark ? Colors.white60 : Colors.black54;
+    final accent = isDark ? const Color(0xFFFFCD00) : const Color(0xFF00629B);
     return SizedBox(
-      width: 260,
+      width: 240,
       child: Card(
         margin: EdgeInsets.zero,
         color: theme.scaffoldBackgroundColor,
         elevation: 4,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: isDark ? Colors.white12 : Colors.black12),
+        ),
         clipBehavior: Clip.antiAlias,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(left: 6),
-                child: Row(
-                  children: [
-                    const Expanded(
-                      child: Text('Campus Points', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                    ),
-                    IconButton(
-                      tooltip: 'Close Campus Points',
-                      onPressed: onClose,
-                      icon: const Icon(Icons.close, size: 20),
-                    ),
-                  ],
-                ),
-              ),
-              SwitchListTile(
-                contentPadding: const EdgeInsets.only(left: 6),
-                dense: true,
-                title: const Text('Show on map', style: TextStyle(fontSize: 13)),
-                value: showOnMap,
-                onChanged: onShowChanged,
-              ),
-              const Divider(height: 12),
-              RadioGroup<String>(
-                groupValue: selectedKey,
-                onChanged: (key) {
-                  if (key != null) onSelected(key);
-                },
-                child: Column(
-                  children: [
-                    for (final entry in entries)
-                      RadioListTile<String>(
-                        key: ValueKey('campus_points_${entry.key}'),
-                        value: entry.key,
-                        controlAffinity: ListTileControlAffinity.trailing,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-                        dense: true,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        selected: selectedKey == entry.key,
-                        selectedTileColor: theme.colorScheme.primary.withValues(alpha: 0.1),
-                        title: Text(
-                          entry.value.label,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: theme.colorScheme.onSurface,
-                            fontWeight: selectedKey == entry.key ? FontWeight.w600 : FontWeight.normal,
-                          ),
-                        ),
-                        secondary: CircleAvatar(
-                          radius: 13,
-                          backgroundColor: colorFromHex(entry.value.color),
-                          child: Icon(iconDataForName(entry.value.icon ?? 'place'), size: 17, color: Colors.white),
+        child: DefaultTextStyle.merge(
+          style: TextStyle(color: foreground),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Campus Points',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: foreground),
                         ),
                       ),
-                  ],
+                      IconButton(
+                        tooltip: 'Close Campus Points',
+                        onPressed: onClose,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                        icon: Icon(Icons.close, size: 18, color: foreground),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              if (loading)
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Row(
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.only(left: 6),
+                  dense: true,
+                  visualDensity: VisualDensity.compact,
+                  title: Text(
+                    'Show on map',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: foreground),
+                  ),
+                  activeThumbColor: accent,
+                  activeTrackColor: accent.withValues(alpha: 0.35),
+                  inactiveThumbColor: isDark ? Colors.grey[400] : Colors.grey[600],
+                  inactiveTrackColor: isDark ? Colors.white24 : Colors.black12,
+                  value: showOnMap,
+                  onChanged: onShowChanged,
+                ),
+                Divider(height: 8, color: isDark ? Colors.white12 : Colors.black12),
+                ListTileTheme(
+                  data: theme.listTileTheme.copyWith(horizontalTitleGap: 8, minLeadingWidth: 22, minVerticalPadding: 2),
+                  child: RadioGroup<String>(
+                    groupValue: selectedKey,
+                    onChanged: (key) {
+                      if (key != null) onSelected(key);
+                    },
+                    child: Column(
                       children: [
-                        SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                        SizedBox(width: 8),
-                        Expanded(child: Text('Loading points…', style: TextStyle(fontSize: 12))),
+                        for (final entry in entries)
+                          RadioListTile<String>(
+                            key: ValueKey('campus_points_${entry.key}'),
+                            value: entry.key,
+                            controlAffinity: ListTileControlAffinity.trailing,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                            dense: true,
+                            minTileHeight: 32,
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            radioScaleFactor: 0.85,
+                            fillColor: WidgetStateProperty.resolveWith(
+                              (states) => states.contains(WidgetState.selected) ? accent : secondary,
+                            ),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            selected: selectedKey == entry.key,
+                            selectedTileColor: accent.withValues(alpha: isDark ? 0.12 : 0.08),
+                            title: Text(
+                              entry.value.label,
+                              style: TextStyle(
+                                fontSize: 12,
+                                height: 1.25,
+                                color: foreground,
+                                fontWeight: selectedKey == entry.key ? FontWeight.w600 : FontWeight.normal,
+                              ),
+                            ),
+                            secondary: CircleAvatar(
+                              radius: 11,
+                              backgroundColor: colorFromHex(entry.value.color),
+                              child: Icon(iconDataForName(entry.value.icon ?? 'place'), size: 15, color: Colors.white),
+                            ),
+                          ),
                       ],
                     ),
                   ),
-                )
-              else if (error)
-                Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Semantics(liveRegion: true, child: Text("Couldn't load points.", style: TextStyle(fontSize: 12))),
-                      TextButton(onPressed: onRetry, child: const Text('Retry')),
-                    ],
+                ),
+                if (loading)
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: accent),
+                          ),
+                          SizedBox(width: 8),
+                          Expanded(child: Text('Loading points…', style: TextStyle(fontSize: 12))),
+                        ],
+                      ),
+                    ),
+                  )
+                else if (error)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Semantics(
+                          liveRegion: true,
+                          child: Text("Couldn't load points.", style: TextStyle(fontSize: 12)),
+                        ),
+                        TextButton(
+                          onPressed: onRetry,
+                          style: TextButton.styleFrom(foregroundColor: accent),
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (empty)
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Semantics(liveRegion: true, child: Text('No points found', style: TextStyle(fontSize: 12))),
                   ),
-                )
-              else if (empty)
                 Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Semantics(liveRegion: true, child: Text('No points found', style: TextStyle(fontSize: 12))),
+                  padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+                  child: Text(
+                    'One point layer at a time',
+                    style: TextStyle(fontSize: 10.5, height: 1.25, color: secondary),
+                  ),
                 ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 8, 6, 0),
-                child: Text(
-                  'One point layer at a time',
-                  style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -184,7 +230,7 @@ class EsriCampusPointsChip extends StatelessWidget {
       elevation: 3,
       borderRadius: BorderRadius.circular(8),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -201,7 +247,10 @@ class EsriCampusPointsChip extends StatelessWidget {
                     : suppressed
                     ? ' · Hidden during search'
                     : ''}',
-                style: const TextStyle(fontSize: 12),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87,
+                ),
               ),
             ),
           ],

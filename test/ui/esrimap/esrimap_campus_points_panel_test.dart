@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/campus_points_controller.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_basemaps.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_config.dart';
@@ -21,21 +22,24 @@ EsriMapConfig configuration() {
   return EsriMapConfig.fromJson(json);
 }
 
-Widget layers({VoidCallback? onToggle, EsriMapRuntimeControls controls = const EsriMapRuntimeControls()}) =>
-    EsriMapLayersPanel(
-      config: configuration(),
-      currentBasemapType: BasemapType.defaultMap,
-      currentSceneKey: 'default',
-      layerVisible: const {},
-      layerLoading: const {},
-      onSwitchBasemap: (_) {},
-      onSetSceneMode: (_) {},
-      onToggleLayer: (_) {},
-      onClose: () {},
-      onToggleCampusPoints: onToggle,
-      campusPointsEnabled: true,
-      runtimeControls: controls,
-    );
+Widget layers({
+  VoidCallback? onToggle,
+  EsriMapRuntimeControls controls = const EsriMapRuntimeControls(),
+  Map<String, bool> loading = const {},
+}) => EsriMapLayersPanel(
+  config: configuration(),
+  currentBasemapType: BasemapType.defaultMap,
+  currentSceneKey: 'default',
+  layerVisible: const {},
+  layerLoading: loading,
+  onSwitchBasemap: (_) {},
+  onSetSceneMode: (_) {},
+  onToggleLayer: (_) {},
+  onClose: () {},
+  onToggleCampusPoints: onToggle,
+  campusPointsEnabled: true,
+  runtimeControls: controls,
+);
 
 Widget panel({
   String selected = 'pointsOfInterest',
@@ -61,6 +65,60 @@ Widget panel({
 );
 
 void main() {
+  testWidgets('map panel loading indicators match the actual app theme accent', (tester) async {
+    for (final theme in [campusMobileLightTheme, campusMobileDarkTheme]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          themeAnimationDuration: Duration.zero,
+          home: Scaffold(
+            body: Stack(
+              children: [
+                layers(loading: const {'tritonTransit': true}),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final spinner = tester.widget<CircularProgressIndicator>(find.byType(CircularProgressIndicator));
+      expect(spinner.color, theme.brightness == Brightness.dark ? const Color(0xFFFFCD00) : Colors.lightBlue[300]);
+      expect(spinner.strokeWidth, 2);
+      expect(tester.getSize(find.byType(CircularProgressIndicator)), const Size(26, 26));
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('actual app themes keep the compact panel readable and aligned', (tester) async {
+    for (final theme in [campusMobileLightTheme, campusMobileDarkTheme]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(body: Center(child: panel())),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final isDark = theme.brightness == Brightness.dark;
+      final foreground = isDark ? Colors.white : Colors.grey[900]!;
+      final labels = ['Points of Interest', 'Useful Points', 'Academic Points', 'Student Resident Points'];
+      final positions = labels.map((label) => tester.getTopLeft(find.text(label)).dx).toList();
+      expect(positions.every((x) => x == positions.first), isTrue);
+      for (final label in ['Campus Points', 'Show on map', ...labels]) {
+        expect(tester.widget<Text>(find.text(label)).style!.color, foreground);
+      }
+      expect(tester.getSize(find.byType(EsriCampusPointsPanel)).width, 240);
+      expect(tester.getSize(find.byType(EsriCampusPointsPanel)).height, lessThanOrEqualTo(275));
+      final radio = tester.widget<RadioListTile<String>>(find.byKey(const ValueKey('campus_points_pointsOfInterest')));
+      expect(
+        radio.fillColor!.resolve({WidgetState.selected}),
+        isDark ? const Color(0xFFFFCD00) : const Color(0xFF00629B),
+      );
+      expect(radio.fillColor!.resolve({}), isDark ? Colors.white60 : Colors.black54);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   test('availability follows stable order and runtime layer controls', () {
     final config = configuration();
     expect(

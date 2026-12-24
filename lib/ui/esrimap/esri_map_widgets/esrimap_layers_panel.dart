@@ -114,8 +114,12 @@ class EsriMapLayersPanel extends StatelessWidget {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(8.5),
                       child: loading
-                          ? const Center(
-                              child: SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2)),
+                          ? Center(
+                              child: SizedBox(
+                                width: 26,
+                                height: 26,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: accent),
+                              ),
                             )
                           : (imageWidget ?? Container(color: isDark ? Colors.grey[700] : Colors.grey[300])),
                     ),
