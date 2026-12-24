@@ -36,7 +36,16 @@ void checkPins(Map<String, dynamic> state, String key, {bool requirePins = false
 Future<void> screenshot(FlutterDriver driver, String name) async {
   final folder = Platform.environment['CAMPUS_POINTS_SCREENSHOTS'] ?? 'build/campus-points-native';
   await Directory(folder).create(recursive: true);
-  await File('$folder/$name.png').writeAsBytes(await driver.screenshot());
+  final adb = adbExecutable;
+  if (adb != null) {
+    // Capture the native ArcGIS surface as well as Flutter's map controls.
+    final device = Platform.environment['ESRI_SMOKE_DEVICE'] ?? 'emulator-5554';
+    final capture = await Process.run(adb, ['-s', device, 'exec-out', 'screencap', '-p'], stdoutEncoding: null);
+    check(capture.exitCode == 0, 'Native screenshot failed: ${capture.stderr}');
+    await File('$folder/$name.png').writeAsBytes(capture.stdout as List<int>);
+  } else {
+    await File('$folder/$name.png').writeAsBytes(await driver.screenshot());
+  }
 }
 
 Future<void> android(List<String> arguments) async {
@@ -137,6 +146,17 @@ Future<void> main() async {
       await waitFor(driver, (s) => (s['pointCounts'] as Map)['pointsOfInterest'] != null, 'cached visible pins');
 
       await driver.tap(find.byTooltip('Close Campus Points'));
+      print('CAMPUS_POINTS_STEP pin_without_transit');
+      check((await status(driver))['transitControl'] == false, 'Early pin check must run without Transit');
+      await driver.requestData('tap-campus-pin');
+      final campusDetail = await waitFor(driver, (s) => s['detailName'] != null, 'campus details without Transit');
+      check(campusDetail['calloutName'] == campusDetail['detailName'], 'Campus callout and detail disagree');
+      await Future<void>.delayed(const Duration(seconds: 3));
+      await screenshot(driver, 'campus-detail-without-transit');
+      await driver.requestData('close-detail');
+      await waitFor(driver, (s) => s['categoryListLabel'] == 'Points of Interest', 'campus category after details');
+      await driver.requestData('close-category-list');
+      print('CAMPUS_POINTS_STEP pin_without_transit_passed');
       await driver.tap(find.bySemanticsLabel('Map layers and displays'));
       await driver.tap(find.bySemanticsLabel('Transit'));
       await driver.requestData('close-layers');
@@ -150,10 +170,12 @@ Future<void> main() async {
         'independent selectors',
       );
       check(together['transitControl'] == true, 'Opening Campus Points disabled Transit');
+      print('CAMPUS_POINTS_TRANSIT ${jsonEncode((together['mapDiagnostics'] as Map)['featureLayers'])}');
       checkPins(together, 'pointsOfInterest', requirePins: true);
       await screenshot(driver, 'campus-points-with-transit');
 
       await driver.tap(find.byTooltip('Close Campus Points'));
+      print('CAMPUS_POINTS_STEP pin_with_transit');
       await driver.requestData('tap-campus-pin');
       final selected = await waitFor(driver, (s) => s['detailName'] != null, 'campus point details');
       check(selected['calloutName'] == selected['detailName'], 'Campus callout and details identify different points');

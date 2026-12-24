@@ -2478,14 +2478,12 @@ class _EsriMapState extends State<_EsriMapScreen>
         if (symbol == null || symbol.runtimeType == ArcGISSymbol) continue;
         final swatchImage = await symbol.createSwatch(width: 16, height: 16, screenScale: 2.0);
         if (!isCurrent()) return;
-        if (swatchImage != null) {
-          final image = await swatchImage.toImage();
-          if (!isCurrent()) {
-            image.dispose();
-            return;
-          }
-          swatches[info.name] = image;
+        final image = await swatchImage.toImage();
+        if (!isCurrent()) {
+          image.dispose();
+          return;
         }
+        swatches[info.name] = image;
       }
 
       if (isCurrent()) {
@@ -2572,7 +2570,22 @@ class _EsriMapState extends State<_EsriMapScreen>
             final map = resource as ArcGISMap;
             final layers = map.operationalLayers.toList();
             map.operationalLayers.clear();
-            return layers;
+            return layers.map((layer) {
+              if (key != 'tritonTransit' || layer is! FeatureLayer || layer.featureTable is! ServiceFeatureTable) {
+                return layer;
+              }
+              final uri = (layer.featureTable as ServiceFeatureTable).uri;
+              if (uri == null) return layer;
+              // Portal overrides retain advanced symbols that can crash the
+              // native renderer. Load the same services with their web symbols.
+              final table = ServiceFeatureTable.withUri(uri)..useAdvancedSymbology = false;
+              return FeatureLayer.withFeatureTable(table)
+                ..name = layer.name
+                ..definitionExpression = layer.definitionExpression
+                ..minScale = layer.minScale
+                ..maxScale = layer.maxScale
+                ..opacity = layer.opacity;
+            }).toList();
           },
           createLayer: (item) => FeatureLayer.withItem(item: item as PortalItem, layerId: 0),
         );
@@ -3306,10 +3319,8 @@ class _EsriMapState extends State<_EsriMapScreen>
     _graphicsOverlay.clearSelection();
     _poiGraphicsOverlay.clearSelection();
     graphic.isSelected = true;
-    // Anchor to the plotted point directly. Native geo-element anchoring tries
-    // to rasterize unsupported symbol bounds and can crash the Android renderer.
-    _mapViewController.callout.showAt(
-      ArcGISPoint(x: result.longitude, y: result.latitude, spatialReference: SpatialReference.wgs84),
+    _mapViewController.callout.showCalloutForGeoElement(
+      graphic,
       leaderPosition: LeaderPosition.bottom,
       style: CalloutStyle(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -3318,9 +3329,6 @@ class _EsriMapState extends State<_EsriMapScreen>
         borderWidth: 0.5,
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         minWidth: 96,
-        // A finite bitmap size is required by the native custom-callout renderer.
-        maxWidth: 240,
-        autoAdjustWidth: false,
         offset: const Offset(0, -10),
       ),
       contentBuilder: (_, __) => EsriMapCalloutContent(

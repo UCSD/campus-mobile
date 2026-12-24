@@ -109,6 +109,16 @@ Future<String> _inspect(String? command) async {
       'mapLoad': map?.loadStatus.name,
       'draw': controller.drawStatus.name,
       'nativeScale': controller.scale.isFinite ? controller.scale : null,
+      'featureLayers': [
+        for (final layer in map?.operationalLayers.whereType<FeatureLayer>() ?? <FeatureLayer>[])
+          {
+            'name': layer.name,
+            'renderer': layer.renderer.runtimeType.toString(),
+            'advancedSymbols': (layer.featureTable is ArcGISFeatureTable)
+                ? (layer.featureTable as ArcGISFeatureTable).useAdvancedSymbology
+                : null,
+          },
+      ],
       'baseLoads': [
         for (final layer in map?.basemap?.baseLayers ?? <Layer>[])
           {
