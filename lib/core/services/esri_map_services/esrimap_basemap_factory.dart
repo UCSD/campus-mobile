@@ -71,7 +71,6 @@ Basemap buildBasemap(BasemapType type, EsriMapConfig config, {void Function(Load
   } else {
     // Fallback: Append known UCSD campus vector tile layer IDs
     final fallbackItemId = switch (type) {
-      BasemapType.light => '6643ee62af494f5bafe7dfdb8eb3f857',
       BasemapType.dark => '09d7b3934b6c4c2cad8380c04e08c1b1',
       _ => 'e19f33d2c1f44967aef673306c483913',
     };

@@ -1,16 +1,13 @@
 /// ============================================================================
 /// File: esrimap_basemaps.dart
 /// Description: Enum models and conversion utilities for basemap types
-///              (Default, Light, Dark, Blueprint, Satellite).
+///              (Default, Satellite, Dark, Blueprint).
 /// ============================================================================
 
 /// Enumeration representing available basemap styles on the map view.
 enum BasemapType {
   /// Default standard campus vector map basemap.
   defaultMap,
-
-  /// Light neutral canvas basemap.
-  light,
 
   /// Dark slate mode basemap.
   dark,
@@ -27,8 +24,6 @@ String basemapKey(BasemapType type) {
   switch (type) {
     case BasemapType.defaultMap:
       return 'defaultMap';
-    case BasemapType.light:
-      return 'light';
     case BasemapType.dark:
       return 'dark';
     case BasemapType.blueprint:
@@ -43,8 +38,6 @@ BasemapType? basemapTypeFromKey(String key) {
   switch (key) {
     case 'defaultMap':
       return BasemapType.defaultMap;
-    case 'light':
-      return BasemapType.light;
     case 'dark':
       return BasemapType.dark;
     case 'blueprint':

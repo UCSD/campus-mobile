@@ -40,7 +40,7 @@ class FeatureFlags {
   // Basemaps & Layers (inside the Map Display)
   // ---------------------------------------------------------------------------
 
-  /// Controls the availability of alternative basemaps like "Light" and "Dark".
+  /// Controls the availability of alternative basemaps like "Dark" and "Blueprint".
   /// - `true`: The UI will display buttons for these basemaps, and the map controller
   ///           will load them only when selected.
   /// - `false`: The UI buttons will be hidden, and the map controller will skip

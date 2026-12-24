@@ -12,7 +12,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('a cached map disable reaches search fallback without constructing native map state', (tester) async {
+  testWidgets('a cached map disable reaches retry fallback without constructing native map state', (tester) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     SharedPreferences.setMockInitialValues({
       'esri_map_runtime_controls': jsonEncode({'mapEnabled': false}),
@@ -54,8 +54,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(EsriMapFallback), findsOneWidget);
-      expect(find.text('Map is currently unavailable. Search is still available below.'), findsOneWidget);
-      expect(find.text('Search campus locations'), findsOneWidget);
+      expect(find.text('The Campus Map could not load.\nPlease try again.'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
       expect(tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed, isNull);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

@@ -662,13 +662,13 @@ void main() {
       final probe = _OptionalProbe()..ready = true;
       final base = _FakeStartupResource('default')..status = LoadStatus.loaded;
       probe.basemapCache[BasemapType.defaultMap] = base;
-      for (final type in [BasemapType.light, BasemapType.dark, BasemapType.satellite]) {
+      for (final type in [BasemapType.dark, BasemapType.satellite, BasemapType.blueprint]) {
         final resource = _FakeStartupResource(type.name)..status = LoadStatus.loaded;
         probe.basemapCache[type] = resource;
         await probe.selectOptionalBasemap(type);
         expect(probe.basemapCache.keys, unorderedEquals([BasemapType.defaultMap, type]));
       }
-      expect(probe.releasedBasemaps.map((resource) => resource.name), ['light', 'dark']);
+      expect(probe.releasedBasemaps.map((resource) => resource.name), ['dark', 'satellite']);
       final layer = _FakeStartupResource('transit')..status = LoadStatus.loaded;
       probe.layerFactories['transit'] = () async => [layer];
       await probe.ensureOptionalLayers('transit');
@@ -719,25 +719,25 @@ void main() {
     test('at most two optional selections load together and a failure releases a queued selection', () async {
       final probe = _OptionalProbe()..ready = true;
       final dark = _FakeStartupResource('dark');
-      final light = _FakeStartupResource('light');
+      final satellite = _FakeStartupResource('satellite');
       final transit = _FakeStartupResource('transit');
-      probe.basemapCache.addAll({BasemapType.dark: dark, BasemapType.light: light});
+      probe.basemapCache.addAll({BasemapType.dark: dark, BasemapType.satellite: satellite});
       probe.layerFactories['transit'] = () async => [transit];
       final older = probe.selectOptionalBasemap(BasemapType.dark);
-      final newer = probe.selectOptionalBasemap(BasemapType.light);
+      final newer = probe.selectOptionalBasemap(BasemapType.satellite);
       final queued = probe.ensureOptionalLayers('transit');
       await _flushStartupCompletions();
-      expect(probe.loads, [dark, light]);
+      expect(probe.loads, [dark, satellite]);
       expect(probe.constructions, isEmpty);
       dark.fail(StateError('style unavailable'));
       await older;
       await _flushStartupCompletions();
-      expect(probe.loads, [dark, light, transit]);
-      light.succeed();
+      expect(probe.loads, [dark, satellite, transit]);
+      satellite.succeed();
       transit.succeed();
       await newer;
       expect(await queued, [transit]);
-      expect(probe.selections, [BasemapType.light]);
+      expect(probe.selections, [BasemapType.satellite]);
       expect(probe.optionalErrors, isEmpty);
     });
 
@@ -768,17 +768,17 @@ void main() {
       await retry;
       expect(probe.selections, [BasemapType.dark]);
       final reconstruction = _OptionalProbe()..ready = true;
-      reconstruction.basemapFactories[BasemapType.light] = () => Future.error(StateError('construction failed'));
-      await reconstruction.selectOptionalBasemap(BasemapType.light);
-      expect(reconstruction.basemapCache.containsKey(BasemapType.light), isFalse);
-      final recovered = _FakeStartupResource('recovered light');
-      reconstruction.basemapFactories[BasemapType.light] = () async => recovered;
-      final reconstruct = reconstruction.selectOptionalBasemap(BasemapType.light);
+      reconstruction.basemapFactories[BasemapType.satellite] = () => Future.error(StateError('construction failed'));
+      await reconstruction.selectOptionalBasemap(BasemapType.satellite);
+      expect(reconstruction.basemapCache.containsKey(BasemapType.satellite), isFalse);
+      final recovered = _FakeStartupResource('recovered satellite');
+      reconstruction.basemapFactories[BasemapType.satellite] = () async => recovered;
+      final reconstruct = reconstruction.selectOptionalBasemap(BasemapType.satellite);
       await _flushStartupCompletions();
       recovered.succeed();
       await reconstruct;
-      expect(reconstruction.constructions, ['light', 'light']);
-      expect(reconstruction.selections, [BasemapType.light]);
+      expect(reconstruction.constructions, ['satellite', 'satellite']);
+      expect(reconstruction.selections, [BasemapType.satellite]);
       probe.live = false;
       probe.disposeMapLifecycle();
       for (final resource in probe.loads.where((resource) => !resource.pending.isCompleted)) {
@@ -790,33 +790,33 @@ void main() {
     test('latest selection wins including reselecting the displayed type and stale errors are suppressed', () async {
       final probe = _OptionalProbe()..ready = true;
       final dark = _FakeStartupResource('dark');
-      final light = _FakeStartupResource('light');
-      probe.basemapCache.addAll({BasemapType.dark: dark, BasemapType.light: light});
+      final satellite = _FakeStartupResource('satellite');
+      probe.basemapCache.addAll({BasemapType.dark: dark, BasemapType.satellite: satellite});
       final older = probe.selectOptionalBasemap(BasemapType.dark);
-      final newer = probe.selectOptionalBasemap(BasemapType.light);
+      final newer = probe.selectOptionalBasemap(BasemapType.satellite);
       await _flushStartupCompletions();
-      light.succeed();
+      satellite.succeed();
       await newer;
       dark.succeed();
       await older;
-      expect(probe.selections, [BasemapType.light]);
-      final satellite = _FakeStartupResource('satellite');
-      probe.basemapCache[BasemapType.satellite] = satellite;
-      final pending = probe.selectOptionalBasemap(BasemapType.satellite);
+      expect(probe.selections, [BasemapType.satellite]);
+      final staleDark = _FakeStartupResource('stale dark');
+      probe.basemapCache[BasemapType.dark] = staleDark;
+      final pending = probe.selectOptionalBasemap(BasemapType.dark);
       await _flushStartupCompletions();
-      await probe.selectOptionalBasemap(BasemapType.light);
-      satellite.fail(StateError('stale satellite failure'));
+      await probe.selectOptionalBasemap(BasemapType.satellite);
+      staleDark.fail(StateError('stale dark failure'));
       await pending;
-      expect(probe.selections, [BasemapType.light]);
+      expect(probe.selections, [BasemapType.satellite]);
       expect(probe.optionalErrors, isEmpty);
       final blueprint = _FakeStartupResource('blueprint');
       probe.basemapCache[BasemapType.blueprint] = blueprint;
       final pendingBlueprint = probe.selectOptionalBasemap(BasemapType.blueprint);
       await _flushStartupCompletions();
-      await probe.selectOptionalBasemap(BasemapType.light);
+      await probe.selectOptionalBasemap(BasemapType.satellite);
       blueprint.succeed();
       await pendingBlueprint;
-      expect(probe.selections, [BasemapType.light]);
+      expect(probe.selections, [BasemapType.satellite]);
     });
 
     test('layer activations share construction and loading and attach each instance once', () async {

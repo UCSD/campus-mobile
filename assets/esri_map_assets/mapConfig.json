@@ -6,7 +6,6 @@
 
   "serviceUrls": {
     "hillshade":     "https://services.arcgisonline.com/arcgis/rest/services/Elevation/World_Hillshade/MapServer",
-    "lightGrayBase": "https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Light_Gray_Base/MapServer",
     "darkGrayBase":  "https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer",
     "nearmap":       "https://admin-enterprise-gis.ucsd.edu/server/rest/services/Campus_Imagery_Nearmap_9in_2025_0423_0514/MapServer",
     "worldImagery":  "https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer"
@@ -59,22 +58,6 @@
       "label": "Blueprint",
       "thumbnailAsset": "assets/esri_map_assets/blueprint_thumbnail.png",
       "baseLayers": []
-    },
-    "light": {
-      "label": "Light",
-      "thumbnailAsset": "https://dvsbke0idzv4u.cloudfront.net/thumbnails/light-thumbnail.png",
-      "baseLayers": [
-        {
-          "type": "arcgisVectorTiled",
-          "portalKey": "ago",
-          "itemId": "291da5eab3a0412593b66d384379f89f"
-        },
-        {
-          "type": "arcgisVectorTiled",
-          "portalKey": "age",
-          "itemId": "6643ee62af494f5bafe7dfdb8eb3f857"
-        }
-      ]
     }
   },
 

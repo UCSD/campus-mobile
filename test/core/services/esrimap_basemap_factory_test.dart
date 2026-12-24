@@ -20,12 +20,7 @@ void main() {
       expect(defaultBasemap.baseLayers.any((l) => l.itemId == '291da5eab3a0412593b66d384379f89f'), isTrue);
       expect(defaultBasemap.baseLayers.any((l) => l.itemId == 'e19f33d2c1f44967aef673306c483913'), isTrue);
 
-      // Verify Light basemap includes Living Atlas Light Gray vector base and UCSD campus vector tile
-      final lightBasemap = config.basemaps['light'];
-      expect(lightBasemap, isNotNull);
-      expect(lightBasemap!.baseLayers.length, 2);
-      expect(lightBasemap.baseLayers.any((l) => l.itemId == '291da5eab3a0412593b66d384379f89f'), isTrue);
-      expect(lightBasemap.baseLayers.any((l) => l.itemId == '6643ee62af494f5bafe7dfdb8eb3f857'), isTrue);
+      expect(config.basemaps.keys, ['defaultMap', 'satellite', 'dark', 'blueprint']);
 
       // Verify Dark basemap includes Living Atlas Dark Gray vector base and UCSD campus vector tile
       final darkBasemap = config.basemaps['dark'];
@@ -50,13 +45,12 @@ void main() {
 
     test('basemapKey and basemapTypeFromKey mapping', () {
       expect(basemapKey(BasemapType.defaultMap), 'defaultMap');
-      expect(basemapKey(BasemapType.light), 'light');
       expect(basemapKey(BasemapType.dark), 'dark');
       expect(basemapKey(BasemapType.blueprint), 'blueprint');
       expect(basemapKey(BasemapType.satellite), 'satellite');
 
       expect(basemapTypeFromKey('defaultMap'), BasemapType.defaultMap);
-      expect(basemapTypeFromKey('light'), BasemapType.light);
+      expect(basemapTypeFromKey('light'), isNull);
       expect(basemapTypeFromKey('dark'), BasemapType.dark);
       expect(basemapTypeFromKey('blueprint'), BasemapType.blueprint);
       expect(basemapTypeFromKey('satellite'), BasemapType.satellite);

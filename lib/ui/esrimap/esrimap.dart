@@ -1090,26 +1090,6 @@ class _EsriMapHostState extends State<EsriMap> {
     });
   }
 
-  Future<bool> _openExternal(MapSearchResult result) {
-    if (!result.latitude.isFinite || !result.longitude.isFinite) return Future.value(false);
-    final uri = Theme.of(context).platform == TargetPlatform.iOS
-        ? Uri.https('maps.apple.com', '/', {'ll': '${result.latitude},${result.longitude}', 'q': result.name})
-        : Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': '${result.latitude},${result.longitude}'});
-    return launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
-
-  List<MapSearchResult> get _fallbackResults {
-    if (_session.showPoiSheet) {
-      final points = _session.mapPointResults[_session.activeMapPointLayer];
-      if (points != null && points.isNotEmpty) return points;
-    }
-    if (_session.showCategoryList && _session.categoryResults.isNotEmpty) return _session.categoryResults;
-    if (_session.searchResults.isNotEmpty) return _session.searchResults;
-    if (_session.mappedResults.isNotEmpty) return _session.mappedResults;
-    if (_session.categoryResults.isNotEmpty) return _session.categoryResults;
-    return [if (_session.selectedResult != null) _session.selectedResult!];
-  }
-
   @override
   Widget build(BuildContext context) {
     final generation = _generation;
@@ -1128,31 +1108,7 @@ class _EsriMapHostState extends State<EsriMap> {
                 if (mounted && generation == _generation && !_resetPending) setState(() => _error = message);
               },
             )
-          : EsriMapFallback(
-              message: _error ?? 'Map is currently unavailable. Search is still available below.',
-              initialQuery: _session.query,
-              initialResults: _fallbackResults,
-              search: EsriMapSearchService.fetchSearchResults,
-              openExternal: _openExternal,
-              onRetry: _recreateMap,
-              isRetryPending: _resetPending || !controls.mapEnabled,
-              onQueryChanged: (query) => _session.query = query,
-              onResultsChanged: (results) {
-                _session.routeGraphics.clear();
-                _session.hasRoute = false;
-                _session.routeFailed = false;
-                _session.routePending = false;
-                _session.showRouteFields = false;
-                _session.searchResults = results;
-                _session.mappedResults = results;
-                _session.showResults = true;
-                _session.category = null;
-                _session.categoryResults = [];
-                _session.showCategoryList = false;
-                _session.showPoiSheet = false;
-                _session.selectedResult = null;
-              },
-            ),
+          : EsriMapFallback(onRetry: _recreateMap, isRetryPending: _resetPending || !controls.mapEnabled),
     );
   }
 }

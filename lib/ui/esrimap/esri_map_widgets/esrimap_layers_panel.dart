@@ -1,7 +1,7 @@
 /// ============================================================================
 /// File: esrimap_layers_panel.dart
 /// Description: Floating panel widget allowing users to select basemaps (Default,
-///              Light, Dark, Satellite), toggle operational layers, and switch 3D scenes.
+///              Satellite, Dark, Blueprint), toggle operational layers, and switch 3D scenes.
 /// ============================================================================
 
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_basemaps.dart';
@@ -259,10 +259,9 @@ class EsriMapLayersPanel extends StatelessWidget {
                                       FeatureFlags.MAP_ALTERNATE_BASEMAPS_ENABLED &&
                                       runtimeControls.alternateBasemapsEnabled;
                                   if (isAlt) return true;
-                                  var notLight = t != BasemapType.light;
                                   var notDark = t != BasemapType.dark;
                                   var notBlueprint = t != BasemapType.blueprint;
-                                  return notLight && notDark && notBlueprint;
+                                  return notDark && notBlueprint;
                                 })) ...[
                                   imageTile(
                                     label: entry.value.label,
