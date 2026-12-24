@@ -1,0 +1,410 @@
+{
+  "provenance": "Curated for the Lecture Halls quick search from the supplied lecture-hall and auditorium lists. Locations and addresses verified once against the campus map API or supplied Google Maps place records. Update this asset when venues change; runtime searches use local data only.",
+  "results": [
+    {
+      "name": "Applied Physics and Mathematics",
+      "subtitle": "APM",
+      "address": "2985 Muir Lane, La Jolla, 92093",
+      "latitude": 32.87900841,
+      "longitude": -117.24134634,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Applied+Physics+and+Mathematics+UCSD"
+    },
+    {
+      "name": "Brian C. Malk Hall",
+      "subtitle": "MALK",
+      "address": "3005 Voigt Drive, La Jolla, 92093",
+      "latitude": 32.88310731,
+      "longitude": -117.24033157,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Brian+C.+Malk+Hall+UCSD"
+    },
+    {
+      "name": "Catalyst",
+      "subtitle": "CTL",
+      "address": "9685 Scholars Drive North, La Jolla, 92093",
+      "latitude": 32.88071341,
+      "longitude": -117.24162136,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Catalyst+UCSD"
+    },
+    {
+      "name": "Center Hall",
+      "subtitle": "CENTR",
+      "address": "9448 Gilman Drive, La Jolla, 92093",
+      "latitude": 32.87800386,
+      "longitude": -117.23718214,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Center+Hall+UCSD"
+    },
+    {
+      "name": "Coalition",
+      "subtitle": "COA",
+      "address": "3015 Voigt Drive, La Jolla, 92093",
+      "latitude": 32.8820958,
+      "longitude": -117.23993366,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Coalition+UCSD"
+    },
+    {
+      "name": "Cognitive Science Building",
+      "subtitle": "CSB",
+      "address": "3047 Exploration Drive, La Jolla, 92093",
+      "latitude": 32.88047849,
+      "longitude": -117.23959748,
+      "source": "building",
+      "websiteUrl": "https://cogsci.ucsd.edu"
+    },
+    {
+      "name": "Copley International Conference Center",
+      "subtitle": "CICC",
+      "address": "9875 International Lane, La Jolla, 92093",
+      "latitude": 32.88501301,
+      "longitude": -117.24133512,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Copley+International+Conference+Center+UCSD"
+    },
+    {
+      "name": "Franklin Antonio Hall",
+      "subtitle": "FAH",
+      "address": "3180 Voigt Drive, La Jolla, 92093",
+      "latitude": 32.88350079,
+      "longitude": -117.23482442,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Franklin+Antonio+Hall+UCSD"
+    },
+    {
+      "name": "Galbraith Hall",
+      "subtitle": "GH 242",
+      "address": "2980 Theatre District Drive, La Jolla, 92093",
+      "latitude": 32.87382905,
+      "longitude": -117.24092246,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Galbraith+Hall+UCSD"
+    },
+    {
+      "name": "Humanities and Social Sciences",
+      "subtitle": "HSS",
+      "address": "2970 Scholars Lane, La Jolla, 92093",
+      "latitude": 32.87850947,
+      "longitude": -117.24166652,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Humanities+and+Social+Sciences+UCSD"
+    },
+    {
+      "name": "Patrick J. Ledden Auditorium",
+      "subtitle": "LEDDN",
+      "address": "2970 Scholars Lane, La Jolla, 92093",
+      "latitude": 32.8788554,
+      "longitude": -117.2416896,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Ledden+Auditorium+UCSD"
+    },
+    {
+      "name": "Mandeville Center",
+      "subtitle": "MANDE",
+      "address": "9390 Mandeville Lane, La Jolla, 92093",
+      "latitude": 32.87778757,
+      "longitude": -117.23996688,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/8B28GPXXYizmwZV1A"
+    },
+    {
+      "name": "McGill Hall",
+      "subtitle": "MCGIL",
+      "address": "2947 Muir Lane, La Jolla, 92093",
+      "latitude": 32.87901248,
+      "longitude": -117.24204655,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=McGill+Hall+UCSD"
+    },
+    {
+      "name": "Mosaic",
+      "subtitle": "MOS",
+      "address": "9605 Scholars Drive North, La Jolla, 92093",
+      "latitude": 32.87993535,
+      "longitude": -117.24187474,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Mosaic+UCSD"
+    },
+    {
+      "name": "Pepper Canyon Hall",
+      "subtitle": "PCYNH",
+      "address": "9435 Russell Lane, La Jolla, 92093",
+      "latitude": 32.87834905,
+      "longitude": -117.23373781,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Pepper+Canyon+Hall+UCSD"
+    },
+    {
+      "name": "Peterson Hall",
+      "subtitle": "PETER",
+      "address": "3000 Muir Lane, La Jolla, 92093",
+      "latitude": 32.87996903,
+      "longitude": -117.24022413,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Peterson+Hall+UCSD"
+    },
+    {
+      "name": "Podemos",
+      "subtitle": "PODEM",
+      "address": "9185 Scholars Drive South, La Jolla, 92093",
+      "latitude": 32.87323102,
+      "longitude": -117.24172904,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Podemos+UCSD"
+    },
+    {
+      "name": "Price Center West",
+      "subtitle": "PRICE",
+      "address": "3135 Matthews Lane, La Jolla, 92093",
+      "latitude": 32.87941051,
+      "longitude": -117.23683532,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Price+Center+West+UCSD"
+    },
+    {
+      "name": "Ridge Walk Academic Building",
+      "subtitle": "RWAC",
+      "address": "9625 Scholars Drive North, La Jolla, 92093",
+      "latitude": 32.88041682,
+      "longitude": -117.24094578,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Ridge+Walk+Academic+Complex+UCSD"
+    },
+    {
+      "name": "Robinson Building 2 - Auditorium",
+      "subtitle": "RBC",
+      "address": "9825 International Lane, La Jolla, 92093",
+      "latitude": 32.8842717,
+      "longitude": -117.24087595,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Robinson+Building+2+Auditorium+UCSD"
+    },
+    {
+      "name": "Social Sciences Building",
+      "subtitle": "SSB",
+      "address": "3000 Voigt Drive, La Jolla, 92093",
+      "latitude": 32.8840375,
+      "longitude": -117.24045607,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Social+Sciences+Building+UCSD"
+    },
+    {
+      "name": "Solis Hall",
+      "subtitle": "SOLIS",
+      "address": "3031 Exploration Drive, La Jolla, 92093",
+      "latitude": 32.8809416,
+      "longitude": -117.23963599,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Solis+Hall+UCSD"
+    },
+    {
+      "name": "Warren Lecture Hall",
+      "subtitle": "WLH",
+      "address": "3224 Matthews Lane, La Jolla, 92093",
+      "latitude": 32.88057161,
+      "longitude": -117.23434527,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Warren+Lecture+Hall+UCSD"
+    },
+    {
+      "name": "York Hall",
+      "subtitle": "YORK",
+      "address": "9240 Herbert York Lane, La Jolla, 92093",
+      "latitude": 32.87451452,
+      "longitude": -117.23999987,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=York+Hall+UCSD"
+    },
+    {
+      "name": "Wells Fargo Hall",
+      "subtitle": "WFH",
+      "latitude": 32.88696,
+      "longitude": -117.2417952,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/8Fn2ReDTod7NwZyq8"
+    },
+    {
+      "name": "Pacific Hall",
+      "subtitle": "PACIF",
+      "latitude": 32.8759544,
+      "longitude": -117.242124,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/zLm4wu7HW96Ed1xYA"
+    },
+    {
+      "name": "Urey Hall",
+      "subtitle": "UREY",
+      "latitude": 32.8757019,
+      "longitude": -117.2415798,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/Sngs13mrP12qYMLNA"
+    },
+    {
+      "name": "Mandler Hall",
+      "subtitle": "MNDLR",
+      "latitude": 32.8793034,
+      "longitude": -117.2421403,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/XpxJ6K27ifg5qViWA"
+    },
+    {
+      "name": "Hojel Auditorium",
+      "subtitle": "",
+      "latitude": 32.8850453,
+      "longitude": -117.241377,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/XuQmVDCbSsdBGgKG8"
+    },
+    {
+      "name": "Price Center Theater",
+      "subtitle": "",
+      "latitude": 32.8799098,
+      "longitude": -117.237116,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/rNRXA7BmLGcg5kJv8"
+    },
+    {
+      "name": "UCSD Cross Cultural Center",
+      "subtitle": "CCC",
+      "latitude": 32.8796577,
+      "longitude": -117.2356263,
+      "source": "building",
+      "websiteUrl": "https://ccc.ucsd.edu"
+    },
+    {
+      "name": "Tata Hall",
+      "subtitle": "TATA",
+      "latitude": 32.8763619,
+      "longitude": -117.2416957,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/mo6kp3fKs3su6nTt6"
+    },
+    {
+      "name": "Jeannie Hall",
+      "subtitle": "JEANN",
+      "latitude": 32.8798735,
+      "longitude": -117.2411967,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/jMWVK6SUfLdPDRLk9"
+    },
+    {
+      "name": "Sequoyah Hall",
+      "subtitle": "SEQUO",
+      "latitude": 32.8822577,
+      "longitude": -117.2408345,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Sequoyah+Hall+UCSD"
+    },
+    {
+      "name": "Qualcomm Institute Auditorium",
+      "subtitle": "QI",
+      "address": "3195 Voigt Drive, La Jolla, 92093",
+      "latitude": 32.8824225,
+      "longitude": -117.2349017,
+      "source": "building",
+      "websiteUrl": "https://qi.ucsd.edu",
+      "sourceName": "Qualcomm Institute"
+    },
+    {
+      "name": "Powell-Focht Bioengineering Hall",
+      "subtitle": "EBU3A",
+      "address": "3223 Voigt Drive, La Jolla, 92093",
+      "latitude": 32.88161991,
+      "longitude": -117.2343561,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Fung+Auditorium+UCSD"
+    },
+    {
+      "name": "Biomedical Sciences Building",
+      "subtitle": "BSB",
+      "address": "3120 Biomedical Sciences Way, La Jolla, 92093",
+      "latitude": 32.87565391,
+      "longitude": -117.23615812,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/z4WeJEP65PtqJYuc9"
+    },
+    {
+      "name": "Altman Clinical & Translational Research Institute",
+      "subtitle": "ACTRI",
+      "address": "9452 Medical Center Drive, La Jolla, 92037",
+      "latitude": 32.8789781,
+      "longitude": -117.2269864,
+      "source": "building",
+      "websiteUrl": "https://actri.ucsd.edu"
+    },
+    {
+      "name": "Goldberg Hall",
+      "subtitle": "",
+      "latitude": 32.8830809,
+      "longitude": -117.2338457,
+      "source": "building",
+      "websiteUrl": "https://maps.app.goo.gl/vE1MH8gBiBt7Wbyn8"
+    },
+    {
+      "name": "Health Sciences Education Center Auditorium",
+      "subtitle": "HSEC",
+      "address": "9255 Pharmacy Lane, La Jolla, 92093",
+      "latitude": 32.8744378,
+      "longitude": -117.2358516,
+      "source": "building",
+      "websiteUrl": "https://pharmacy.ucsd.edu",
+      "sourceName": "Skaggs School of Pharmacy and Pharmaceutical Sciences"
+    },
+    {
+      "name": "Sumner Auditorium",
+      "subtitle": "",
+      "address": "8625 Kennel Way, La Jolla, 92093",
+      "latitude": 32.86487841,
+      "longitude": -117.25292242,
+      "source": "building",
+      "websiteUrl": "https://scripps.ucsd.edu"
+    },
+    {
+      "name": "Computer Science and Engineering Building",
+      "subtitle": "EBU3B",
+      "address": "3235 Voigt Drive, La Jolla, 92093",
+      "latitude": 32.88187245,
+      "longitude": -117.23347656,
+      "source": "building",
+      "websiteUrl": "https://cse.ucsd.edu"
+    },
+    {
+      "name": "Mandeville Auditorium",
+      "subtitle": "",
+      "address": "9390 Mandeville Lane, La Jolla, 92093",
+      "latitude": 32.8778277,
+      "longitude": -117.2394337,
+      "source": "building",
+      "websiteUrl": "https://mandeville.ucsd.edu"
+    },
+    {
+      "name": "Beyster Auditorium",
+      "subtitle": "",
+      "address": "10065 Scholars Drive North, La Jolla, 92093",
+      "latitude": 32.8869327,
+      "longitude": -117.2416715,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Beyster+Auditorium+UCSD"
+    },
+    {
+      "name": "Great Hall",
+      "subtitle": "",
+      "address": "9810 International Lane, La Jolla, 92093",
+      "latitude": 32.8839065,
+      "longitude": -117.2421369,
+      "source": "building",
+      "websiteUrl": "https://www.google.com/maps/search/?api=1&query=Great+Hall+UCSD"
+    },
+    {
+      "name": "Jacobs Hall",
+      "subtitle": "EBU1",
+      "latitude": 32.8816608,
+      "longitude": -117.2352889,
+      "source": "building",
+      "websiteUrl": "https://jacobsschool.ucsd.edu/",
+      "sourceLinks": ["https://maps.app.goo.gl/LiMtTEYj1gWuqMV76"]
+    }
+  ]
+}

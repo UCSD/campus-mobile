@@ -20,7 +20,7 @@ class _SpotTypesViewState extends State<SpotTypesView> {
   @override
   Widget build(BuildContext context) {
     spotTypesDataProvider = Provider.of<ParkingDataProvider>(context);
-    return ContainerView(child: createListWidget(context));
+    return ContainerView(title: RouteTitles.TITLE_MAP[RoutePaths.SPOT_TYPES_VIEW], child: createListWidget(context));
   }
 
   Widget createListWidget(BuildContext context) => Padding(

@@ -1,3 +1,4 @@
+import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/ui/common/app_snack_bar.dart';
 import 'package:campus_mobile_experimental/core/models/events.dart';
 import 'package:campus_mobile_experimental/core/providers/events.dart';
@@ -20,7 +21,7 @@ class EventDetailView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Provider.of<EventsDataProvider>(context).isLoading
         ? Center(child: CircularProgressIndicator(color: Theme.of(context).colorScheme.secondary))
-        : ContainerView(child: buildDetailView(context));
+        : ContainerView(title: RouteTitles.TITLE_MAP[RoutePaths.EVENT_DETAIL_VIEW], child: buildDetailView(context));
   }
 
   Widget buildDetailView(BuildContext context) {

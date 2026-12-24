@@ -1,3 +1,4 @@
+import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/core/models/dining.dart' as prefix0;
 import 'package:campus_mobile_experimental/ui/common/container_view.dart';
 import 'package:campus_mobile_experimental/ui/common/directions_helper.dart';
@@ -8,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:provider/provider.dart';
 import 'package:campus_mobile_experimental/core/models/availability.dart';
 import 'package:campus_mobile_experimental/core/providers/availability.dart';
+
 import 'dining_busyness_bar.dart';
 
 class DiningDetailView extends StatefulWidget {
@@ -31,6 +33,7 @@ class _DiningDetailViewState extends State<DiningDetailView> {
   Widget build(BuildContext context) {
     final detailWidgets = buildDetailView(context, widget.data);
     return ContainerView(
+      title: RouteTitles.TITLE_MAP[RoutePaths.DINING_OPTION_DETAIL_VIEW],
       child: ListView.separated(
         itemCount: detailWidgets.length,
         separatorBuilder: (context, index) => SizedBox(height: 8),
@@ -87,6 +90,15 @@ class _DiningDetailViewState extends State<DiningDetailView> {
                       width: 80,
                       height: 80,
                       semanticLabel: 'Location logo',
+                      errorBuilder: (context, error, stackTrace) {
+                        return Icon(
+                          Icons.restaurant,
+                          size: 56,
+                          color: Theme.of(context).brightness == Brightness.light
+                              ? lightPrimaryColor
+                              : darkPrimaryColor2,
+                        );
+                      },
                     ),
                   )
                 : Icon(
@@ -263,10 +275,11 @@ class _DiningDetailViewState extends State<DiningDetailView> {
 
 ///////////// Location Section /////////////
 Widget buildDirectionsButton(BuildContext context, prefix0.DiningModel model) {
-  final bool hasCoordinates = model.coordinates != null;
-  final bool hasLatitude = hasCoordinates && model.coordinates!.lat != null;
-  final bool hasLongitude = hasCoordinates && model.coordinates!.lon != null;
-  if (hasCoordinates && hasLatitude && hasLongitude) {
+  final coordinates = model.coordinates;
+  // isUsable also rejects the 0.0/0.0 sentinel, which would otherwise send
+  // students to the Gulf of Guinea (MA-772).
+  final bool hasCoordinates = coordinates != null && coordinates.isUsable;
+  if (hasCoordinates) {
     return Semantics(
       label:
           'The dining location ${model.name} is ${model.distance != null ? "${model.distance!.toStringAsFixed(1)} miles away from you" : "distance unknown"}',

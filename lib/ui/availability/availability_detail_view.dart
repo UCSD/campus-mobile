@@ -1,3 +1,4 @@
+import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/availability.dart';
 import 'package:campus_mobile_experimental/ui/availability/availability_constants.dart';
@@ -10,7 +11,10 @@ class AvailabilityDetailedView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ContainerView(child: buildLocationsList(context, subLocation));
+    return ContainerView(
+      title: RouteTitles.TITLE_MAP[RoutePaths.AVAILABILITY_DETAILED_VIEW],
+      child: buildLocationsList(context, subLocation),
+    );
   }
 
   Widget buildLocationsList(BuildContext context, SubLocations subLocation) {
