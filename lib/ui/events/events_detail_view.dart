@@ -125,7 +125,7 @@ class EventDetailView extends StatelessWidget {
           ),
         ),
         Container(
-          padding: EdgeInsets.only(left: 15, top: 5, right: 248, bottom: 20),
+          padding: const EdgeInsets.fromLTRB(16, 5, 16, 20),
           // "GO TO EVENT PAGE" Button
           child: data.link != null && data.link!.isNotEmpty ? GoToEventPageButton(link: data.link!) : Container(),
         ),
@@ -224,14 +224,15 @@ class GoToEventPageButton extends StatelessWidget {
               AppSnackBar.show(context, 'Could not open.');
             }
           },
-          child: FittedBox(
-            child: Row(
-              children: [
-                Text('GO TO EVENT PAGE', style: TextStyle(fontSize: 18, color: lightPrimaryColor)),
-                SizedBox(width: 4),
-                Icon(Icons.open_in_new, size: 18, color: lightPrimaryColor),
-              ],
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text('GO TO EVENT PAGE', style: TextStyle(fontSize: 18, color: lightPrimaryColor)),
+              ),
+              SizedBox(width: 4),
+              Icon(Icons.open_in_new, size: 18, color: lightPrimaryColor),
+            ],
           ),
         ),
       ),
