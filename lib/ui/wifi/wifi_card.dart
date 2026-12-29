@@ -314,7 +314,7 @@ class _WiFiCardState extends State<WiFiCard> with AutomaticKeepAliveClientMixin 
               Expanded(
                 flex: 4,
                 child: Text(
-                  downloadSpeed,
+                  uploadSpeed,
                   style: TextStyle(
                     fontSize: 24.0,
                     fontWeight: FontWeight.w700,
