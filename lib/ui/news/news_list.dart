@@ -4,6 +4,7 @@ import 'package:campus_mobile_experimental/core/models/news.dart';
 import 'package:campus_mobile_experimental/core/providers/news.dart';
 import 'package:campus_mobile_experimental/ui/common/container_view.dart';
 import 'package:campus_mobile_experimental/ui/common/image_loader.dart';
+import 'package:campus_mobile_experimental/ui/common/content_status.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -16,10 +17,21 @@ class NewsList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (Provider.of<NewsDataProvider>(context).isLoading) {
-      return Center(child: CircularProgressIndicator(color: Theme.of(context).colorScheme.secondary));
+    final provider = Provider.of<NewsDataProvider>(context);
+    if (provider.newsModels.items.isEmpty) {
+      final body = provider.isLoading
+          ? Center(child: CircularProgressIndicator(color: Theme.of(context).colorScheme.secondary))
+          : Center(
+              child: ContentStatus(
+                message: provider.error == null ? 'No articles found.' : 'Unable to load news. Please try again.',
+                onRetry: provider.error == null ? null : provider.fetchNews,
+              ),
+            );
+      return listSize != null
+          ? body
+          : ContainerView(title: RouteTitles.TITLE_MAP[RoutePaths.NEWS_VIEW_ALL], child: body);
     }
-    return buildNewsList(context, Provider.of<NewsDataProvider>(context).newsModels);
+    return buildNewsList(context, provider.newsModels);
   }
 
   Widget buildNewsList(BuildContext context, NewsModel data) {
@@ -28,7 +40,7 @@ class NewsList extends StatelessWidget {
 
     /// Check to see if we want to display only a limited number of elements.
     /// If no constraint is given on the size of the list, then all elements are rendered.
-    var size = listSize ?? listOfNews.length;
+    var size = (listSize ?? listOfNews.length).clamp(0, listOfNews.length);
     for (var i = 0; i < size; i++) {
       final Item item = listOfNews[i];
       final tile = buildNewsTile(item, context);

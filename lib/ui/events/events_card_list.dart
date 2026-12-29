@@ -14,6 +14,9 @@ class EventsCardList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<EventsDataProvider>(context);
+    if (listSize == null) {
+      return ContainerView(title: RouteTitles.TITLE_MAP[RoutePaths.EVENTS_VIEW_ALL], child: const EventsAll());
+    }
     return provider.isLoading && !provider.hasData
         ? Center(child: CircularProgressIndicator(color: Theme.of(context).colorScheme.secondary))
         : buildEventsList(provider.eventsModels, context);
@@ -35,17 +38,10 @@ class EventsCardList extends StatelessWidget {
       eventTiles.add(const SizedBox(width: 9)); // spacer between tiles
     }
 
-    if (listSize != null) {
-      return SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        scrollDirection: Axis.horizontal,
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: eventTiles),
-      );
-    } else {
-      return ContainerView(
-        title: RouteTitles.TITLE_MAP[RoutePaths.EVENTS_VIEW_ALL],
-        child: listOfEvents.isEmpty ? const Center(child: const Text('No events found.')) : const EventsAll(),
-      );
-    }
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      scrollDirection: Axis.horizontal,
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: eventTiles),
+    );
   }
 }

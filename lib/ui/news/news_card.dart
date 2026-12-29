@@ -45,9 +45,18 @@ class NewsCard extends StatelessWidget {
       active: context.select((CardsDataProvider p) => p.cardStates[cardId] ?? false),
       hide: () => Provider.of<CardsDataProvider>(context, listen: false).toggleCard(cardId),
       reload: () => Provider.of<NewsDataProvider>(context, listen: false).fetchNews(),
-      isLoading: Provider.of<NewsDataProvider>(context).isLoading,
+      isLoading:
+          Provider.of<NewsDataProvider>(context).isLoading &&
+          Provider.of<NewsDataProvider>(context).newsModels.items.isEmpty,
       titleText: CardTitleConstants.TITLE_MAP[cardId]!,
-      errorText: Provider.of<NewsDataProvider>(context).error,
+      errorText: Provider.of<NewsDataProvider>(context).newsModels.items.isEmpty
+          ? Provider.of<NewsDataProvider>(context).error
+          : null,
+      footer:
+          Provider.of<NewsDataProvider>(context).error != null &&
+              Provider.of<NewsDataProvider>(context).newsModels.items.isNotEmpty
+          ? const Padding(padding: EdgeInsets.all(16), child: Text('Unable to refresh. Showing last available news.'))
+          : null,
       child: () => buildNewsCard(),
       actionButtons: buildActionButtons(context),
     );

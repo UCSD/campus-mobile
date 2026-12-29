@@ -2,6 +2,7 @@ import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_provider.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/ui/common/card_header.dart';
+import 'package:campus_mobile_experimental/ui/common/content_status.dart';
 import 'package:flutter/material.dart';
 
 class CardContainer extends StatelessWidget {
@@ -74,10 +75,13 @@ class CardContainer extends StatelessWidget {
   Widget buildBody(context) {
     if (errorText != null) {
       print(errorText);
-      if (titleText == 'NEWS') {
-        return Text('No articles found.');
-      } else if (titleText == 'EVENTS') {
-        return Text('No events found.');
+      if (titleText == 'NEWS' || titleText == 'EVENTS') {
+        final emptyMessage = titleText == 'NEWS' ? 'No articles found.' : 'No events found.';
+        final empty = errorText == emptyMessage;
+        return ContentStatus(
+          message: empty ? emptyMessage : 'Unable to load ${titleText.toLowerCase()}. Please try again.',
+          onRetry: empty ? null : () => reload(),
+        );
       } else if (titleText == 'STUDENT ID') {
         return Padding(
           padding: const EdgeInsets.only(top: 32.0, bottom: 48.0),

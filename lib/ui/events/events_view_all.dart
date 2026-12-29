@@ -1,6 +1,6 @@
 import 'package:campus_mobile_experimental/core/models/events.dart';
 import 'package:campus_mobile_experimental/core/providers/events.dart';
-import 'package:campus_mobile_experimental/ui/common/container_view.dart';
+import 'package:campus_mobile_experimental/ui/common/content_status.dart';
 import 'package:campus_mobile_experimental/ui/events/event_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -11,9 +11,18 @@ class EventsAll extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<EventsDataProvider>(context);
-    return provider.isLoading && !provider.hasData
-        ? Center(child: CircularProgressIndicator(color: Theme.of(context).colorScheme.secondary))
-        : Padding(padding: const EdgeInsets.only(top: 16.0), child: buildEventsList(provider.eventsModels, context));
+    if (provider.isLoading && !provider.hasData)
+      return Center(child: CircularProgressIndicator(color: Theme.of(context).colorScheme.secondary));
+    if (provider.eventsModels.isEmpty) {
+      final failed = provider.error != null && provider.error != 'No events found.';
+      return Center(
+        child: ContentStatus(
+          message: failed ? 'Unable to load events. Please try again.' : 'No events found.',
+          onRetry: failed ? () => provider.fetchEvents() : null,
+        ),
+      );
+    }
+    return Padding(padding: const EdgeInsets.only(top: 16.0), child: buildEventsList(provider.eventsModels, context));
   }
 
   Widget buildEventsList(List<EventModel> listOfEvents, BuildContext context) {
@@ -34,7 +43,7 @@ class EventsAll extends StatelessWidget {
         children: eventTiles,
       );
     } else {
-      return ContainerView(child: Center(child: Text('No events found.')));
+      return const Center(child: ContentStatus(message: 'No events found.'));
     }
   }
 }
