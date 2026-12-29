@@ -81,27 +81,29 @@ class EventDetailView extends StatelessWidget {
               ),
               SizedBox(width: 5),
               // Event Time
-              Builder(
-                builder: (context) {
-                  final timeString = data.startDate.toLocal().hour == 0 && data.endDate.toLocal().hour == 23
-                      ? '    All day     '
-                      : DateFormat.jm().format(data.startDate.toLocal()) +
-                            ' - ' +
-                            DateFormat.jm().format(data.endDate.toLocal());
-                  final semanticTime = 'From: ' + timeString.replaceAll('-', 'to').trim();
-                  return Semantics(
-                    container: true,
-                    child: Text(
-                      timeString,
-                      semanticsLabel: semanticTime,
-                      style: TextStyle(
-                        fontSize: 16,
-                        color: Theme.of(context).brightness == Brightness.light ? lightPrimaryColor : Colors.white,
-                        fontWeight: FontWeight.w400,
+              Flexible(
+                child: Builder(
+                  builder: (context) {
+                    final timeString = data.startDate.toLocal().hour == 0 && data.endDate.toLocal().hour == 23
+                        ? '    All day     '
+                        : DateFormat.jm().format(data.startDate.toLocal()) +
+                              ' - ' +
+                              DateFormat.jm().format(data.endDate.toLocal());
+                    final semanticTime = 'From: ' + timeString.replaceAll('-', 'to').trim();
+                    return Semantics(
+                      container: true,
+                      child: Text(
+                        timeString,
+                        semanticsLabel: semanticTime,
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: Theme.of(context).brightness == Brightness.light ? lightPrimaryColor : Colors.white,
+                          fontWeight: FontWeight.w400,
+                        ),
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
               SizedBox(width: 16),
             ],
