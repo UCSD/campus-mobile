@@ -90,7 +90,8 @@ class _DiningListState extends State<DiningList> {
               ContainerView(
                 title: RouteTitles.TITLE_MAP[RoutePaths.DINING_VIEW_ALL_DINING_OPTIONS],
                 child: ListView.separated(
-                  padding: const EdgeInsets.only(left: 16, right: 16),
+                  // Leave the final row above the floating payment filter.
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 104),
                   itemCount: (listOfDiners.isEmpty ? 1 : listOfDiners.length) + (widget.showSearch ? 1 : 0),
                   itemBuilder: (context, index) {
                     if (widget.showSearch && index == 0) return buildSearchField(context);
