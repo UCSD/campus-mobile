@@ -93,6 +93,7 @@ class _AssistantSidebarState extends State<AssistantSidebar> {
                 children: <Widget>[
                   const Spacer(),
                   IconButton(
+                    tooltip: 'Close chat history',
                     onPressed: widget.onClose,
                     splashRadius: 20,
                     icon: SvgPicture.asset('assets/images/tgpt/pin-sidebar.svg', width: 22, height: 22),

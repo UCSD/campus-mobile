@@ -8,6 +8,7 @@ class PaymentFilterButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FloatingActionButton(
+      tooltip: 'Filter by payment',
       heroTag: "directions",
       child: Image.asset(
         Theme.of(context).brightness == Brightness.light

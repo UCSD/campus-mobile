@@ -141,6 +141,7 @@ class _AIAssistantViewState extends State<AIAssistantView> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: <Widget>[
                 IconButton(
+                  tooltip: 'Chat history',
                   onPressed: () => _scaffoldKey.currentState?.openDrawer(),
                   splashRadius: 22,
                   icon: SvgPicture.asset(
@@ -151,6 +152,7 @@ class _AIAssistantViewState extends State<AIAssistantView> {
                   ),
                 ),
                 IconButton(
+                  tooltip: 'New chat',
                   onPressed: () {
                     FocusScope.of(context).unfocus();
                     chatProvider.startNewChat();

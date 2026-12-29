@@ -60,6 +60,7 @@ class _ChatComposerState extends State<ChatComposer> {
           suffixIcon: Padding(
             padding: const EdgeInsets.only(right: 8),
             child: IconButton(
+              tooltip: 'Send message',
               onPressed: canSend ? _submit : null,
               icon: Opacity(
                 opacity: canSend ? 1 : 0.45,
