@@ -1,3 +1,4 @@
+import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/core/models/availability.dart';
 import 'package:campus_mobile_experimental/core/providers/availability.dart';
 import 'package:campus_mobile_experimental/ui/common/container_view.dart';
@@ -15,7 +16,10 @@ class _ManageAvailabilityViewState extends State<ManageAvailabilityView> {
   @override
   Widget build(BuildContext context) {
     _availabilityDataProvider = Provider.of<AvailabilityDataProvider>(context);
-    return ContainerView(child: buildLocationsList(context));
+    return ContainerView(
+      title: RouteTitles.TITLE_MAP[RoutePaths.MANAGE_AVAILABILITY_VIEW],
+      child: buildLocationsList(context),
+    );
   }
 
   Widget buildLocationsList(BuildContext context) {

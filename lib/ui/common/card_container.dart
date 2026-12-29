@@ -2,6 +2,7 @@ import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_provider.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/ui/common/card_header.dart';
+import 'package:campus_mobile_experimental/ui/common/content_status.dart';
 import 'package:flutter/material.dart';
 
 class CardContainer extends StatelessWidget {
@@ -19,6 +20,7 @@ class CardContainer extends StatelessWidget {
     this.actionButtonsPadding = const EdgeInsets.only(top: 16, bottom: 16, left: 8),
     this.footer,
     this.hideMenu = false,
+    this.usePopupMenu = false,
     this.cardId,
   }) : active = active ?? false,
        super(key: key);
@@ -35,6 +37,7 @@ class CardContainer extends StatelessWidget {
   /// optional parameters
   final Map<String, Function>? overFlowMenu;
   final bool hideMenu;
+  final bool usePopupMenu;
   final List<Widget>? actionButtons;
   final EdgeInsetsGeometry actionButtonsPadding;
   final Widget? footer;
@@ -72,10 +75,13 @@ class CardContainer extends StatelessWidget {
   Widget buildBody(context) {
     if (errorText != null) {
       print(errorText);
-      if (titleText == 'NEWS') {
-        return Text('No articles found.');
-      } else if (titleText == 'EVENTS') {
-        return Text('No events found.');
+      if (titleText == 'NEWS' || titleText == 'EVENTS') {
+        final emptyMessage = titleText == 'NEWS' ? 'No articles found.' : 'No events found.';
+        final empty = errorText == emptyMessage;
+        return ContentStatus(
+          message: empty ? emptyMessage : 'Unable to load ${titleText.toLowerCase()}. Please try again.',
+          onRetry: empty ? null : () => reload(),
+        );
       } else if (titleText == 'STUDENT ID') {
         return Padding(
           padding: const EdgeInsets.only(top: 32.0, bottom: 48.0),
@@ -114,18 +120,11 @@ class CardContainer extends StatelessWidget {
           ),
         ),
       );
-    } else if (titleText == "BUSYNESS") {
-      // web cards are still sized with static values
-      return Container(
-        width: double.infinity,
-        constraints: BoxConstraints(minHeight: cardMinHeight, maxHeight: 322),
-        child: child(),
-      );
     } else if (titleText == "SHUTTLE") {
-      // web cards are still sized with static values
+      // Shuttle pages grow with their content; only keep a small minimum for empty/loading states.
       return Container(
         width: double.infinity,
-        constraints: BoxConstraints(minHeight: cardMinHeight, maxHeight: 375),
+        constraints: const BoxConstraints(minHeight: cardMinHeight),
         child: child(),
       );
     } else if (titleText == "PARKING") {
@@ -152,6 +151,20 @@ class CardContainer extends StatelessWidget {
   }
 
   Widget buildMenuOptions(Map<String, Function> menuOptions) {
+    if (usePopupMenu) {
+      return PopupMenuButton<String>(
+        tooltip: '$titleText Card Menu',
+        icon: Icon(Icons.more_vert, color: dotsUnselectedColor, size: 36),
+        itemBuilder: (_) => [
+          for (final option in menuOptions.keys)
+            PopupMenuItem<String>(
+              value: option,
+              child: Text(option, style: TextStyle(color: dotsUnselectedColor)),
+            ),
+        ],
+        onSelected: onMenuItemPressed,
+      );
+    }
     List<DropdownMenuItem<String>> menu = [];
 
     menuOptions.forEach((menuOption, func) {

@@ -15,11 +15,14 @@ class StudentIdDataProvider extends ChangeNotifier {
   final StudentIdService _studentIdService;
   final _name = _StudentIdRequest();
   final _profile = _StudentIdRequest();
+  final _tsn = _StudentIdRequest();
   final _photoMetadata = _StudentIdRequest();
   final _image = _StudentIdRequest();
+  final Set<Future<void>> _inflight = {};
   StudentIdNameModel _studentIdNameModel = StudentIdNameModel();
   StudentIdPhotoModel _studentIdPhotoModel = StudentIdPhotoModel();
   StudentIdProfileModel _studentIdProfileModel = StudentIdProfileModel();
+  String _studentTsn = '';
   ui.Image? _studentPhoto;
   UserDataProvider? _userDataProvider;
   (String?, String)? _session;
@@ -52,13 +55,14 @@ class StudentIdDataProvider extends ChangeNotifier {
     final sameUser = session != null && _session != null && session.$1 != null && session.$1 == _session!.$1;
     _session = session;
     _sessionId++;
-    for (final section in [_name, _profile, _photoMetadata, _image]) {
+    for (final section in [_name, _profile, _tsn, _photoMetadata, _image]) {
       section.invalidate();
     }
     if (!sameUser) {
       _studentIdNameModel = StudentIdNameModel();
       _studentIdPhotoModel = StudentIdPhotoModel();
       _studentIdProfileModel = StudentIdProfileModel();
+      _studentTsn = '';
       _studentPhoto?.dispose();
       _studentPhoto = null;
       _lastUpdated = null;
@@ -83,12 +87,14 @@ class StudentIdDataProvider extends ChangeNotifier {
     if (_disposed || _session == null) return;
     final retryName = !hasName || _name.error != null;
     final retryProfile = !hasBarcode || _profile.error != null;
+    final retryTsn = !hasTsn || _tsn.error != null;
     final retryPhoto = !hasPhoto || _photoMetadata.error != null || _image.error != null;
-    if (!retryName && !retryProfile && !retryPhoto) {
+    if (!retryName && !retryProfile && !retryTsn && !retryPhoto) {
       if (!hasPendingWork) _refreshAll();
       return;
     }
     if (retryProfile) _startProfile();
+    if (retryTsn) _startTsn();
     if (retryName) _startName();
     if (retryPhoto && !isPhotoLoading) {
       if (_studentIdPhotoModel.photoUrl.isEmpty || _photoMetadata.error != null) {
@@ -101,17 +107,43 @@ class StudentIdDataProvider extends ChangeNotifier {
   }
 
   void _refreshAll() {
+    _startTsn();
     _startProfile();
     _startName();
     if (!isPhotoLoading) _startPhotoMetadata();
     notifyListeners();
   }
 
+  /// Explicit card reloads refresh every section while retaining cached content.
+  void reload() {
+    _onUserChanged();
+    if (_disposed || _session == null) return;
+    _refreshAll();
+  }
+
   Map<String, String> get _headers => {'Authorization': 'Bearer ${_session!.$2}'};
+
+  void fetchTsn() {
+    _onUserChanged();
+    if (_disposed || _session == null) return;
+    _startTsn();
+    notifyListeners();
+  }
+
+  void _startTsn() {
+    if (_tsn.loading) return;
+    _track(
+      _loadApi<String>(_tsn, () => _studentIdService.fetchStudentIdTsn(_headers), (replacement) {
+        if (replacement.isEmpty) return false;
+        if (replacement != _studentTsn) _studentTsn = replacement;
+        return true;
+      }),
+    );
+  }
 
   void _startName() {
     if (_name.loading) return;
-    unawaited(
+    _track(
       _loadApi<StudentIdNameModel>(_name, () => _studentIdService.fetchStudentIdName(_headers), (replacement) {
         _studentIdNameModel = _studentIdNameModel.mergeValid(replacement);
         return replacement.displayName.isNotEmpty;
@@ -121,7 +153,7 @@ class StudentIdDataProvider extends ChangeNotifier {
 
   void _startProfile() {
     if (_profile.loading) return;
-    unawaited(
+    _track(
       _loadApi<StudentIdProfileModel>(_profile, () => _studentIdService.fetchStudentIdProfile(_headers), (replacement) {
         _studentIdProfileModel = _studentIdProfileModel.mergeValid(replacement);
         return replacement.barcode.isNotEmpty;
@@ -131,7 +163,7 @@ class StudentIdDataProvider extends ChangeNotifier {
 
   void _startPhotoMetadata() {
     if (isPhotoLoading) return;
-    unawaited(
+    _track(
       _loadApi<StudentIdPhotoModel>(_photoMetadata, () => _studentIdService.fetchStudentIdPhoto(_headers), (
         replacement,
       ) {
@@ -164,7 +196,25 @@ class StudentIdDataProvider extends ChangeNotifier {
 
   void _startImage(String url, {bool refetchOnFailure = false}) {
     if (_image.loading) return;
-    unawaited(_loadImage(url, refetchOnFailure: refetchOnFailure));
+    _track(_loadImage(url, refetchOnFailure: refetchOnFailure));
+  }
+
+  /// Track a fire-and-forget request so whenSettled() can observe it.
+  /// Tracked futures never complete with an error: _loadApi and _loadImage
+  /// catch everything internally, so no error handling is needed here.
+  void _track(Future<void> future) {
+    _inflight.add(future);
+    unawaited(future.whenComplete(() => _inflight.remove(future)));
+  }
+
+  /// Resolves when the current session's requests have all settled, including
+  /// requests they spawn mid-flight (metadata -> image, image failure -> metadata
+  /// refetch). Re-snapshots the set each round because those spawned futures are
+  /// added while earlier ones are still being awaited.
+  Future<void> whenSettled() async {
+    while (_inflight.isNotEmpty && !_disposed) {
+      await Future.wait(_inflight.toList());
+    }
   }
 
   Future<void> _loadImage(String url, {required bool refetchOnFailure}) async {
@@ -205,9 +255,14 @@ class StudentIdDataProvider extends ChangeNotifier {
 
   bool get hasName => _studentIdNameModel.displayName.isNotEmpty;
   bool get hasBarcode => _studentIdProfileModel.barcode.isNotEmpty;
+  bool get hasTsn => _studentTsn.isNotEmpty;
+  String get tsn => _studentTsn;
+  bool get isTsnLoading => _tsn.loading;
+  String? get tsnError => _tsn.error;
+  bool get hasAuthenticatedSession => _session != null;
   bool get hasPhoto => _studentPhoto != null;
-  bool get hasUsableContent => hasBarcode || hasName || hasPhoto;
-  bool get hasPendingWork => _name.loading || _profile.loading || isPhotoLoading;
+  bool get hasUsableContent => hasTsn || hasBarcode || hasName || hasPhoto;
+  bool get hasPendingWork => _tsn.loading || _name.loading || _profile.loading || isPhotoLoading;
   bool get isNameLoading => _name.loading;
   bool get isProfileLoading => _profile.loading;
   bool get isPhotoMetadataLoading => _photoMetadata.loading;

@@ -1,13 +1,10 @@
 import 'dart:async';
-import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/notices.dart';
 import 'package:campus_mobile_experimental/core/providers/bottom_nav.dart';
 import 'package:campus_mobile_experimental/core/providers/cards.dart';
 import 'package:campus_mobile_experimental/core/providers/connectivity.dart';
-import 'package:campus_mobile_experimental/core/providers/map.dart';
 import 'package:campus_mobile_experimental/core/providers/notices.dart';
-import 'package:campus_mobile_experimental/main.dart';
 import 'package:campus_mobile_experimental/ui/availability/availability_card.dart';
 import 'package:campus_mobile_experimental/ui/classes/classes_card.dart';
 import 'package:campus_mobile_experimental/ui/common/card_view_tracking_wrapper.dart';
@@ -16,6 +13,7 @@ import 'package:campus_mobile_experimental/ui/dining/dining_card.dart';
 import 'package:campus_mobile_experimental/ui/employee_id/employee_id_card.dart';
 import 'package:campus_mobile_experimental/ui/events/events_card.dart';
 import 'package:campus_mobile_experimental/ui/finals/finals_card.dart';
+import 'package:campus_mobile_experimental/ui/home/home_background.dart';
 import 'package:campus_mobile_experimental/ui/my_student_chart/my_student_chart_card.dart';
 import 'package:campus_mobile_experimental/ui/my_ucsd_chart/my_ucsd_chart_card.dart';
 import 'package:campus_mobile_experimental/ui/navigator/bottom.dart';
@@ -91,61 +89,68 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   final _controller = ScrollController(initialScrollOffset: getHomeScrollOffset());
   InternetConnectivityProvider? _connectivityProvider;
+  StreamSubscription<Uri>? _linkSubscription;
 
   @override
   void initState() {
     super.initState();
+
+    /// Paint the last known banner immediately; fetchNotices() refreshes it
+    /// silently once the API responds.
+    context.read<NoticesDataProvider>().loadFromCache();
     _controller.addListener(() {
       setHomeScrollOffset(_controller.offset);
     });
     initUniLinks();
   }
 
-  Future<Null> initUniLinks() async {
+  Future<void> initUniLinks() async {
     final appLinks = AppLinks();
-    StreamSubscription? _sub;
-
-    Uri? initialUri = await appLinks.getInitialAppLink();
-    String? initialLink = initialUri?.toString();
-    final bool hasInitialLink = initialLink != null;
-    final bool isSearchMapLink = hasInitialLink && initialLink.contains("deeplinking.searchmap");
-    if (hasInitialLink && isSearchMapLink) {
-      var uri = Uri.dataFromString(initialLink);
-      var query = uri.queryParameters['query']!;
-      executeQuery(query);
+    _linkSubscription = appLinks.uriLinkStream.listen(
+      _handleMapLink,
+      onError: (Object error) => debugPrint('App link unavailable: $error'),
+    );
+    try {
+      final initialUri = await appLinks.getInitialAppLink();
+      if (initialUri != null) _handleMapLink(initialUri);
+    } catch (error) {
+      debugPrint('Initial app link unavailable: $error');
     }
+  }
 
-    _sub = appLinks.uriLinkStream.listen((Uri? uri) async {
-      String? link = uri?.toString();
-      final bool hasLink = link != null;
-      final bool isSearchMapLink = hasLink && link.contains("deeplinking.searchmap");
-      if (hasLink && isSearchMapLink) {
-        var query = uri!.queryParameters['query']!;
-        executeQuery(query);
-        _sub?.cancel();
-      }
-    });
+  void _handleMapLink(Uri uri) {
+    if (!mounted || uri.host != 'deeplinking.searchmap') return;
+    final query = uri.queryParameters['query'];
+    if (query != null && query.trim().isNotEmpty) executeQuery(query);
   }
 
   void executeQuery(String query) {
-    context.read<MapsDataProvider>().searchBarController.text = query;
-    context.read<MapsDataProvider>().fetchLocations();
-    context.read<BottomNavigationBarProvider>().currentIndex = NavigatorConstants.MAP_TAB;
     context.read<CustomAppBar>().changeTitle("Maps");
-    executedInitialDeeplinkQuery = true;
+    context.read<BottomNavigationBarProvider>().searchMap(query);
+  }
+
+  @override
+  void dispose() {
+    _linkSubscription?.cancel();
+    _controller.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     // Provider.of<CustomAppBar>(context).changeTitle(null); // reset title to logo (for dining)
     _connectivityProvider = Provider.of<InternetConnectivityProvider>(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: cardMargin, vertical: 0.0),
-      child: ListView(
-        controller: _controller,
-        padding: const EdgeInsets.only(top: 0.0, right: 0.0, bottom: cardMargin + 2.0, left: 0.0),
-        children: createList(),
-      ),
+    return CustomScrollView(
+      controller: _controller,
+      slivers: [
+        DecoratedSliver(
+          decoration: const HomeBackgroundDecoration(),
+          sliver: SliverPadding(
+            padding: const EdgeInsets.only(left: cardMargin, right: cardMargin, bottom: cardMargin + 2.0),
+            sliver: SliverList(delegate: SliverChildListDelegate(createList())),
+          ),
+        ),
+      ],
     );
   }
 

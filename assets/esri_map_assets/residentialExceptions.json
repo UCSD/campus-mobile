@@ -1,0 +1,70 @@
+{
+  "results": [
+    {
+      "name": "RIMAC",
+      "subtitle": "RIMAC | Recreational and Intramural Athletic Complex | LionTree Arena",
+      "address": "9860 Hopkins Drive, La Jolla, 92093",
+      "latitude": 32.88525013,
+      "longitude": -117.23947914,
+      "source": "building"
+    },
+    {
+      "name": "Canyonview Aquatic and Climbing Wall Facility",
+      "subtitle": "Canyonview Aquatic and Climbing Wall Facility | Canyonview | Climbing Wall and Pool | Pool and Climbing Wall",
+      "address": "3302 Voigt Drive, La Jolla, 92093",
+      "latitude": 32.88060064,
+      "longitude": -117.23184153,
+      "source": "building"
+    },
+    {
+      "name": "Main Gymnasium",
+      "subtitle": "Main Gymnasium | Gymnasium, Main",
+      "address": "2995 Scholars Lane, La Jolla, 92093",
+      "latitude": 32.87715307,
+      "longitude": -117.24123997,
+      "source": "building"
+    },
+    {
+      "name": "Seventh College Parcel Center",
+      "subtitle": "Student Services - Mail Boxes",
+      "description": "Faculty, staff and students can now pick up a self-administered asymptomatic COVID-19 testing kit via the vending machines. You will be able to pick-up a kit and drop it off at these locations seven days a week. Self-administered testing is not available to Health Science employees at this time.Some indoor locations may require badge entry and only allow entry during certain hours. *ADA Accessible",
+      "websiteUrl": "https://studenthealth.ucsd.edu/resources/health-topics/coronavirus/index.html",
+      "latitude": 32.888096,
+      "longitude": -117.242546,
+      "source": "poi"
+    },
+    {
+      "name": "Warren Student Activity Center",
+      "subtitle": "Student Services - Student Services",
+      "description": "",
+      "websiteUrl": "https://warren.ucsd.edu/res-life/sac.html\r\n",
+      "latitude": 32.882496,
+      "longitude": -117.233253,
+      "source": "poi"
+    },
+    {
+      "name": "Tapestry",
+      "subtitle": "Tapestry | NTPLL - Tapestry",
+      "address": "9610 Scholars Drive North, La Jolla, 92093",
+      "latitude": 32.87996007,
+      "longitude": -117.24300187,
+      "source": "building"
+    },
+    {
+      "name": "OceanView Terrace",
+      "subtitle": "OceanView Terrace | OceanView | Marshall College Dining",
+      "address": "9788 Scholars Drive North, La Jolla, 92093",
+      "latitude": 32.88314273,
+      "longitude": -117.24268961,
+      "source": "building"
+    },
+    {
+      "name": "64 Degrees",
+      "subtitle": "64 Degrees | Plaza Cafe | Revelle College Commons | Revelle Commons | Revelle Plaza Cafe",
+      "address": "9249 Scholars Drive South, La Jolla, 92093",
+      "latitude": 32.87468291,
+      "longitude": -117.24228591,
+      "source": "building"
+    }
+  ]
+}

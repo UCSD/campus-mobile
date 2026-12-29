@@ -1,6 +1,7 @@
 import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/providers/user.dart';
+import 'package:campus_mobile_experimental/core/services/remembered_username.dart';
 import 'package:campus_mobile_experimental/ui/common/alert_dialog_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -14,6 +15,9 @@ class Login extends StatefulWidget {
 class _LoginState extends State<Login> {
   /// STATES
   var _passwordObscured = true;
+  bool _rememberUsername = false;
+  bool _rememberUsernameTouched = false;
+  bool _emailFieldTouched = false;
 
   /// PROVIDERS
   late UserDataProvider _userDataProvider;
@@ -21,6 +25,41 @@ class _LoginState extends State<Login> {
   /// SERVICES
   final _emailTextFieldController = TextEditingController();
   final _passwordTextFieldController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreRememberedUsername();
+  }
+
+  /// Prefills the last remembered email, without ever overwriting input the
+  /// user already started typing while the preferences read resolved.
+  Future<void> _restoreRememberedUsername() async {
+    final remembered = await RememberedUsername.read();
+    if (!mounted) return;
+    setState(() {
+      if (!_rememberUsernameTouched) _rememberUsername = remembered != null;
+      if (remembered != null && !_emailFieldTouched && _emailTextFieldController.text.isEmpty) {
+        _emailTextFieldController.value = TextEditingValue(
+          text: remembered,
+          selection: TextSelection.collapsed(offset: remembered.length),
+        );
+      }
+    });
+  }
+
+  /// Unchecking forgets the email immediately, so "unchecked" always means
+  /// nothing is stored rather than waiting for the next submit.
+  Future<void> _setRememberUsername(bool value) async {
+    _rememberUsernameTouched = true;
+    setState(() => _rememberUsername = value);
+    if (!value) await RememberedUsername.clear();
+  }
+
+  /// Runs on submit so a wrong password does not cost the user the email
+  /// they just typed.
+  Future<void> _persistRememberedUsername() =>
+      _rememberUsername ? RememberedUsername.save(_emailTextFieldController.text) : RememberedUsername.clear();
 
   @override
   void didChangeDependencies() {
@@ -46,14 +85,15 @@ class _LoginState extends State<Login> {
 
   Widget buildLoggedInWidget(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(15.0, 15.0, 0, 0),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
-            'LOGGED IN AS:',
+            'Logged in as',
             style: Theme.of(context).brightness == Brightness.dark ? titleMediumDark : titleMediumLight,
           ),
+          const SizedBox(height: 8),
           buildUserProfileTile(context),
         ],
       ),
@@ -78,149 +118,202 @@ class _LoginState extends State<Login> {
   }
 
   Widget buildUserProfileTile(BuildContext context) {
-    return ListTile(
-      leading: Icon(Icons.check_circle, color: Colors.green),
-      title: Transform.translate(
-        offset: Offset(-24, 0),
-        child: Text(
-          _userDataProvider.userProfileModel.username != null
-              ? parseUsername(_userDataProvider.userProfileModel.username!)
-              : "",
-          style: bodyMediumLight,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Row(
+      children: <Widget>[
+        const Icon(Icons.check_circle, color: toggleActiveColor, size: 14),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            _userDataProvider.userProfileModel.username != null
+                ? parseUsername(_userDataProvider.userProfileModel.username!)
+                : "",
+            style: (isDark ? bodyMediumDark : bodyMediumLight).copyWith(
+              fontSize: 20,
+              color: isDark ? darkPrimaryColor2 : lightPrimaryColor,
+            ),
+          ),
         ),
-      ),
-      trailing: TextButton(
-        style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.surface),
-        child: Text('LOG OUT', style: TextStyle(decoration: TextDecoration.underline)),
-        onPressed: () => executeLogout(),
-      ),
+        const SizedBox(width: 12),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: actionButtonBackgroundColor,
+            foregroundColor: lightPrimaryColor,
+            elevation: 0,
+            minimumSize: const Size(104, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          ),
+          child: Text('Log out', style: labelLargeStyleLight.copyWith(color: lightPrimaryColor)),
+          onPressed: () => executeLogout(),
+        ),
+      ],
     );
   }
 
   Future<void> executeLogout() async {
     _passwordTextFieldController.clear();
-    _emailTextFieldController.clear();
     await _userDataProvider.logout(clearChatHistory: true);
+
+    /// Logging out ends the session, not the preference: the email stays
+    /// filled in for the next sign-in, which is the point of MA-777.
+    final remembered = await RememberedUsername.read();
+    if (!mounted) return;
+    _emailFieldTouched = false;
+    _emailTextFieldController.value = TextEditingValue(
+      text: remembered ?? '',
+      selection: TextSelection.collapsed(offset: remembered?.length ?? 0),
+    );
+    setState(() => _rememberUsername = remembered != null);
   }
 
   Widget buildLoginWidget() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textColor = isDark ? darkPrimaryColor2 : lightPrimaryColor;
+    final descriptiveColor = isDark ? descriptiveTextColorDark : descriptiveTextColorLight;
+    final linkColor = isDark ? linkTextColorDark : linkTextColorLight;
+    final fieldStyle = (isDark ? bodyMediumDark : bodyMediumLight).copyWith(
+      fontSize: 17,
+      fontWeight: FontWeight.w400,
+      color: textColor,
+    );
+    final fieldBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: isDark ? listTileDividerColorDark : listTileDividerColorLight, width: 0.8),
+    );
+    InputDecoration fieldDecoration(String hint, {Widget? suffixIcon}) => InputDecoration(
+      hintText: hint,
+      hintStyle: fieldStyle.copyWith(color: descriptiveColor),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+      constraints: const BoxConstraints(minHeight: 56),
+      border: fieldBorder,
+      enabledBorder: fieldBorder,
+      focusedBorder: fieldBorder.copyWith(borderSide: BorderSide(color: linkColor, width: 1.5)),
+      suffixIcon: suffixIcon,
+    );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(15.0, 15.0, 15.0, 0),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text('SINGLE SIGN-ON', style: Theme.of(context).textTheme.titleMedium),
-          SizedBox(height: 10),
-          TextField(
-            style: TextStyle(fontFamily: 'Brix Sans', fontWeight: FontWeight.w400, color: const Color(0xFF737373)),
-            decoration: InputDecoration(
-              hintText: 'UCSD Email',
-              hintStyle: TextStyle(color: Theme.of(context).colorScheme.secondary),
-              border: OutlineInputBorder(),
-              focusedBorder: new OutlineInputBorder(
-                borderSide: new BorderSide(color: Theme.of(context).colorScheme.secondary),
-              ),
-              labelText: 'UCSD Email',
-              labelStyle: TextStyle(color: ucLabelColor),
+          Text('Single Sign-On', style: isDark ? titleMediumDark : titleMediumLight),
+          const SizedBox(height: 12),
+          Semantics(
+            label: 'UCSD email',
+            child: TextField(
+              style: fieldStyle,
+              decoration: fieldDecoration('UCSD email'),
+              keyboardType: TextInputType.emailAddress,
+              controller: _emailTextFieldController,
+              onChanged: (_) => _emailFieldTouched = true,
             ),
-            keyboardType: TextInputType.emailAddress,
-            controller: _emailTextFieldController,
           ),
-          SizedBox(height: 10),
-          TextField(
-            style: TextStyle(fontFamily: 'Brix Sans', fontWeight: FontWeight.w400, color: const Color(0xFF737373)),
-            decoration: InputDecoration(
-              hintText: 'Password',
-              hintStyle: TextStyle(color: Theme.of(context).colorScheme.secondary),
-              suffixIcon: IconButton(
-                icon: Icon(
-                  // Based on passwordObscured state choose the icon
-                  _passwordObscured ? Icons.visibility_off : Icons.visibility,
-
-                  // TODO: Change color to improve its visibility in dark theme. - December 2025
-                  color: Theme.of(context).iconTheme.color,
+          const SizedBox(height: 12),
+          Semantics(
+            label: 'Password',
+            child: TextField(
+              style: fieldStyle,
+              decoration: fieldDecoration(
+                'Password',
+                suffixIcon: IconButton(
+                  tooltip: _passwordObscured ? 'Show password' : 'Hide password',
+                  icon: Icon(_passwordObscured ? Icons.visibility_off : Icons.visibility, color: descriptiveColor),
+                  onPressed: () => _toggle(),
                 ),
-                onPressed: () => _toggle(),
               ),
-              border: OutlineInputBorder(),
-              focusedBorder: new OutlineInputBorder(
-                borderSide: new BorderSide(color: Theme.of(context).colorScheme.secondary),
-              ),
-              labelText: 'Password',
-              labelStyle: TextStyle(color: ucLabelColor),
+              obscureText: _passwordObscured,
+              controller: _passwordTextFieldController,
             ),
-            obscureText: _passwordObscured,
-            controller: _passwordTextFieldController,
           ),
-          SizedBox(height: 10),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: SizedBox(
-                  height: 41,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: actionButtonBackgroundColor),
-                    child: Text(
-                      'Sign In',
-                      style: TextStyle(
-                        fontFamily: 'Brix Sans',
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: Theme.of(context).textTheme.labelLarge!.color,
-                      ),
+          const SizedBox(height: 4),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: InkWell(
+              onTap: () => _setRememberUsername(!_rememberUsername),
+              child: Row(
+                children: <Widget>[
+                  SizedBox(
+                    width: 20,
+                    height: 44,
+                    child: Checkbox(
+                      value: _rememberUsername,
+                      activeColor: linkColor,
+                      checkColor: lightTextColor,
+                      side: BorderSide(color: descriptiveColor, width: 1.5),
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      onChanged: (value) => _setRememberUsername(value ?? false),
                     ),
-                    onPressed: _userDataProvider.isLoading
-                        ? null
-                        : () {
-                            _userDataProvider
-                                .manualLogin(_emailTextFieldController.text, _passwordTextFieldController.text)
-                                .then((isLoggedIn) {
-                                  if (!isLoggedIn) {
-                                    showDialog(
-                                      context: context,
-                                      builder: (context) {
-                                        return AlertDialogWidget(
-                                          type: MessageTypeConstants.ERROR,
-                                          icon: Icons.block_flipped,
-                                          title: LoginConstants.LOGIN_FAILED_TITLE,
-                                          description: LoginConstants.LOGIN_FAILED_DESC,
-                                          onClose: () {
-                                            Navigator.of(context).pop();
-                                          },
-                                        );
-                                      },
-                                    );
-                                  }
-                                });
-                          },
                   ),
-                ),
-              ),
-              SizedBox(width: MediaQuery.of(context).size.width * 0.1),
-              Expanded(
-                child: GestureDetector(
-                  child: Text(
-                    'Forgot password?',
-                    style: TextStyle(
-                      fontFamily: 'Brix Sans',
-                      fontWeight: FontWeight.w400,
-                      fontSize: 17,
-                      decoration: TextDecoration.underline,
-                      color: Theme.of(context).textTheme.labelLarge!.color,
-                    ),
-                    textAlign: TextAlign.right,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text('Remember username', style: fieldStyle.copyWith(fontSize: 16, color: descriptiveColor)),
                   ),
-                  onTap: () async {
-                    try {
-                      String link = 'https://acms.ucsd.edu/students/accounts-and-passwords/index.html';
-                      await launchUrl(Uri.parse(link), mode: LaunchMode.inAppBrowserView);
-                    } catch (e) {
-                      // an error occurred, do nothing
-                    }
-                  },
-                ),
+                ],
               ),
-            ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: actionButtonBackgroundColor,
+                foregroundColor: lightPrimaryColor,
+                elevation: 0,
+                minimumSize: const Size(0, 52),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: Text('Sign in', style: labelLargeStyleLight.copyWith(color: lightPrimaryColor)),
+              onPressed: _userDataProvider.isLoading
+                  ? null
+                  : () async {
+                      await _persistRememberedUsername();
+                      _userDataProvider
+                          .manualLogin(_emailTextFieldController.text, _passwordTextFieldController.text)
+                          .then((isLoggedIn) {
+                            if (!isLoggedIn) {
+                              showDialog(
+                                context: context,
+                                builder: (context) {
+                                  return AlertDialogWidget(
+                                    type: MessageTypeConstants.ERROR,
+                                    icon: Icons.block_flipped,
+                                    title: LoginConstants.LOGIN_FAILED_TITLE,
+                                    description: LoginConstants.LOGIN_FAILED_DESC,
+                                    onClose: () {
+                                      Navigator.of(context).pop();
+                                    },
+                                  );
+                                },
+                              );
+                            }
+                          });
+                    },
+            ),
+          ),
+          const SizedBox(height: 4),
+          Center(
+            child: TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: linkColor,
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              ),
+              child: Text(
+                'Forgot password?',
+                style: fieldStyle.copyWith(fontSize: 16, color: linkColor, fontWeight: FontWeight.w500),
+              ),
+              onPressed: () async {
+                try {
+                  String link = 'https://acms.ucsd.edu/students/accounts-and-passwords/index.html';
+                  await launchUrl(Uri.parse(link), mode: LaunchMode.inAppBrowserView);
+                } catch (e) {
+                  // an error occurred, do nothing
+                }
+              },
+            ),
           ),
         ],
       ),

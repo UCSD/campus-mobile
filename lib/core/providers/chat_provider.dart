@@ -151,10 +151,10 @@ class ChatProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> sendMessage(String rawMessage) async {
+  Future<bool> sendMessage(String rawMessage) async {
     final String message = rawMessage.trim();
     var isMessageEmpty = message.isEmpty;
-    if (isMessageEmpty || isStreaming) return;
+    if (isMessageEmpty || isStreaming) return false;
 
     _errorMessage = null;
     notifyListeners();
@@ -162,7 +162,7 @@ class ChatProvider extends ChangeNotifier {
     final String? sessionId = await _ensureActiveSession();
     if (sessionId == null) {
       notifyListeners();
-      return;
+      return false;
     }
 
     final List<AssistantChatMessage> sessionMessages = List<AssistantChatMessage>.from(
@@ -243,6 +243,7 @@ class ChatProvider extends ChangeNotifier {
       await _persistSessionState(sessionId, saveAsActive: _activeSessionId == sessionId);
       notifyListeners();
     }
+    return true;
   }
 
   Future<String?> _ensureActiveSession() async {

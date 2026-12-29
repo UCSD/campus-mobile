@@ -1,0 +1,1719 @@
+{
+  "type": "uniqueValue",
+  "field1": "shape_id",
+  "uniqueValueGroups": [
+    {
+      "heading": "Routes",
+      "classes": [
+        {
+          "label": "GC - Grocery Shuttle Convoy",
+          "description": "GC - Grocery Shuttle Convoy",
+          "symbol": {
+            "type": "CIMSymbolReference",
+            "symbol": {
+              "type": "CIMLineSymbol",
+              "symbolLayers": [
+                {
+                  "type": "CIMVectorMarker",
+                  "enable": true,
+                  "anchorPoint": {
+                    "x": 2.5231463927420027E-06,
+                    "y": -2.6581302711292664E-06
+                  },
+                  "anchorPointUnits": "Relative",
+                  "dominantSizeAxis3D": "Y",
+                  "size": 9.248,
+                  "billboardMode3D": "FaceNearPlane",
+                  "markerPlacement": {
+                    "type": "CIMMarkerPlacementAlongLineSameSize",
+                    "placePerPart": true,
+                    "angleToLine": true,
+                    "endings": "WithFullGap",
+                    "placementTemplate": [
+                      47.56114285714285
+                    ]
+                  },
+                  "frame": {
+                    "xmin": 0,
+                    "ymin": 0,
+                    "xmax": 17,
+                    "ymax": 17
+                  },
+                  "markerGraphics": [
+                    {
+                      "type": "CIMMarkerGraphic",
+                      "geometry": {
+                        "rings": [
+                          [
+                            [
+                              17,
+                              8.48
+                            ],
+                            [
+                              0.14,
+                              16.44
+                            ],
+                            [
+                              3.57,
+                              9.58
+                            ],
+                            [
+                              3.57,
+                              7.4
+                            ],
+                            [
+                              0,
+                              0.56
+                            ],
+                            [
+                              17,
+                              8.48
+                            ]
+                          ]
+                        ]
+                      },
+                      "symbol": {
+                        "type": "CIMPolygonSymbol",
+                        "symbolLayers": [
+                          {
+                            "type": "CIMSolidFill",
+                            "enable": true,
+                            "color": [
+                              161,
+                              122,
+                              45,
+                              255
+                            ]
+                          }
+                        ],
+                        "angleAlignment": "Map"
+                      }
+                    }
+                  ],
+                  "scaleSymbolsProportionally": true,
+                  "respectFrame": true,
+                  "clippingPath": {
+                    "type": "CIMClippingPath",
+                    "clippingType": "Intersect",
+                    "path": {
+                      "rings": [
+                        [
+                          [
+                            0,
+                            0
+                          ],
+                          [
+                            17,
+                            0
+                          ],
+                          [
+                            17,
+                            17
+                          ],
+                          [
+                            0,
+                            17
+                          ],
+                          [
+                            0,
+                            0
+                          ]
+                        ]
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "CIMSolidStroke",
+                  "enable": true,
+                  "capStyle": "Butt",
+                  "joinStyle": "Round",
+                  "lineStyle3D": "Strip",
+                  "miterLimit": 10,
+                  "width": 3.697,
+                  "height3D": 1,
+                  "anchor3D": "Center",
+                  "color": [
+                    192,
+                    147,
+                    56,
+                    255
+                  ]
+                }
+              ]
+            }
+          },
+          "values": [
+            [
+              "Grocery-Convoy_shape"
+            ]
+          ]
+        },
+        {
+          "label": "IL - Inside Loop",
+          "description": "IL - Inside Loop",
+          "symbol": {
+            "type": "CIMSymbolReference",
+            "symbol": {
+              "type": "CIMLineSymbol",
+              "symbolLayers": [
+                {
+                  "type": "CIMVectorMarker",
+                  "enable": true,
+                  "anchorPoint": {
+                    "x": 2.5231463927420027E-06,
+                    "y": -2.6581302711292664E-06
+                  },
+                  "anchorPointUnits": "Relative",
+                  "dominantSizeAxis3D": "Y",
+                  "size": 9.248,
+                  "billboardMode3D": "FaceNearPlane",
+                  "markerPlacement": {
+                    "type": "CIMMarkerPlacementAlongLineSameSize",
+                    "placePerPart": true,
+                    "angleToLine": true,
+                    "endings": "WithFullGap",
+                    "placementTemplate": [
+                      47.561142857142855
+                    ]
+                  },
+                  "frame": {
+                    "xmin": 0,
+                    "ymin": 0,
+                    "xmax": 17,
+                    "ymax": 17
+                  },
+                  "markerGraphics": [
+                    {
+                      "type": "CIMMarkerGraphic",
+                      "geometry": {
+                        "rings": [
+                          [
+                            [
+                              17,
+                              8.48
+                            ],
+                            [
+                              0.14,
+                              16.44
+                            ],
+                            [
+                              3.57,
+                              9.58
+                            ],
+                            [
+                              3.57,
+                              7.4
+                            ],
+                            [
+                              0,
+                              0.56
+                            ],
+                            [
+                              17,
+                              8.48
+                            ]
+                          ]
+                        ]
+                      },
+                      "symbol": {
+                        "type": "CIMPolygonSymbol",
+                        "symbolLayers": [
+                          {
+                            "type": "CIMSolidFill",
+                            "enable": true,
+                            "color": [
+                              196,
+                              157,
+                              2,
+                              255
+                            ]
+                          }
+                        ],
+                        "angleAlignment": "Map"
+                      }
+                    }
+                  ],
+                  "scaleSymbolsProportionally": true,
+                  "respectFrame": true,
+                  "clippingPath": {
+                    "type": "CIMClippingPath",
+                    "clippingType": "Intersect",
+                    "path": {
+                      "rings": [
+                        [
+                          [
+                            0,
+                            0
+                          ],
+                          [
+                            17,
+                            0
+                          ],
+                          [
+                            17,
+                            17
+                          ],
+                          [
+                            0,
+                            17
+                          ],
+                          [
+                            0,
+                            0
+                          ]
+                        ]
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "CIMSolidStroke",
+                  "enable": true,
+                  "capStyle": "Butt",
+                  "joinStyle": "Round",
+                  "lineStyle3D": "Strip",
+                  "miterLimit": 10,
+                  "width": 3.697,
+                  "height3D": 1,
+                  "anchor3D": "Center",
+                  "color": [
+                    255,
+                    205,
+                    0,
+                    255
+                  ]
+                }
+              ]
+            }
+          },
+          "values": [
+            [
+              "Inside_Loop_shape"
+            ]
+          ]
+        },
+        {
+          "label": "ML - Mesa Loop",
+          "description": "ML - Mesa Loop",
+          "symbol": {
+            "type": "CIMSymbolReference",
+            "symbol": {
+              "type": "CIMLineSymbol",
+              "symbolLayers": [
+                {
+                  "type": "CIMVectorMarker",
+                  "enable": true,
+                  "name": "New_c7b314f2-cde0-4243-b725-0ee6ead86a79",
+                  "anchorPoint": {
+                    "x": 2.5231463927420027E-06,
+                    "y": -2.6581302711292664E-06
+                  },
+                  "anchorPointUnits": "Relative",
+                  "dominantSizeAxis3D": "Y",
+                  "size": 7.747,
+                  "billboardMode3D": "FaceNearPlane",
+                  "markerPlacement": {
+                    "type": "CIMMarkerPlacementAlongLineSameSize",
+                    "placePerPart": true,
+                    "angleToLine": true,
+                    "endings": "WithFullGap",
+                    "placementTemplate": [
+                      39.84171428571429
+                    ]
+                  },
+                  "frame": {
+                    "xmin": 0,
+                    "ymin": 0,
+                    "xmax": 17,
+                    "ymax": 17
+                  },
+                  "markerGraphics": [
+                    {
+                      "type": "CIMMarkerGraphic",
+                      "geometry": {
+                        "rings": [
+                          [
+                            [
+                              17,
+                              8.48
+                            ],
+                            [
+                              0.14,
+                              16.44
+                            ],
+                            [
+                              3.57,
+                              9.58
+                            ],
+                            [
+                              3.57,
+                              7.4
+                            ],
+                            [
+                              0,
+                              0.56
+                            ],
+                            [
+                              17,
+                              8.48
+                            ]
+                          ]
+                        ]
+                      },
+                      "symbol": {
+                        "type": "CIMPolygonSymbol",
+                        "symbolLayers": [
+                          {
+                            "type": "CIMSolidFill",
+                            "enable": true,
+                            "color": [
+                              181,
+                              101,
+                              4,
+                              204
+                            ]
+                          }
+                        ],
+                        "angleAlignment": "Map"
+                      }
+                    }
+                  ],
+                  "scaleSymbolsProportionally": true,
+                  "respectFrame": true,
+                  "clippingPath": {
+                    "type": "CIMClippingPath",
+                    "clippingType": "Intersect",
+                    "path": {
+                      "rings": [
+                        [
+                          [
+                            0,
+                            0
+                          ],
+                          [
+                            17,
+                            0
+                          ],
+                          [
+                            17,
+                            17
+                          ],
+                          [
+                            0,
+                            17
+                          ],
+                          [
+                            0,
+                            0
+                          ]
+                        ]
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "CIMSolidStroke",
+                  "enable": true,
+                  "capStyle": "Butt",
+                  "joinStyle": "Round",
+                  "lineStyle3D": "Strip",
+                  "miterLimit": 10,
+                  "width": 3.697,
+                  "height3D": 1,
+                  "anchor3D": "Center",
+                  "color": [
+                    252,
+                    137,
+                    0,
+                    255
+                  ]
+                }
+              ]
+            }
+          },
+          "values": [
+            [
+              "Mesa Loop"
+            ]
+          ]
+        },
+        {
+          "label": "OL - Outside Loop",
+          "description": "OL - Outside Loop",
+          "symbol": {
+            "type": "CIMSymbolReference",
+            "symbol": {
+              "type": "CIMLineSymbol",
+              "symbolLayers": [
+                {
+                  "type": "CIMVectorMarker",
+                  "enable": true,
+                  "anchorPoint": {
+                    "x": 2.5231463927420027E-06,
+                    "y": -2.6581302711292664E-06
+                  },
+                  "anchorPointUnits": "Relative",
+                  "dominantSizeAxis3D": "Y",
+                  "size": 9.248,
+                  "billboardMode3D": "FaceNearPlane",
+                  "markerPlacement": {
+                    "type": "CIMMarkerPlacementAlongLineSameSize",
+                    "placePerPart": true,
+                    "angleToLine": true,
+                    "endings": "WithFullGap",
+                    "placementTemplate": [
+                      47.56114285714286
+                    ]
+                  },
+                  "frame": {
+                    "xmin": 0,
+                    "ymin": 0,
+                    "xmax": 17,
+                    "ymax": 17
+                  },
+                  "markerGraphics": [
+                    {
+                      "type": "CIMMarkerGraphic",
+                      "geometry": {
+                        "rings": [
+                          [
+                            [
+                              17,
+                              8.48
+                            ],
+                            [
+                              0.14,
+                              16.44
+                            ],
+                            [
+                              3.57,
+                              9.58
+                            ],
+                            [
+                              3.57,
+                              7.4
+                            ],
+                            [
+                              0,
+                              0.56
+                            ],
+                            [
+                              17,
+                              8.48
+                            ]
+                          ]
+                        ]
+                      },
+                      "symbol": {
+                        "type": "CIMPolygonSymbol",
+                        "symbolLayers": [
+                          {
+                            "type": "CIMSolidFill",
+                            "enable": true,
+                            "color": [
+                              22,
+                              17,
+                              43,
+                              255
+                            ]
+                          }
+                        ],
+                        "angleAlignment": "Map"
+                      }
+                    }
+                  ],
+                  "scaleSymbolsProportionally": true,
+                  "respectFrame": true,
+                  "clippingPath": {
+                    "type": "CIMClippingPath",
+                    "clippingType": "Intersect",
+                    "path": {
+                      "rings": [
+                        [
+                          [
+                            0,
+                            0
+                          ],
+                          [
+                            17,
+                            0
+                          ],
+                          [
+                            17,
+                            17
+                          ],
+                          [
+                            0,
+                            17
+                          ],
+                          [
+                            0,
+                            0
+                          ]
+                        ]
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "CIMSolidStroke",
+                  "enable": true,
+                  "capStyle": "Butt",
+                  "joinStyle": "Round",
+                  "lineStyle3D": "Strip",
+                  "miterLimit": 10,
+                  "width": 3.697,
+                  "height3D": 1,
+                  "anchor3D": "Center",
+                  "color": [
+                    32,
+                    24,
+                    61,
+                    196
+                  ]
+                }
+              ]
+            }
+          },
+          "values": [
+            [
+              "Outside_Loop_shape"
+            ]
+          ]
+        },
+        {
+          "label": "R - Regent's Express",
+          "description": "R - Regent's Express",
+          "symbol": {
+            "type": "CIMSymbolReference",
+            "symbol": {
+              "type": "CIMLineSymbol",
+              "symbolLayers": [
+                {
+                  "type": "CIMVectorMarker",
+                  "enable": true,
+                  "anchorPoint": {
+                    "x": 2.5231463927420027E-06,
+                    "y": -2.6581302711292664E-06
+                  },
+                  "anchorPointUnits": "Relative",
+                  "dominantSizeAxis3D": "Y",
+                  "size": 7.747,
+                  "billboardMode3D": "FaceNearPlane",
+                  "markerPlacement": {
+                    "type": "CIMMarkerPlacementAlongLineSameSize",
+                    "placePerPart": true,
+                    "angleToLine": true,
+                    "endings": "WithFullGap",
+                    "placementTemplate": [
+                      39.84171428571429
+                    ]
+                  },
+                  "frame": {
+                    "xmin": 0,
+                    "ymin": 0,
+                    "xmax": 17,
+                    "ymax": 17
+                  },
+                  "markerGraphics": [
+                    {
+                      "type": "CIMMarkerGraphic",
+                      "geometry": {
+                        "rings": [
+                          [
+                            [
+                              17,
+                              8.48
+                            ],
+                            [
+                              0.14,
+                              16.44
+                            ],
+                            [
+                              3.57,
+                              9.58
+                            ],
+                            [
+                              3.57,
+                              7.4
+                            ],
+                            [
+                              0,
+                              0.56
+                            ],
+                            [
+                              17,
+                              8.48
+                            ]
+                          ]
+                        ]
+                      },
+                      "symbol": {
+                        "type": "CIMPolygonSymbol",
+                        "symbolLayers": [
+                          {
+                            "type": "CIMSolidFill",
+                            "enable": true,
+                            "color": [
+                              75,
+                              102,
+                              39,
+                              255
+                            ]
+                          }
+                        ],
+                        "angleAlignment": "Map"
+                      }
+                    }
+                  ],
+                  "scaleSymbolsProportionally": true,
+                  "respectFrame": true,
+                  "clippingPath": {
+                    "type": "CIMClippingPath",
+                    "clippingType": "Intersect",
+                    "path": {
+                      "rings": [
+                        [
+                          [
+                            0,
+                            0
+                          ],
+                          [
+                            17,
+                            0
+                          ],
+                          [
+                            17,
+                            17
+                          ],
+                          [
+                            0,
+                            17
+                          ],
+                          [
+                            0,
+                            0
+                          ]
+                        ]
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "CIMSolidStroke",
+                  "enable": true,
+                  "capStyle": "Butt",
+                  "joinStyle": "Round",
+                  "lineStyle3D": "Strip",
+                  "miterLimit": 10,
+                  "width": 4.447,
+                  "height3D": 1,
+                  "anchor3D": "Center",
+                  "color": [
+                    110,
+                    150,
+                    59,
+                    255
+                  ]
+                }
+              ]
+            }
+          },
+          "values": [
+            [
+              "Regents_Express_shape"
+            ]
+          ]
+        },
+        {
+          "label": "SIO - Scripps Institute of Oceanography",
+          "description": "SIO - Scripps Institute of Oceanography",
+          "symbol": {
+            "type": "CIMSymbolReference",
+            "symbol": {
+              "type": "CIMLineSymbol",
+              "symbolLayers": [
+                {
+                  "type": "CIMVectorMarker",
+                  "enable": true,
+                  "anchorPoint": {
+                    "x": 2.5231463927420027E-06,
+                    "y": -2.6581302711292664E-06
+                  },
+                  "anchorPointUnits": "Relative",
+                  "dominantSizeAxis3D": "Y",
+                  "size": 9.248,
+                  "billboardMode3D": "FaceNearPlane",
+                  "markerPlacement": {
+                    "type": "CIMMarkerPlacementAlongLineSameSize",
+                    "placePerPart": true,
+                    "angleToLine": true,
+                    "endings": "WithFullGap",
+                    "placementTemplate": [
+                      47.56114285714286
+                    ]
+                  },
+                  "frame": {
+                    "xmin": 0,
+                    "ymin": 0,
+                    "xmax": 17,
+                    "ymax": 17
+                  },
+                  "markerGraphics": [
+                    {
+                      "type": "CIMMarkerGraphic",
+                      "geometry": {
+                        "rings": [
+                          [
+                            [
+                              17,
+                              8.48
+                            ],
+                            [
+                              0.14,
+                              16.44
+                            ],
+                            [
+                              3.57,
+                              9.58
+                            ],
+                            [
+                              3.57,
+                              7.4
+                            ],
+                            [
+                              0,
+                              0.56
+                            ],
+                            [
+                              17,
+                              8.48
+                            ]
+                          ]
+                        ]
+                      },
+                      "symbol": {
+                        "type": "CIMPolygonSymbol",
+                        "symbolLayers": [
+                          {
+                            "type": "CIMSolidFill",
+                            "enable": true,
+                            "color": [
+                              108,
+                              125,
+                              158,
+                              255
+                            ]
+                          }
+                        ],
+                        "angleAlignment": "Map"
+                      }
+                    }
+                  ],
+                  "scaleSymbolsProportionally": true,
+                  "respectFrame": true,
+                  "clippingPath": {
+                    "type": "CIMClippingPath",
+                    "clippingType": "Intersect",
+                    "path": {
+                      "rings": [
+                        [
+                          [
+                            0,
+                            0
+                          ],
+                          [
+                            17,
+                            0
+                          ],
+                          [
+                            17,
+                            17
+                          ],
+                          [
+                            0,
+                            17
+                          ],
+                          [
+                            0,
+                            0
+                          ]
+                        ]
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "CIMSolidStroke",
+                  "enable": true,
+                  "capStyle": "Butt",
+                  "joinStyle": "Round",
+                  "lineStyle3D": "Strip",
+                  "miterLimit": 10,
+                  "width": 3.697,
+                  "height3D": 1,
+                  "anchor3D": "Center",
+                  "color": [
+                    144,
+                    167,
+                    211,
+                    255
+                  ]
+                }
+              ]
+            }
+          },
+          "values": [
+            [
+              "SIO_shape"
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "uniqueValueInfos": [
+    {
+      "symbol": {
+        "type": "CIMSymbolReference",
+        "symbol": {
+          "type": "CIMLineSymbol",
+          "symbolLayers": [
+            {
+              "type": "CIMVectorMarker",
+              "enable": true,
+              "anchorPoint": {
+                "x": 2.5231463927420027E-06,
+                "y": -2.6581302711292664E-06
+              },
+              "anchorPointUnits": "Relative",
+              "dominantSizeAxis3D": "Y",
+              "size": 9.248,
+              "billboardMode3D": "FaceNearPlane",
+              "markerPlacement": {
+                "type": "CIMMarkerPlacementAlongLineSameSize",
+                "placePerPart": true,
+                "angleToLine": true,
+                "endings": "WithFullGap",
+                "placementTemplate": [
+                  47.56114285714285
+                ]
+              },
+              "frame": {
+                "xmin": 0,
+                "ymin": 0,
+                "xmax": 17,
+                "ymax": 17
+              },
+              "markerGraphics": [
+                {
+                  "type": "CIMMarkerGraphic",
+                  "geometry": {
+                    "rings": [
+                      [
+                        [
+                          17,
+                          8.48
+                        ],
+                        [
+                          0.14,
+                          16.44
+                        ],
+                        [
+                          3.57,
+                          9.58
+                        ],
+                        [
+                          3.57,
+                          7.4
+                        ],
+                        [
+                          0,
+                          0.56
+                        ],
+                        [
+                          17,
+                          8.48
+                        ]
+                      ]
+                    ]
+                  },
+                  "symbol": {
+                    "type": "CIMPolygonSymbol",
+                    "symbolLayers": [
+                      {
+                        "type": "CIMSolidFill",
+                        "enable": true,
+                        "color": [
+                          161,
+                          122,
+                          45,
+                          255
+                        ]
+                      }
+                    ],
+                    "angleAlignment": "Map"
+                  }
+                }
+              ],
+              "scaleSymbolsProportionally": true,
+              "respectFrame": true,
+              "clippingPath": {
+                "type": "CIMClippingPath",
+                "clippingType": "Intersect",
+                "path": {
+                  "rings": [
+                    [
+                      [
+                        0,
+                        0
+                      ],
+                      [
+                        17,
+                        0
+                      ],
+                      [
+                        17,
+                        17
+                      ],
+                      [
+                        0,
+                        17
+                      ],
+                      [
+                        0,
+                        0
+                      ]
+                    ]
+                  ]
+                }
+              }
+            },
+            {
+              "type": "CIMSolidStroke",
+              "enable": true,
+              "capStyle": "Butt",
+              "joinStyle": "Round",
+              "lineStyle3D": "Strip",
+              "miterLimit": 10,
+              "width": 3.697,
+              "height3D": 1,
+              "anchor3D": "Center",
+              "color": [
+                192,
+                147,
+                56,
+                255
+              ]
+            }
+          ]
+        }
+      },
+      "value": "Grocery-Convoy_shape",
+      "label": "GC - Grocery Shuttle Convoy",
+      "description": "GC - Grocery Shuttle Convoy"
+    },
+    {
+      "symbol": {
+        "type": "CIMSymbolReference",
+        "symbol": {
+          "type": "CIMLineSymbol",
+          "symbolLayers": [
+            {
+              "type": "CIMVectorMarker",
+              "enable": true,
+              "anchorPoint": {
+                "x": 2.5231463927420027E-06,
+                "y": -2.6581302711292664E-06
+              },
+              "anchorPointUnits": "Relative",
+              "dominantSizeAxis3D": "Y",
+              "size": 9.248,
+              "billboardMode3D": "FaceNearPlane",
+              "markerPlacement": {
+                "type": "CIMMarkerPlacementAlongLineSameSize",
+                "placePerPart": true,
+                "angleToLine": true,
+                "endings": "WithFullGap",
+                "placementTemplate": [
+                  47.561142857142855
+                ]
+              },
+              "frame": {
+                "xmin": 0,
+                "ymin": 0,
+                "xmax": 17,
+                "ymax": 17
+              },
+              "markerGraphics": [
+                {
+                  "type": "CIMMarkerGraphic",
+                  "geometry": {
+                    "rings": [
+                      [
+                        [
+                          17,
+                          8.48
+                        ],
+                        [
+                          0.14,
+                          16.44
+                        ],
+                        [
+                          3.57,
+                          9.58
+                        ],
+                        [
+                          3.57,
+                          7.4
+                        ],
+                        [
+                          0,
+                          0.56
+                        ],
+                        [
+                          17,
+                          8.48
+                        ]
+                      ]
+                    ]
+                  },
+                  "symbol": {
+                    "type": "CIMPolygonSymbol",
+                    "symbolLayers": [
+                      {
+                        "type": "CIMSolidFill",
+                        "enable": true,
+                        "color": [
+                          196,
+                          157,
+                          2,
+                          255
+                        ]
+                      }
+                    ],
+                    "angleAlignment": "Map"
+                  }
+                }
+              ],
+              "scaleSymbolsProportionally": true,
+              "respectFrame": true,
+              "clippingPath": {
+                "type": "CIMClippingPath",
+                "clippingType": "Intersect",
+                "path": {
+                  "rings": [
+                    [
+                      [
+                        0,
+                        0
+                      ],
+                      [
+                        17,
+                        0
+                      ],
+                      [
+                        17,
+                        17
+                      ],
+                      [
+                        0,
+                        17
+                      ],
+                      [
+                        0,
+                        0
+                      ]
+                    ]
+                  ]
+                }
+              }
+            },
+            {
+              "type": "CIMSolidStroke",
+              "enable": true,
+              "capStyle": "Butt",
+              "joinStyle": "Round",
+              "lineStyle3D": "Strip",
+              "miterLimit": 10,
+              "width": 3.697,
+              "height3D": 1,
+              "anchor3D": "Center",
+              "color": [
+                255,
+                205,
+                0,
+                255
+              ]
+            }
+          ]
+        }
+      },
+      "value": "Inside_Loop_shape",
+      "label": "IL - Inside Loop",
+      "description": "IL - Inside Loop"
+    },
+    {
+      "symbol": {
+        "type": "CIMSymbolReference",
+        "symbol": {
+          "type": "CIMLineSymbol",
+          "symbolLayers": [
+            {
+              "type": "CIMVectorMarker",
+              "enable": true,
+              "name": "New_c7b314f2-cde0-4243-b725-0ee6ead86a79",
+              "anchorPoint": {
+                "x": 2.5231463927420027E-06,
+                "y": -2.6581302711292664E-06
+              },
+              "anchorPointUnits": "Relative",
+              "dominantSizeAxis3D": "Y",
+              "size": 7.747,
+              "billboardMode3D": "FaceNearPlane",
+              "markerPlacement": {
+                "type": "CIMMarkerPlacementAlongLineSameSize",
+                "placePerPart": true,
+                "angleToLine": true,
+                "endings": "WithFullGap",
+                "placementTemplate": [
+                  39.84171428571429
+                ]
+              },
+              "frame": {
+                "xmin": 0,
+                "ymin": 0,
+                "xmax": 17,
+                "ymax": 17
+              },
+              "markerGraphics": [
+                {
+                  "type": "CIMMarkerGraphic",
+                  "geometry": {
+                    "rings": [
+                      [
+                        [
+                          17,
+                          8.48
+                        ],
+                        [
+                          0.14,
+                          16.44
+                        ],
+                        [
+                          3.57,
+                          9.58
+                        ],
+                        [
+                          3.57,
+                          7.4
+                        ],
+                        [
+                          0,
+                          0.56
+                        ],
+                        [
+                          17,
+                          8.48
+                        ]
+                      ]
+                    ]
+                  },
+                  "symbol": {
+                    "type": "CIMPolygonSymbol",
+                    "symbolLayers": [
+                      {
+                        "type": "CIMSolidFill",
+                        "enable": true,
+                        "color": [
+                          181,
+                          101,
+                          4,
+                          204
+                        ]
+                      }
+                    ],
+                    "angleAlignment": "Map"
+                  }
+                }
+              ],
+              "scaleSymbolsProportionally": true,
+              "respectFrame": true,
+              "clippingPath": {
+                "type": "CIMClippingPath",
+                "clippingType": "Intersect",
+                "path": {
+                  "rings": [
+                    [
+                      [
+                        0,
+                        0
+                      ],
+                      [
+                        17,
+                        0
+                      ],
+                      [
+                        17,
+                        17
+                      ],
+                      [
+                        0,
+                        17
+                      ],
+                      [
+                        0,
+                        0
+                      ]
+                    ]
+                  ]
+                }
+              }
+            },
+            {
+              "type": "CIMSolidStroke",
+              "enable": true,
+              "capStyle": "Butt",
+              "joinStyle": "Round",
+              "lineStyle3D": "Strip",
+              "miterLimit": 10,
+              "width": 3.697,
+              "height3D": 1,
+              "anchor3D": "Center",
+              "color": [
+                252,
+                137,
+                0,
+                255
+              ]
+            }
+          ]
+        }
+      },
+      "value": "Mesa Loop",
+      "label": "ML - Mesa Loop"
+    },
+    {
+      "symbol": {
+        "type": "CIMSymbolReference",
+        "symbol": {
+          "type": "CIMLineSymbol",
+          "symbolLayers": [
+            {
+              "type": "CIMVectorMarker",
+              "enable": true,
+              "anchorPoint": {
+                "x": 2.5231463927420027E-06,
+                "y": -2.6581302711292664E-06
+              },
+              "anchorPointUnits": "Relative",
+              "dominantSizeAxis3D": "Y",
+              "size": 9.248,
+              "billboardMode3D": "FaceNearPlane",
+              "markerPlacement": {
+                "type": "CIMMarkerPlacementAlongLineSameSize",
+                "placePerPart": true,
+                "angleToLine": true,
+                "endings": "WithFullGap",
+                "placementTemplate": [
+                  47.56114285714286
+                ]
+              },
+              "frame": {
+                "xmin": 0,
+                "ymin": 0,
+                "xmax": 17,
+                "ymax": 17
+              },
+              "markerGraphics": [
+                {
+                  "type": "CIMMarkerGraphic",
+                  "geometry": {
+                    "rings": [
+                      [
+                        [
+                          17,
+                          8.48
+                        ],
+                        [
+                          0.14,
+                          16.44
+                        ],
+                        [
+                          3.57,
+                          9.58
+                        ],
+                        [
+                          3.57,
+                          7.4
+                        ],
+                        [
+                          0,
+                          0.56
+                        ],
+                        [
+                          17,
+                          8.48
+                        ]
+                      ]
+                    ]
+                  },
+                  "symbol": {
+                    "type": "CIMPolygonSymbol",
+                    "symbolLayers": [
+                      {
+                        "type": "CIMSolidFill",
+                        "enable": true,
+                        "color": [
+                          22,
+                          17,
+                          43,
+                          255
+                        ]
+                      }
+                    ],
+                    "angleAlignment": "Map"
+                  }
+                }
+              ],
+              "scaleSymbolsProportionally": true,
+              "respectFrame": true,
+              "clippingPath": {
+                "type": "CIMClippingPath",
+                "clippingType": "Intersect",
+                "path": {
+                  "rings": [
+                    [
+                      [
+                        0,
+                        0
+                      ],
+                      [
+                        17,
+                        0
+                      ],
+                      [
+                        17,
+                        17
+                      ],
+                      [
+                        0,
+                        17
+                      ],
+                      [
+                        0,
+                        0
+                      ]
+                    ]
+                  ]
+                }
+              }
+            },
+            {
+              "type": "CIMSolidStroke",
+              "enable": true,
+              "capStyle": "Butt",
+              "joinStyle": "Round",
+              "lineStyle3D": "Strip",
+              "miterLimit": 10,
+              "width": 3.697,
+              "height3D": 1,
+              "anchor3D": "Center",
+              "color": [
+                32,
+                24,
+                61,
+                196
+              ]
+            }
+          ]
+        }
+      },
+      "value": "Outside_Loop_shape",
+      "label": "OL - Outside Loop",
+      "description": "OL - Outside Loop"
+    },
+    {
+      "symbol": {
+        "type": "CIMSymbolReference",
+        "symbol": {
+          "type": "CIMLineSymbol",
+          "symbolLayers": [
+            {
+              "type": "CIMVectorMarker",
+              "enable": true,
+              "anchorPoint": {
+                "x": 2.5231463927420027E-06,
+                "y": -2.6581302711292664E-06
+              },
+              "anchorPointUnits": "Relative",
+              "dominantSizeAxis3D": "Y",
+              "size": 7.747,
+              "billboardMode3D": "FaceNearPlane",
+              "markerPlacement": {
+                "type": "CIMMarkerPlacementAlongLineSameSize",
+                "placePerPart": true,
+                "angleToLine": true,
+                "endings": "WithFullGap",
+                "placementTemplate": [
+                  39.84171428571429
+                ]
+              },
+              "frame": {
+                "xmin": 0,
+                "ymin": 0,
+                "xmax": 17,
+                "ymax": 17
+              },
+              "markerGraphics": [
+                {
+                  "type": "CIMMarkerGraphic",
+                  "geometry": {
+                    "rings": [
+                      [
+                        [
+                          17,
+                          8.48
+                        ],
+                        [
+                          0.14,
+                          16.44
+                        ],
+                        [
+                          3.57,
+                          9.58
+                        ],
+                        [
+                          3.57,
+                          7.4
+                        ],
+                        [
+                          0,
+                          0.56
+                        ],
+                        [
+                          17,
+                          8.48
+                        ]
+                      ]
+                    ]
+                  },
+                  "symbol": {
+                    "type": "CIMPolygonSymbol",
+                    "symbolLayers": [
+                      {
+                        "type": "CIMSolidFill",
+                        "enable": true,
+                        "color": [
+                          75,
+                          102,
+                          39,
+                          255
+                        ]
+                      }
+                    ],
+                    "angleAlignment": "Map"
+                  }
+                }
+              ],
+              "scaleSymbolsProportionally": true,
+              "respectFrame": true,
+              "clippingPath": {
+                "type": "CIMClippingPath",
+                "clippingType": "Intersect",
+                "path": {
+                  "rings": [
+                    [
+                      [
+                        0,
+                        0
+                      ],
+                      [
+                        17,
+                        0
+                      ],
+                      [
+                        17,
+                        17
+                      ],
+                      [
+                        0,
+                        17
+                      ],
+                      [
+                        0,
+                        0
+                      ]
+                    ]
+                  ]
+                }
+              }
+            },
+            {
+              "type": "CIMSolidStroke",
+              "enable": true,
+              "capStyle": "Butt",
+              "joinStyle": "Round",
+              "lineStyle3D": "Strip",
+              "miterLimit": 10,
+              "width": 4.447,
+              "height3D": 1,
+              "anchor3D": "Center",
+              "color": [
+                110,
+                150,
+                59,
+                255
+              ]
+            }
+          ]
+        }
+      },
+      "value": "Regents_Express_shape",
+      "label": "R - Regent's Express",
+      "description": "R - Regent's Express"
+    },
+    {
+      "symbol": {
+        "type": "CIMSymbolReference",
+        "symbol": {
+          "type": "CIMLineSymbol",
+          "symbolLayers": [
+            {
+              "type": "CIMVectorMarker",
+              "enable": true,
+              "anchorPoint": {
+                "x": 2.5231463927420027E-06,
+                "y": -2.6581302711292664E-06
+              },
+              "anchorPointUnits": "Relative",
+              "dominantSizeAxis3D": "Y",
+              "size": 9.248,
+              "billboardMode3D": "FaceNearPlane",
+              "markerPlacement": {
+                "type": "CIMMarkerPlacementAlongLineSameSize",
+                "placePerPart": true,
+                "angleToLine": true,
+                "endings": "WithFullGap",
+                "placementTemplate": [
+                  47.56114285714286
+                ]
+              },
+              "frame": {
+                "xmin": 0,
+                "ymin": 0,
+                "xmax": 17,
+                "ymax": 17
+              },
+              "markerGraphics": [
+                {
+                  "type": "CIMMarkerGraphic",
+                  "geometry": {
+                    "rings": [
+                      [
+                        [
+                          17,
+                          8.48
+                        ],
+                        [
+                          0.14,
+                          16.44
+                        ],
+                        [
+                          3.57,
+                          9.58
+                        ],
+                        [
+                          3.57,
+                          7.4
+                        ],
+                        [
+                          0,
+                          0.56
+                        ],
+                        [
+                          17,
+                          8.48
+                        ]
+                      ]
+                    ]
+                  },
+                  "symbol": {
+                    "type": "CIMPolygonSymbol",
+                    "symbolLayers": [
+                      {
+                        "type": "CIMSolidFill",
+                        "enable": true,
+                        "color": [
+                          108,
+                          125,
+                          158,
+                          255
+                        ]
+                      }
+                    ],
+                    "angleAlignment": "Map"
+                  }
+                }
+              ],
+              "scaleSymbolsProportionally": true,
+              "respectFrame": true,
+              "clippingPath": {
+                "type": "CIMClippingPath",
+                "clippingType": "Intersect",
+                "path": {
+                  "rings": [
+                    [
+                      [
+                        0,
+                        0
+                      ],
+                      [
+                        17,
+                        0
+                      ],
+                      [
+                        17,
+                        17
+                      ],
+                      [
+                        0,
+                        17
+                      ],
+                      [
+                        0,
+                        0
+                      ]
+                    ]
+                  ]
+                }
+              }
+            },
+            {
+              "type": "CIMSolidStroke",
+              "enable": true,
+              "capStyle": "Butt",
+              "joinStyle": "Round",
+              "lineStyle3D": "Strip",
+              "miterLimit": 10,
+              "width": 3.697,
+              "height3D": 1,
+              "anchor3D": "Center",
+              "color": [
+                144,
+                167,
+                211,
+                255
+              ]
+            }
+          ]
+        }
+      },
+      "value": "SIO_shape",
+      "label": "SIO - Scripps Institute of Oceanography",
+      "description": "SIO - Scripps Institute of Oceanography"
+    }
+  ],
+  "fieldDelimiter": ","
+}

@@ -1,3 +1,4 @@
+import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/ui/common/app_snack_bar.dart';
 import 'package:campus_mobile_experimental/core/models/news.dart';
 import 'package:campus_mobile_experimental/ui/common/container_view.dart';
@@ -13,6 +14,7 @@ class NewsDetailView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ContainerView(
+      title: RouteTitles.TITLE_MAP[RoutePaths.NEWS_DETAIL_VIEW],
       child: ListView(
         children: [
           Builder(
@@ -69,7 +71,7 @@ class NewsDetailView extends StatelessWidget {
                 : Container(),
           ),
           Container(
-            padding: const EdgeInsets.only(left: 15, top: 20, right: 248, bottom: 20),
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
             child: data.link.isNotEmpty ? ContinueReadingButton(link: data.link) : Container(),
           ),
         ],
@@ -187,14 +189,15 @@ class ContinueReadingButton extends StatelessWidget {
           AppSnackBar.show(context, 'Could not open.');
         }
       },
-      child: FittedBox(
-        child: Row(
-          children: [
-            Text('FULL STORY', style: TextStyle(fontSize: 18, color: lightPrimaryColor)),
-            const SizedBox(width: 4),
-            Icon(Icons.open_in_new, size: 18, color: lightPrimaryColor),
-          ],
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text('FULL STORY', style: TextStyle(fontSize: 18, color: lightPrimaryColor)),
+          ),
+          const SizedBox(width: 4),
+          Icon(Icons.open_in_new, size: 18, color: lightPrimaryColor),
+        ],
       ),
     );
   }

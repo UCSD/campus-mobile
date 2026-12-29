@@ -10,7 +10,9 @@ import Firebase
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     // Use Firebase library to configure APIs
+    NSLog("[launch] Native plugin registration starting")
     GeneratedPluginRegistrant.register(with: self)
+    NSLog("[launch] Native plugin registration finished")
     GMSServices.provideAPIKey("AIzaSyAwHFV7LL99A-PXa7J1k7H1MhT4_RUgZtk")
     if #available(iOS 10.0, *) {
       // For iOS 10 display notification (sent via APNS)
@@ -27,6 +29,9 @@ import Firebase
     }
 
     application.registerForRemoteNotifications()
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    NSLog("[launch] Flutter delegate launch starting")
+    let launched = super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    NSLog("[launch] Flutter delegate launch finished")
+    return launched
   }
 }

@@ -21,7 +21,7 @@ class EventTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Show loading indicator while data is loading
-    if (Provider.of<EventsDataProvider>(context).isLoading) {
+    if (Provider.of<EventsDataProvider>(context).isLoading && !Provider.of<EventsDataProvider>(context).hasData) {
       return Center(child: CircularProgressIndicator(color: Theme.of(context).colorScheme.secondary));
     }
     return _buildEventTile(context);
@@ -137,6 +137,14 @@ Widget _eventImageLoader(String? url) {
                       ? loadingProgress.cumulativeBytesLoaded / loadingProgress.expectedTotalBytes!
                       : null,
                 ),
+              );
+            },
+            errorBuilder: (context, error, stackTrace) {
+              return Image.asset(
+                'assets/images/UCSDMobile_sharp.png',
+                height: 150,
+                width: EventTile.TILE_WIDTH,
+                fit: BoxFit.cover,
               );
             },
             height: 150,

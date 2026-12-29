@@ -1,9 +1,6 @@
-import 'dart:async';
 import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/notifications.dart';
-import 'package:campus_mobile_experimental/core/providers/bottom_nav.dart';
-import 'package:campus_mobile_experimental/core/providers/map.dart';
 import 'package:campus_mobile_experimental/core/providers/messages.dart';
 import 'package:campus_mobile_experimental/core/providers/notifications_freefood.dart';
 import 'package:campus_mobile_experimental/ui/notifications/notifications_freefood.dart';
@@ -12,7 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:app_links/app_links.dart';
 import 'package:campus_mobile_experimental/ui/navigator/bottom.dart';
 
 // TODO: make this not global. Probably put into Widget as stateful variable... - December 2025
@@ -29,6 +25,7 @@ class _NotificationsListViewState extends State<NotificationsListView> {
     super.initState();
     hideListView = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       Provider.of<MessagesDataProvider>(
         context,
         listen: false,
@@ -41,7 +38,6 @@ class _NotificationsListViewState extends State<NotificationsListView> {
 
   @override
   Widget build(BuildContext context) {
-    initUniLinks(context);
     return Offstage(
       offstage: hideListView,
       child: RefreshIndicator(
@@ -58,32 +54,18 @@ class _NotificationsListViewState extends State<NotificationsListView> {
     final messagesProvider = Provider.of<MessagesDataProvider>(context);
     final messages = messagesProvider.messages;
 
-    // TODO: fix this logic up - December 2025
-    Widget Function(BuildContext context, int index)? itemBuilder;
-    var itemCount = 0;
-    if (messages.isEmpty) {
-      if (messagesProvider.error == null) {
-        if (messagesProvider.isLoading) {
-          // empty notifications view until they load in
-        } else {
-          itemBuilder = (BuildContext context, int index) => _buildNoMessagesText();
-          itemCount = 1;
-        }
-      } else {
-        itemBuilder = (BuildContext context, int index) => _buildErrorText();
-        itemCount = 1;
-      }
-    }
-    if (itemCount == 0) {
-      itemBuilder = (BuildContext context, int index) => _buildMessage(context, messages[index]);
-      itemCount = messages.length;
-    }
+    final bool loading = messagesProvider.isLoading && messagesProvider.error == null;
+    final itemCount = messages.isEmpty ? 1 : messages.length + (loading ? 1 : 0);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0),
       child: ListView.separated(
         padding: EdgeInsets.only(top: 8),
         physics: AlwaysScrollableScrollPhysics(),
-        itemBuilder: itemBuilder!,
+        itemBuilder: (context, index) {
+          if (index < messages.length) return _buildMessage(context, messages[index]);
+          if (loading) return _buildLoading(context, more: messages.isNotEmpty);
+          return messagesProvider.error == null ? _buildNoMessagesText() : _buildErrorText();
+        },
         controller: Provider.of<MessagesDataProvider>(context, listen: false).notificationScrollController,
         itemCount: itemCount,
         separatorBuilder: (BuildContext context, int index) => Divider(
@@ -93,10 +75,29 @@ class _NotificationsListViewState extends State<NotificationsListView> {
     );
   }
 
+  Widget _buildLoading(BuildContext context, {required bool more}) {
+    final label = more ? 'Loading more notifications...' : 'Loading notifications...';
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 32,
+            height: 32,
+            child: CircularProgressIndicator(color: Theme.of(context).colorScheme.secondary, semanticsLabel: label),
+          ),
+          const SizedBox(height: 12),
+          Text(label, textAlign: TextAlign.center),
+        ],
+      ),
+    );
+  }
+
   static Widget _buildErrorText() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
-      children: <Widget>[Text(NotificationsConstants.STATUS_FETCH_PROBLEM)],
+      children: <Widget>[Flexible(child: Text(NotificationsConstants.STATUS_FETCH_PROBLEM))],
     );
   }
 
@@ -105,36 +106,6 @@ class _NotificationsListViewState extends State<NotificationsListView> {
       mainAxisAlignment: MainAxisAlignment.center,
       children: <Widget>[Flexible(child: Text(NotificationsConstants.STATUS_NO_MESSAGES))],
     );
-  }
-
-  Future<Null> initUniLinks(BuildContext context) async {
-    final appLinks = AppLinks();
-    StreamSubscription? _sub;
-
-    Uri? initialUri = await appLinks.getInitialAppLink();
-    String? initialLink = initialUri?.toString();
-    final bool hasInitialLink = initialLink != null;
-    final bool isSearchMapLink = hasInitialLink && initialLink.contains("deeplinking.searchmap");
-    if (hasInitialLink && isSearchMapLink) {
-      var uri = Uri.dataFromString(initialLink);
-      var query = uri.queryParameters['query']!;
-      Provider.of<MapsDataProvider>(context, listen: false).searchBarController.text = query;
-      Provider.of<MapsDataProvider>(context, listen: false).fetchLocations();
-      Provider.of<BottomNavigationBarProvider>(context, listen: false).currentIndex = NavigatorConstants.MAP_TAB;
-    }
-
-    _sub = appLinks.uriLinkStream.listen((Uri? uri) async {
-      String? link = uri?.toString();
-      final bool hasLink = link != null;
-      final bool isSearchMapLink = hasLink && link.contains("deeplinking.searchmap");
-      if (hasLink && isSearchMapLink) {
-        var query = uri!.queryParameters['query']!;
-        Provider.of<MapsDataProvider>(context, listen: false).searchBarController.text = query;
-        Provider.of<MapsDataProvider>(context, listen: false).fetchLocations();
-        Provider.of<BottomNavigationBarProvider>(context, listen: false).currentIndex = NavigatorConstants.MAP_TAB;
-        _sub?.cancel();
-      }
-    });
   }
 
   Widget _buildMessage(BuildContext context, MessageElement data) {

@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:campus_mobile_experimental/ui/common/app_snack_bar.dart';
 
 class ChatComposer extends StatefulWidget {
   const ChatComposer({super.key, required this.onSubmitted, required this.enabled, required this.isSending});
 
-  final Future<void> Function(String message) onSubmitted;
+  final Future<bool> Function(String message) onSubmitted;
   final bool enabled;
   final bool isSending;
 
@@ -14,6 +15,7 @@ class ChatComposer extends StatefulWidget {
 
 class _ChatComposerState extends State<ChatComposer> {
   final TextEditingController _controller = TextEditingController();
+  bool _submitting = false;
 
   @override
   void dispose() {
@@ -23,7 +25,7 @@ class _ChatComposerState extends State<ChatComposer> {
 
   @override
   Widget build(BuildContext context) {
-    final bool canSend = widget.enabled && !widget.isSending;
+    final bool canSend = widget.enabled && !widget.isSending && !_submitting;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
@@ -58,6 +60,7 @@ class _ChatComposerState extends State<ChatComposer> {
           suffixIcon: Padding(
             padding: const EdgeInsets.only(right: 8),
             child: IconButton(
+              tooltip: 'Send message',
               onPressed: canSend ? _submit : null,
               icon: Opacity(
                 opacity: canSend ? 1 : 0.45,
@@ -75,11 +78,20 @@ class _ChatComposerState extends State<ChatComposer> {
   }
 
   Future<void> _submit() async {
-    final String message = _controller.text.trim();
+    if (!widget.enabled || widget.isSending || _submitting) return;
+    final draft = _controller.text;
+    final String message = draft.trim();
     if (message.isEmpty) return;
 
-    _controller.clear();
-    await widget.onSubmitted(message);
+    setState(() => _submitting = true);
+    try {
+      final accepted = await widget.onSubmitted(message);
+      if (mounted && accepted && _controller.text == draft) _controller.clear();
+    } catch (_) {
+      if (mounted) AppSnackBar.show(context, 'Could not send message. Please try again.');
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
   static const OutlineInputBorder _BORDER = OutlineInputBorder(

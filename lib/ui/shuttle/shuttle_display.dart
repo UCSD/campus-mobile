@@ -18,9 +18,10 @@ class ShuttleDisplay extends StatelessWidget {
     if (arrivingShuttles == null) {
       return Container(
         width: double.infinity,
-        height: 200.0,
+        constraints: const BoxConstraints(minHeight: cardContentMinHeight),
+        padding: const EdgeInsets.symmetric(vertical: 24.0),
         child: Center(
-          child: Container(
+          child: SizedBox(
             height: 32,
             width: 32,
             child: CircularProgressIndicator(color: Theme.of(context).colorScheme.secondary),
@@ -29,6 +30,7 @@ class ShuttleDisplay extends StatelessWidget {
       );
     } else {
       return Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           buildCircleStopRow(context),
           SizedBox(height: 16),
@@ -118,6 +120,7 @@ class ShuttleDisplay extends StatelessWidget {
       );
     } else {
       return Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.start,
@@ -195,7 +198,7 @@ class ShuttleDisplay extends StatelessWidget {
       arrivalsToRender.add(buildArrivalTime(context, arrivingShuttles![index]));
       if (index != count) arrivalsToRender.add(Divider());
     }
-    return Column(children: arrivalsToRender);
+    return Column(mainAxisSize: MainAxisSize.min, children: arrivalsToRender);
   }
 
   Widget buildArrivalTime(BuildContext context, ArrivingShuttle shuttle) {
