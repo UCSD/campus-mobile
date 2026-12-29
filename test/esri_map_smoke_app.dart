@@ -114,6 +114,9 @@ Future<String> _inspect(String? command) async {
           {
             'name': layer.name,
             'renderer': layer.renderer.runtimeType.toString(),
+            'rendererJson': layer.renderer?.toJson(),
+            'definitionExpression': layer.definitionExpression,
+            'viewStatus': controller.getLayerViewState(layer)?.status.map((status) => status.name).toList(),
             'advancedSymbols': (layer.featureTable is ArcGISFeatureTable)
                 ? (layer.featureTable as ArcGISFeatureTable).useAdvancedSymbology
                 : null,

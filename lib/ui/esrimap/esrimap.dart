@@ -29,6 +29,7 @@ import 'package:campus_mobile_experimental/core/services/esri_map_services/esrim
 import 'package:campus_mobile_experimental/core/utils/esri_map_feature_flags.dart';
 import 'package:campus_mobile_experimental/core/utils/launch_diagnostics.dart';
 import 'package:campus_mobile_experimental/core/utils/esri_map_selection.dart';
+import 'package:campus_mobile_experimental/core/utils/esri_transit_symbols.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_ai_search_sheet.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_category_list_panel.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_campus_points_panel.dart';
@@ -2493,7 +2494,7 @@ class _EsriMapState extends State<_EsriMapScreen>
               String name = info.name.trim();
               if (name.isEmpty) continue;
               name = name.replaceAll('Institute of', 'Institution of');
-              uniqueInfosMap[name] = info;
+              uniqueInfosMap.putIfAbsent(name, () => info);
               routeLayers.putIfAbsent(name, () => []).add(content);
             }
           } catch (e) {
@@ -2600,7 +2601,7 @@ class _EsriMapState extends State<_EsriMapScreen>
       final portalUrl = _config?.portals[entry.portalKey!];
       if (portalUrl != null) {
         final portalItem = PortalItem.withPortalAndItemId(portal: Portal(Uri.parse(portalUrl)), itemId: entry.itemId!);
-        return await buildOwnedPortalLayers<Layer>(
+        final layers = await buildOwnedPortalLayers<Layer>(
           shouldContinue: () => _canRunMapWork && optionalEpoch == _optionalResourceEpoch,
           portalItem: portalItem,
           isWebMap: (item) => (item as PortalItem).type == PortalItemType.webMap,
@@ -2609,25 +2610,40 @@ class _EsriMapState extends State<_EsriMapScreen>
             final map = resource as ArcGISMap;
             final layers = map.operationalLayers.toList();
             map.operationalLayers.clear();
-            return layers.map((layer) {
-              if (key != 'tritonTransit' || layer is! FeatureLayer || layer.featureTable is! ServiceFeatureTable) {
-                return layer;
-              }
-              final uri = (layer.featureTable as ServiceFeatureTable).uri;
-              if (uri == null) return layer;
-              // Portal overrides retain advanced symbols that can crash the
-              // native renderer. Load the same services with their web symbols.
-              final table = ServiceFeatureTable.withUri(uri)..useAdvancedSymbology = false;
-              return FeatureLayer.withFeatureTable(table)
-                ..name = layer.name
-                ..definitionExpression = layer.definitionExpression
-                ..minScale = layer.minScale
-                ..maxScale = layer.maxScale
-                ..opacity = layer.opacity;
-            }).toList();
+            return layers;
           },
           createLayer: (item) => FeatureLayer.withItem(item: item as PortalItem, layerId: 0),
         );
+        if (key != 'tritonTransit') return layers;
+        for (var index = 0; index < layers.length; index++) {
+          final layer = layers[index];
+          if (layer is! FeatureLayer || layer.featureTable is! ServiceFeatureTable) continue;
+          await loadOwnedMapResource(layer);
+          if (!_canRunMapWork || optionalEpoch != _optionalResourceEpoch) return [];
+          final uri = (layer.featureTable as ServiceFeatureTable).uri;
+          if (uri == null) continue;
+          final portalRenderer = layer.renderer;
+          final safeRenderer = portalRenderer == null
+              ? null
+              : Renderer.fromJson(simplifyTransitRenderer(portalRenderer.toJson()));
+          if (safeRenderer is UniqueValueRenderer) {
+            for (final route in safeRenderer.uniqueValues) {
+              route.label = route.label.replaceAll('Institute of', 'Institution of');
+            }
+          }
+          final table = ServiceFeatureTable.withUri(uri)..useAdvancedSymbology = false;
+          final replacement = FeatureLayer.withFeatureTable(table)
+            ..name = layer.name
+            ..definitionExpression = layer.definitionExpression
+            ..minScale = layer.minScale
+            ..maxScale = layer.maxScale
+            ..opacity = layer.opacity;
+          await loadOwnedMapResource(replacement);
+          if (!_canRunMapWork || optionalEpoch != _optionalResourceEpoch) return [];
+          if (safeRenderer != null) replacement.renderer = safeRenderer;
+          layers[index] = replacement;
+        }
+        return layers;
       }
     }
 
