@@ -25,6 +25,7 @@ class _NotificationsListViewState extends State<NotificationsListView> {
     super.initState();
     hideListView = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       Provider.of<MessagesDataProvider>(
         context,
         listen: false,
@@ -53,32 +54,18 @@ class _NotificationsListViewState extends State<NotificationsListView> {
     final messagesProvider = Provider.of<MessagesDataProvider>(context);
     final messages = messagesProvider.messages;
 
-    // TODO: fix this logic up - December 2025
-    Widget Function(BuildContext context, int index)? itemBuilder;
-    var itemCount = 0;
-    if (messages.isEmpty) {
-      if (messagesProvider.error == null) {
-        if (messagesProvider.isLoading) {
-          // empty notifications view until they load in
-        } else {
-          itemBuilder = (BuildContext context, int index) => _buildNoMessagesText();
-          itemCount = 1;
-        }
-      } else {
-        itemBuilder = (BuildContext context, int index) => _buildErrorText();
-        itemCount = 1;
-      }
-    }
-    if (itemCount == 0) {
-      itemBuilder = (BuildContext context, int index) => _buildMessage(context, messages[index]);
-      itemCount = messages.length;
-    }
+    final bool loading = messagesProvider.isLoading && messagesProvider.error == null;
+    final itemCount = messages.isEmpty ? 1 : messages.length + (loading ? 1 : 0);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0),
       child: ListView.separated(
         padding: EdgeInsets.only(top: 8),
         physics: AlwaysScrollableScrollPhysics(),
-        itemBuilder: itemBuilder!,
+        itemBuilder: (context, index) {
+          if (index < messages.length) return _buildMessage(context, messages[index]);
+          if (loading) return _buildLoading(context, more: messages.isNotEmpty);
+          return messagesProvider.error == null ? _buildNoMessagesText() : _buildErrorText();
+        },
         controller: Provider.of<MessagesDataProvider>(context, listen: false).notificationScrollController,
         itemCount: itemCount,
         separatorBuilder: (BuildContext context, int index) => Divider(
@@ -88,10 +75,29 @@ class _NotificationsListViewState extends State<NotificationsListView> {
     );
   }
 
+  Widget _buildLoading(BuildContext context, {required bool more}) {
+    final label = more ? 'Loading more notifications...' : 'Loading notifications...';
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 32,
+            height: 32,
+            child: CircularProgressIndicator(color: Theme.of(context).colorScheme.secondary, semanticsLabel: label),
+          ),
+          const SizedBox(height: 12),
+          Text(label, textAlign: TextAlign.center),
+        ],
+      ),
+    );
+  }
+
   static Widget _buildErrorText() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
-      children: <Widget>[Text(NotificationsConstants.STATUS_FETCH_PROBLEM)],
+      children: <Widget>[Flexible(child: Text(NotificationsConstants.STATUS_FETCH_PROBLEM))],
     );
   }
 

@@ -1,4 +1,5 @@
 import 'package:campus_mobile_experimental/core/models/notifications.dart';
+import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/core/providers/messages.dart';
 import 'package:campus_mobile_experimental/core/providers/notifications_freefood.dart';
 import 'package:campus_mobile_experimental/core/providers/user.dart';
@@ -59,6 +60,65 @@ void main() {
       messages.notificationScrollController.position.maxScrollExtent,
     );
   });
+
+  Future<void> show(WidgetTester tester, _LoadingMessages messages) async {
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<MessagesDataProvider>.value(value: messages),
+          ChangeNotifierProvider(create: (_) => FreeFoodDataProvider()),
+        ],
+        child: MaterialApp(home: Scaffold(body: NotificationsListView())),
+      ),
+    );
+    await tester.pump();
+  }
+
+  testWidgets('initial loading is visible and resolves to messages', (tester) async {
+    final messages = _LoadingMessages()..loading = true;
+    await show(tester, messages);
+    expect(find.text('Loading notifications...'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text(NotificationsConstants.STATUS_NO_MESSAGES), findsNothing);
+    messages.loading = false;
+    messages.items = [_message(0)];
+    messages.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.text('Title 0'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('pagination keeps messages visible and shows a loading footer', (tester) async {
+    final messages = _LoadingMessages()..items = [_message(0)];
+    await show(tester, messages);
+    messages.loading = true;
+    messages.notifyListeners();
+    await tester.pump();
+    expect(find.text('Title 0'), findsOneWidget);
+    expect(find.text('Loading more notifications...'), findsOneWidget);
+    messages.loading = false;
+    messages.items.add(_message(1));
+    messages.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.text('Title 0'), findsOneWidget);
+    expect(find.text('Title 1'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('finished empty and failed requests show their own status', (tester) async {
+    final messages = _LoadingMessages();
+    await show(tester, messages);
+    expect(find.text(NotificationsConstants.STATUS_NO_MESSAGES), findsOneWidget);
+    messages.failure = 'Timeout';
+    messages.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.text(NotificationsConstants.STATUS_FETCH_PROBLEM), findsOneWidget);
+    expect(find.text(NotificationsConstants.STATUS_NO_MESSAGES), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 MessageElement _message(int index) => MessageElement(
@@ -86,4 +146,16 @@ class _UserDataProvider extends UserDataProvider {
 
   @override
   List<String?>? get subscribedTopics => topics;
+}
+
+class _LoadingMessages extends MessagesDataProvider {
+  bool loading = false;
+  String? failure;
+  List<MessageElement> items = [];
+  @override
+  bool get isLoading => loading;
+  @override
+  String? get error => failure;
+  @override
+  List<MessageElement> get messages => items;
 }
