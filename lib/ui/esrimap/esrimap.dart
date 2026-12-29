@@ -1041,6 +1041,7 @@ class _EsriMapSession {
   String toText = '';
   (double, double)? fromLatLng;
   MapSearchResult? routeDestination;
+  List<MapSearchResult> routeWaypoints = [];
   String travelMode = 'Walking';
   bool showRouteFields = false;
   String? activeRouteField;
@@ -1291,6 +1292,7 @@ class _EsriMapState extends State<_EsriMapScreen>
   String? _activeRouteField;
   (double, double)? _fromLatLng;
   MapSearchResult? _routeDestination;
+  List<MapSearchResult> _routeWaypoints = [];
   ArcGISPoint? _loadingLocation;
 
   // Basemaps & Operational Layers State
@@ -1381,6 +1383,7 @@ class _EsriMapState extends State<_EsriMapScreen>
     _toController.text = session.toText;
     _fromLatLng = session.fromLatLng;
     _routeDestination = session.routeDestination;
+    _routeWaypoints = session.routeWaypoints.toList();
     _travelMode = session.travelMode;
     _showRouteFields = session.showRouteFields;
     _activeRouteField = session.activeRouteField;
@@ -2113,6 +2116,7 @@ class _EsriMapState extends State<_EsriMapScreen>
     session.toText = _toController.text;
     session.fromLatLng = _fromLatLng;
     session.routeDestination = _routeDestination;
+    session.routeWaypoints = _routeWaypoints.toList();
     session.travelMode = _travelMode;
     session.showRouteFields = _showRouteFields;
     session.activeRouteField = _activeRouteField;
@@ -3753,6 +3757,7 @@ class _EsriMapState extends State<_EsriMapScreen>
       _activeRouteField = null;
       _fromLatLng = null;
       _routeDestination = null;
+      _routeWaypoints = [];
     });
     _plotMapPointResults();
   }
@@ -3797,6 +3802,7 @@ class _EsriMapState extends State<_EsriMapScreen>
       _activeRouteField = null;
       _fromLatLng = null;
       _routeDestination = null;
+      _routeWaypoints = [];
     });
   }
 
@@ -3809,6 +3815,7 @@ class _EsriMapState extends State<_EsriMapScreen>
     if (!FeatureFlags.MAP_ROUTING_ENABLED) return;
 
     final mode = travelMode ?? _travelMode;
+    final waypoints = _routeWaypoints.toList();
     setState(() {
       _isRouting = true;
       _routeFailed = false;
@@ -3838,6 +3845,7 @@ class _EsriMapState extends State<_EsriMapScreen>
       originLatLng: userLatLng,
       destination: destination,
       travelMode: mode,
+      waypoints: waypoints,
     );
     if (!canPerformMapActions) return;
 
@@ -3852,6 +3860,9 @@ class _EsriMapState extends State<_EsriMapScreen>
     if (isRouteResNull) {
       final builder = PolylineBuilder(spatialReference: SpatialReference.wgs84);
       builder.addPoint(ArcGISPoint(x: userLatLng.$2, y: userLatLng.$1, spatialReference: SpatialReference.wgs84));
+      for (final stop in waypoints) {
+        builder.addPoint(ArcGISPoint(x: stop.longitude, y: stop.latitude, spatialReference: SpatialReference.wgs84));
+      }
       builder.addPoint(
         ArcGISPoint(x: destination.longitude, y: destination.latitude, spatialReference: SpatialReference.wgs84),
       );
@@ -3875,6 +3886,15 @@ class _EsriMapState extends State<_EsriMapScreen>
     }
 
     final whiteOutline = SimpleLineSymbol(style: SimpleLineSymbolStyle.solid, color: Colors.white, width: 2);
+    for (final stop in waypoints) {
+      _routeGraphicsOverlay.graphics.add(
+        Graphic(
+          geometry: ArcGISPoint(x: stop.longitude, y: stop.latitude, spatialReference: SpatialReference.wgs84),
+          symbol: SimpleMarkerSymbol(style: SimpleMarkerSymbolStyle.circle, color: Colors.blue, size: 12)
+            ..outline = whiteOutline,
+        ),
+      );
+    }
     final destPoint = ArcGISPoint(
       x: destination.longitude,
       y: destination.latitude,
@@ -3918,6 +3938,9 @@ class _EsriMapState extends State<_EsriMapScreen>
     if (isRouteResNull) {
       final builder = PolylineBuilder(spatialReference: SpatialReference.wgs84);
       builder.addPoint(originPoint);
+      for (final stop in waypoints) {
+        builder.addPoint(ArcGISPoint(x: stop.longitude, y: stop.latitude, spatialReference: SpatialReference.wgs84));
+      }
       builder.addPoint(destPoint);
       final extent = builder.toGeometry().extent;
       final padded = Envelope.fromXY(
@@ -4069,6 +4092,22 @@ class _EsriMapState extends State<_EsriMapScreen>
       source: MapSearchSource.poi,
       address: destination.address,
     );
+
+    _routeWaypoints = stops.length > 2
+        ? stops
+              .sublist(1, stops.length - 1)
+              .map(
+                (stop) => MapSearchResult(
+                  name: stop.name,
+                  subtitle: stop.subtitle,
+                  latitude: stop.latitude,
+                  longitude: stop.longitude,
+                  source: MapSearchSource.poi,
+                  address: stop.address,
+                ),
+              )
+              .toList()
+        : [];
 
     final hasOrigin = origin != null;
     if (hasOrigin) {

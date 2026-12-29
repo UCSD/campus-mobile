@@ -33,6 +33,16 @@ class EsriRouteResult {
 
 /// Service class encapsulating ArcGIS Route Task execution.
 class EsriMapRouteService {
+  static List<(double, double)> routeCoordinates({
+    required (double, double) originLatLng,
+    required MapSearchResult destination,
+    List<MapSearchResult> waypoints = const [],
+  }) => [
+    originLatLng,
+    ...waypoints.map((stop) => (stop.latitude, stop.longitude)),
+    (destination.latitude, destination.longitude),
+  ];
+
   /// Endpoint URL for the UCSD Campus Wayfinding Network service.
   static const String ROUTE_SERVICE_URL =
       'https://admin-enterprise-gis.ucsd.edu/server/rest/services/'
@@ -43,6 +53,7 @@ class EsriMapRouteService {
     required (double lat, double lng) originLatLng,
     required MapSearchResult destination,
     required String travelMode,
+    List<MapSearchResult> waypoints = const [],
   }) async {
     try {
       final routeTask = RouteTask.withUri(Uri.parse(ROUTE_SERVICE_URL));
@@ -50,6 +61,7 @@ class EsriMapRouteService {
 
       final params = await routeTask.createDefaultParameters();
       params.returnDirections = true;
+      params.findBestSequence = false;
 
       // Match requested travel mode ('Walking', 'Accessible', etc.)
       final taskInfo = routeTask.getRouteTaskInfo();
@@ -57,13 +69,14 @@ class EsriMapRouteService {
       if (matchingMode != null) params.travelMode = matchingMode;
 
       // Configure origin and destination stops
-      final origin = Stop(
-        ArcGISPoint(x: originLatLng.$2, y: originLatLng.$1, spatialReference: SpatialReference.wgs84),
+      params.setStops(
+        routeCoordinates(originLatLng: originLatLng, destination: destination, waypoints: waypoints)
+            .map(
+              (coordinate) =>
+                  Stop(ArcGISPoint(x: coordinate.$2, y: coordinate.$1, spatialReference: SpatialReference.wgs84)),
+            )
+            .toList(),
       );
-      final dest = Stop(
-        ArcGISPoint(x: destination.longitude, y: destination.latitude, spatialReference: SpatialReference.wgs84),
-      );
-      params.setStops([origin, dest]);
 
       // Solve route
       final result = await routeTask.solveRoute(params);

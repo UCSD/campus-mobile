@@ -83,6 +83,35 @@ class AiSearchResponse {
   /// Constructs an [AiSearchResponse] instance.
   const AiSearchResponse({required this.message, required this.results, this.routeStopNames, this.routeStopCoords});
 
+  /// Resolve only the suggested stops, preserving their requested order.
+  List<AiSearchResult>? get resolvedRouteStops {
+    final names = routeStopNames;
+    if (names == null || names.isEmpty || names.any((name) => name.trim().isEmpty)) return null;
+    final coordinates = routeStopCoords;
+    final stops = <AiSearchResult>[];
+    for (var i = 0; i < names.length; i++) {
+      final matches = results
+          .where((result) => result.name.trim().toLowerCase() == names[i].trim().toLowerCase())
+          .toList();
+      final result = matches.length == 1 ? matches.single : null;
+      final coordinate = coordinates != null && coordinates.length == names.length ? coordinates[i] : null;
+      final lat = coordinate?.lat ?? result?.latitude;
+      final lon = coordinate?.lon ?? result?.longitude;
+      if (lat == null || lon == null || !lat.isFinite || !lon.isFinite || lat.abs() > 90 || lon.abs() > 180)
+        return null;
+      stops.add(
+        AiSearchResult(
+          name: names[i].trim(),
+          subtitle: result?.subtitle ?? '',
+          address: result?.address ?? '',
+          latitude: lat,
+          longitude: lon,
+        ),
+      );
+    }
+    return stops;
+  }
+
   /// Factory constructor to deserialize [AiSearchResponse] from a JSON map.
   factory AiSearchResponse.fromJson(Map<String, dynamic> j) {
     List<String>? stopNames;
@@ -91,8 +120,8 @@ class AiSearchResponse {
     final hasRoute = route != null;
     if (hasRoute) {
       stopNames = (route['stops'] as List).cast<String>();
-      stopCoords = (route['stopCoords'] as List)
-          .map((s) => AiSearchRouteStop.fromJson(s as Map<String, dynamic>))
+      stopCoords = (route['stopCoords'] as List?)
+          ?.map((s) => AiSearchRouteStop.fromJson(s as Map<String, dynamic>))
           .toList();
     }
     return AiSearchResponse(

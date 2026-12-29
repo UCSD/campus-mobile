@@ -120,6 +120,7 @@ class _EsriAiSearchSheetState extends State<EsriAiSearchSheet> {
     final hasResults = isResultsState && hasResponse;
     final isLoading = _state == _AiSearchState.loading;
     final isError = _state == _AiSearchState.error;
+    final routeStops = _response?.resolvedRouteStops;
 
     return Container(
       decoration: BoxDecoration(
@@ -265,14 +266,21 @@ class _EsriAiSearchSheetState extends State<EsriAiSearchSheet> {
                   width: double.infinity,
                   child: FilledButton.icon(
                     icon: const ExcludeSemantics(child: Icon(Icons.directions)),
-                    label: Text('Route through ${_response!.routeStopNames!.length} stops'),
-                    onPressed: () {
-                      Navigator.pop(context);
-                      widget.onRouteRequested(_response!.results);
-                    },
+                    label: Text(routeStops == null ? 'Route unavailable' : 'Route through ${routeStops.length} stops'),
+                    onPressed: routeStops == null
+                        ? null
+                        : () {
+                            Navigator.pop(context);
+                            widget.onRouteRequested(routeStops);
+                          },
                   ),
                 ),
               ),
+              if (routeStops == null)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: Text('Some route stops could not be located. Try a different query.'),
+                ),
             ] else
               const SizedBox(height: 16),
           ],
