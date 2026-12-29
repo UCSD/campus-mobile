@@ -1,13 +1,10 @@
 import 'dart:async';
-import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/notices.dart';
 import 'package:campus_mobile_experimental/core/providers/bottom_nav.dart';
 import 'package:campus_mobile_experimental/core/providers/cards.dart';
 import 'package:campus_mobile_experimental/core/providers/connectivity.dart';
-import 'package:campus_mobile_experimental/core/providers/map.dart';
 import 'package:campus_mobile_experimental/core/providers/notices.dart';
-import 'package:campus_mobile_experimental/main.dart';
 import 'package:campus_mobile_experimental/ui/availability/availability_card.dart';
 import 'package:campus_mobile_experimental/ui/classes/classes_card.dart';
 import 'package:campus_mobile_experimental/ui/common/card_view_tracking_wrapper.dart';
@@ -92,6 +89,7 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   final _controller = ScrollController(initialScrollOffset: getHomeScrollOffset());
   InternetConnectivityProvider? _connectivityProvider;
+  StreamSubscription<Uri>? _linkSubscription;
 
   @override
   void initState() {
@@ -106,38 +104,36 @@ class _HomeState extends State<Home> {
     initUniLinks();
   }
 
-  Future<Null> initUniLinks() async {
+  Future<void> initUniLinks() async {
     final appLinks = AppLinks();
-    StreamSubscription? _sub;
-
-    Uri? initialUri = await appLinks.getInitialAppLink();
-    String? initialLink = initialUri?.toString();
-    final bool hasInitialLink = initialLink != null;
-    final bool isSearchMapLink = hasInitialLink && initialLink.contains("deeplinking.searchmap");
-    if (hasInitialLink && isSearchMapLink) {
-      var uri = Uri.dataFromString(initialLink);
-      var query = uri.queryParameters['query']!;
-      executeQuery(query);
+    _linkSubscription = appLinks.uriLinkStream.listen(
+      _handleMapLink,
+      onError: (Object error) => debugPrint('App link unavailable: $error'),
+    );
+    try {
+      final initialUri = await appLinks.getInitialAppLink();
+      if (initialUri != null) _handleMapLink(initialUri);
+    } catch (error) {
+      debugPrint('Initial app link unavailable: $error');
     }
+  }
 
-    _sub = appLinks.uriLinkStream.listen((Uri? uri) async {
-      String? link = uri?.toString();
-      final bool hasLink = link != null;
-      final bool isSearchMapLink = hasLink && link.contains("deeplinking.searchmap");
-      if (hasLink && isSearchMapLink) {
-        var query = uri!.queryParameters['query']!;
-        executeQuery(query);
-        _sub?.cancel();
-      }
-    });
+  void _handleMapLink(Uri uri) {
+    if (!mounted || uri.host != 'deeplinking.searchmap') return;
+    final query = uri.queryParameters['query'];
+    if (query != null && query.trim().isNotEmpty) executeQuery(query);
   }
 
   void executeQuery(String query) {
-    context.read<MapsDataProvider>().searchBarController.text = query;
-    context.read<MapsDataProvider>().fetchLocations();
-    context.read<BottomNavigationBarProvider>().currentIndex = NavigatorConstants.MAP_TAB;
     context.read<CustomAppBar>().changeTitle("Maps");
-    executedInitialDeeplinkQuery = true;
+    context.read<BottomNavigationBarProvider>().searchMap(query);
+  }
+
+  @override
+  void dispose() {
+    _linkSubscription?.cancel();
+    _controller.dispose();
+    super.dispose();
   }
 
   @override

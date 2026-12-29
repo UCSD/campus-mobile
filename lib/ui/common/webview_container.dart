@@ -2,7 +2,6 @@ import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/providers/bottom_nav.dart';
 import 'package:campus_mobile_experimental/core/providers/cards.dart';
-import 'package:campus_mobile_experimental/core/providers/map.dart';
 import 'package:campus_mobile_experimental/core/providers/user.dart';
 import 'package:campus_mobile_experimental/core/utils/webview.dart';
 import 'package:campus_mobile_experimental/ui/common/card_header.dart';
@@ -117,14 +116,11 @@ class _WebViewContainerState extends State<WebViewContainer> with AutomaticKeepA
               // Check if widget is still mounted
               // Perform heavy operations asynchronously to avoid blocking UI
               Future.microtask(() {
-                final mapsProvider = Provider.of<MapsDataProvider>(context, listen: false);
                 final navProvider = Provider.of<BottomNavigationBarProvider>(context, listen: false);
                 final appBarProvider = Provider.of<CustomAppBar>(context, listen: false);
 
-                mapsProvider.searchBarController.text = message.message;
-                mapsProvider.fetchLocations();
-                navProvider.currentIndex = NavigatorConstants.MAP_TAB;
                 appBarProvider.changeTitle("Maps");
+                navProvider.searchMap(message.message);
               });
             }
           });

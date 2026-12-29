@@ -1436,6 +1436,7 @@ class _EsriMapState extends State<_EsriMapScreen>
         if (canPerformMapActions && !_sessionRestorationStarted) unawaited(_restoreSession());
         if (canPerformMapActions) unawaited(_campusPoints.resume());
         if (canPerformMapActions) _plotMapPointResults();
+        _consumeMapSearch();
         unawaited(_startLocationDisplay());
         for (final key in _layerVisible.keys.where((key) => _layerVisible[key] == true)) {
           final entry = _config?.layers[key];
@@ -1980,6 +1981,16 @@ class _EsriMapState extends State<_EsriMapScreen>
   bool _sessionRestorationStarted = false;
   bool _sessionRestorationFinished = false;
 
+  void _consumeMapSearch() {
+    final query = _startupNavigation?.takeMapSearch(
+      ready: canPerformMapActions && _sessionRestorationFinished && FeatureFlags.MAP_SEARCH_ENABLED,
+    );
+    if (query == null) return;
+    _clearSearch();
+    _searchController.text = query;
+    _submitSearch(query);
+  }
+
   void _applyRuntimeControls() {
     final controls = EsriMapConfigService.instance.runtimeControls;
     if ((_controls.sameAs(controls) && !_controlsPendingApplication) || !isMapInitializationLive) return;
@@ -2065,6 +2076,11 @@ class _EsriMapState extends State<_EsriMapScreen>
       setState(() {});
     } catch (error) {
       if (isMapInitializationLive) debugPrint('Map session restoration failed: $error');
+    } finally {
+      if (canPerformMapActions) {
+        _sessionRestorationFinished = true;
+        _consumeMapSearch();
+      }
     }
   }
 

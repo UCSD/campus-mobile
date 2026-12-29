@@ -1,51 +1,13 @@
-import 'dart:async';
-
 import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
-import 'package:campus_mobile_experimental/core/providers/bottom_nav.dart';
-import 'package:campus_mobile_experimental/core/providers/map.dart';
 import 'package:campus_mobile_experimental/ui/common/build_info.dart';
 import 'package:campus_mobile_experimental/ui/profile/login.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:app_links/app_links.dart';
 import 'package:campus_mobile_experimental/core/providers/user.dart';
 import 'package:campus_mobile_experimental/core/utils/webview.dart';
 
 class Profile extends StatelessWidget {
-  /// deep links are received by this method
-  /// the specific host needs to be added in AndroidManifest.xml and Info.plist
-  /// currently, this method handles executing custom map query
-  Future<Null> initUniLinks(BuildContext context) async {
-    final appLinks = AppLinks();
-    StreamSubscription? _sub;
-
-    Uri? initialUri = await appLinks.getInitialAppLink();
-    String? initialLink = initialUri?.toString();
-    final bool hasInitialLink = initialLink != null;
-    final bool isSearchMapLink = hasInitialLink && initialLink.contains("deeplinking.searchmap");
-    if (hasInitialLink && isSearchMapLink) {
-      var uri = Uri.dataFromString(initialLink);
-      var query = uri.queryParameters['query']!;
-      Provider.of<MapsDataProvider>(context, listen: false).searchBarController.text = query;
-      Provider.of<MapsDataProvider>(context, listen: false).fetchLocations();
-      Provider.of<BottomNavigationBarProvider>(context, listen: false).currentIndex = NavigatorConstants.MAP_TAB;
-    }
-
-    _sub = appLinks.uriLinkStream.listen((Uri? uri) async {
-      String? link = uri?.toString();
-      final bool hasLink = link != null;
-      final bool isSearchMapLink = hasLink && link.contains("deeplinking.searchmap");
-      if (hasLink && isSearchMapLink) {
-        var query = uri!.queryParameters['query']!;
-        Provider.of<MapsDataProvider>(context, listen: false).searchBarController.text = query;
-        Provider.of<MapsDataProvider>(context, listen: false).fetchLocations();
-        Provider.of<BottomNavigationBarProvider>(context, listen: false).currentIndex = NavigatorConstants.MAP_TAB;
-        _sub?.cancel();
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final _userDataProvider = Provider.of<UserDataProvider>(context);
@@ -53,7 +15,6 @@ class Profile extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final linkStyle = (isDark ? linkTextDark : linkTextLight).copyWith(fontSize: 20);
 
-    initUniLinks(context);
     return Material(
       color: isDark ? darkPrimaryColor : lightAccentColor,
       child: Column(

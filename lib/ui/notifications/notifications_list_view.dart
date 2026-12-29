@@ -1,9 +1,6 @@
-import 'dart:async';
 import 'package:campus_mobile_experimental/app_constants.dart';
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/notifications.dart';
-import 'package:campus_mobile_experimental/core/providers/bottom_nav.dart';
-import 'package:campus_mobile_experimental/core/providers/map.dart';
 import 'package:campus_mobile_experimental/core/providers/messages.dart';
 import 'package:campus_mobile_experimental/core/providers/notifications_freefood.dart';
 import 'package:campus_mobile_experimental/ui/notifications/notifications_freefood.dart';
@@ -12,7 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:app_links/app_links.dart';
 import 'package:campus_mobile_experimental/ui/navigator/bottom.dart';
 
 // TODO: make this not global. Probably put into Widget as stateful variable... - December 2025
@@ -41,7 +37,6 @@ class _NotificationsListViewState extends State<NotificationsListView> {
 
   @override
   Widget build(BuildContext context) {
-    initUniLinks(context);
     return Offstage(
       offstage: hideListView,
       child: RefreshIndicator(
@@ -105,36 +100,6 @@ class _NotificationsListViewState extends State<NotificationsListView> {
       mainAxisAlignment: MainAxisAlignment.center,
       children: <Widget>[Flexible(child: Text(NotificationsConstants.STATUS_NO_MESSAGES))],
     );
-  }
-
-  Future<Null> initUniLinks(BuildContext context) async {
-    final appLinks = AppLinks();
-    StreamSubscription? _sub;
-
-    Uri? initialUri = await appLinks.getInitialAppLink();
-    String? initialLink = initialUri?.toString();
-    final bool hasInitialLink = initialLink != null;
-    final bool isSearchMapLink = hasInitialLink && initialLink.contains("deeplinking.searchmap");
-    if (hasInitialLink && isSearchMapLink) {
-      var uri = Uri.dataFromString(initialLink);
-      var query = uri.queryParameters['query']!;
-      Provider.of<MapsDataProvider>(context, listen: false).searchBarController.text = query;
-      Provider.of<MapsDataProvider>(context, listen: false).fetchLocations();
-      Provider.of<BottomNavigationBarProvider>(context, listen: false).currentIndex = NavigatorConstants.MAP_TAB;
-    }
-
-    _sub = appLinks.uriLinkStream.listen((Uri? uri) async {
-      String? link = uri?.toString();
-      final bool hasLink = link != null;
-      final bool isSearchMapLink = hasLink && link.contains("deeplinking.searchmap");
-      if (hasLink && isSearchMapLink) {
-        var query = uri!.queryParameters['query']!;
-        Provider.of<MapsDataProvider>(context, listen: false).searchBarController.text = query;
-        Provider.of<MapsDataProvider>(context, listen: false).fetchLocations();
-        Provider.of<BottomNavigationBarProvider>(context, listen: false).currentIndex = NavigatorConstants.MAP_TAB;
-        _sub?.cancel();
-      }
-    });
   }
 
   Widget _buildMessage(BuildContext context, MessageElement data) {
