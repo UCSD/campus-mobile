@@ -24,7 +24,6 @@ class CampusPointsController<T> extends ChangeNotifier {
   final Map<String, List<T>> results;
   List<String> _available = const [];
   bool enabled = false;
-  bool showOnMap = true;
   String? selectedKey;
   bool loading = false;
   Object? error;
@@ -35,19 +34,17 @@ class CampusPointsController<T> extends ChangeNotifier {
   List<String> get available => _available;
   List<T> get selectedResults => results[selectedKey] ?? const [];
   bool get hasLoaded => results.containsKey(selectedKey);
-  bool get showsPoints => enabled && showOnMap;
+  bool get showsPoints => enabled;
   List<T> displayedResults({bool suppressed = false, int limit = 250}) =>
       showsPoints && !suppressed ? selectedResults.take(limit).toList() : const [];
 
   /// Restores user choices, not a pending request or an open selector.
   void restore({
     required bool? enabled,
-    required bool showOnMap,
     required String? selectedKey,
     Iterable<String> legacyVisibleLayers = const [],
   }) {
     this.enabled = enabled ?? legacyVisibleLayers.any(categoryKeys.contains);
-    this.showOnMap = showOnMap;
     this.selectedKey = selectedKey;
   }
 
@@ -67,7 +64,6 @@ class CampusPointsController<T> extends ChangeNotifier {
     if (enabled == value || (value && _available.isEmpty)) return;
     _invalidate();
     enabled = value;
-    if (value) showOnMap = true;
     notifyListeners();
     await ensureLoaded();
   }
@@ -76,14 +72,6 @@ class CampusPointsController<T> extends ChangeNotifier {
     if (!_available.contains(key) || selectedKey == key) return;
     _invalidate();
     selectedKey = key;
-    notifyListeners();
-    await ensureLoaded();
-  }
-
-  Future<void> setShowOnMap(bool value) async {
-    if (showOnMap == value) return;
-    // A pending load can still populate this category's cache while hidden.
-    showOnMap = value;
     notifyListeners();
     await ensureLoaded();
   }

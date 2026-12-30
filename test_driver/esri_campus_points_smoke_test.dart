@@ -5,6 +5,16 @@ import 'package:flutter_driver/flutter_driver.dart';
 Future<Map<String, dynamic>> status(FlutterDriver driver) async =>
     jsonDecode(await driver.requestData('status', timeout: const Duration(seconds: 15))) as Map<String, dynamic>;
 
+String hintFor(String key) {
+  final config = jsonDecode(File('assets/esri_map_assets/mapConfig.json').readAsStringSync()) as Map<String, dynamic>;
+  return (((config['layers'] as Map)[key] as Map)['hint'] as String).trim();
+}
+
+void checkHint(Map<String, dynamic> state, String key) {
+  final expected = hintFor(key);
+  check(state['snackbarText'] == expected, 'Wrong campus points hint for $key: ${state['snackbarText']}');
+}
+
 Future<Map<String, dynamic>> waitFor(
   FlutterDriver driver,
   bool Function(Map<String, dynamic>) predicate,
@@ -72,6 +82,8 @@ String? get adbExecutable {
 
 Future<Map<String, dynamic>> choose(FlutterDriver driver, String key) async {
   await driver.tap(find.byValueKey('campus_points_$key'));
+  final hinted = await waitFor(driver, (s) => s['snackbarText'] == hintFor(key), 'hint for $key');
+  checkHint(hinted, key);
   final state = await waitFor(driver, (s) => s['pointsSelected'] == key && s['pointsLoading'] == false, key);
   check(state['pointsPopup'] == true, 'Selecting a category closed its chooser');
   checkPins(state, key);
@@ -104,6 +116,12 @@ Future<void> main() async {
       await driver.waitFor(find.byValueKey('esri_campus_points_tile'));
       await screenshot(driver, 'map-details');
       await driver.tap(find.byValueKey('esri_campus_points_tile'));
+      final hinted = await waitFor(
+        driver,
+        (s) => s['snackbarText'] == hintFor('pointsOfInterest'),
+        'default campus points hint',
+      );
+      checkHint(hinted, 'pointsOfInterest');
       final enabled = await waitFor(
         driver,
         (s) => s['pointsSelected'] == 'pointsOfInterest' && s['pointsLoading'] == false,
@@ -128,24 +146,34 @@ Future<void> main() async {
         await screenshot(driver, key);
       }
 
-      await driver.tap(find.text('Show on map'));
-      var hidden = await waitFor(
-        driver,
-        (s) => s['pointsShowOnMap'] == false && (s['pointCounts'] as Map).isEmpty,
-        'hidden points',
-      );
-      check(hidden['pointsControl'] == true, 'Hiding pins removed Campus Points control');
-      await screenshot(driver, 'hidden-points');
       await choose(driver, 'pointsOfInterest');
-      hidden = await status(driver);
-      check(
-        hidden['pointsShowOnMap'] == false && (hidden['pointCounts'] as Map).isEmpty,
-        'Switching a hidden category showed pins',
+      final displayed = await waitFor(
+        driver,
+        (s) => ((s['pointCounts'] as Map)['pointsOfInterest'] as int? ?? 0) > 0,
+        'cached points of interest pins',
       );
-      await driver.tap(find.text('Show on map'));
-      await waitFor(driver, (s) => (s['pointCounts'] as Map)['pointsOfInterest'] != null, 'cached visible pins');
+      checkPins(displayed, 'pointsOfInterest', requirePins: true);
 
       await driver.tap(find.byTooltip('Close Campus Points'));
+      await waitFor(driver, (s) => s['pointsPopup'] == false, 'closed campus points selector');
+      await waitFor(driver, (s) => s['snackbarText'] == null, 'campus points hint dismissed');
+
+      final chip = await waitFor(driver, (s) => s['pointsChipTappable'] == true, 'interactive campus points chip');
+      check(chip['pointsLabel'] == 'Points of Interest', 'Campus points chip did not identify the active category');
+      await driver.tap(find.byValueKey('esri_campus_points_chip'));
+      await waitFor(driver, (s) => s['poiListOpen'] == true, 'campus points list from chip');
+      final stacking = jsonDecode(await driver.requestData('check-left-fab-stacking')) as Map<String, dynamic>;
+      check(
+        stacking['leftFabStackingTested'] == true &&
+            stacking['leftFabCoveredByPoiList'] == true &&
+            stacking['leftFabTapHitsPoiList'] == true &&
+            stacking['leftFabTapHitsLeftFab'] == false,
+        'Left FAB stacked above the campus points list: $stacking',
+      );
+      await screenshot(driver, 'campus-points-list');
+      await driver.requestData('close-poi-list');
+      await waitFor(driver, (s) => s['poiListOpen'] == false, 'closed campus points list');
+
       print('CAMPUS_POINTS_STEP pin_without_transit');
       check((await status(driver))['transitControl'] == false, 'Early pin check must run without Transit');
       await driver.requestData('tap-campus-pin');
@@ -154,8 +182,12 @@ Future<void> main() async {
       await Future<void>.delayed(const Duration(seconds: 3));
       await screenshot(driver, 'campus-detail-without-transit');
       await driver.requestData('close-detail');
-      await waitFor(driver, (s) => s['categoryListLabel'] == 'Points of Interest', 'campus category after details');
-      await driver.requestData('close-category-list');
+      await waitFor(
+        driver,
+        (s) => s['poiListOpen'] == true && s['categoryListLabel'] == 'Points of Interest',
+        'campus category after details',
+      );
+      await driver.requestData('close-poi-list');
       print('CAMPUS_POINTS_STEP pin_without_transit_passed');
       await driver.tap(find.bySemanticsLabel('Map layers and displays'));
       await driver.tap(find.bySemanticsLabel('Transit'));
@@ -183,27 +215,27 @@ Future<void> main() async {
       await driver.requestData('close-detail');
       await waitFor(
         driver,
-        (s) => s['detailName'] == null && s['categoryListLabel'] == 'Points of Interest',
+        (s) => s['detailName'] == null && s['poiListOpen'] == true && s['categoryListLabel'] == 'Points of Interest',
         'correct category after detail close',
       );
-      await driver.requestData('close-category-list');
+      await driver.requestData('close-poi-list');
 
-      await driver.tap(find.byValueKey('esri_campus_points_fab'));
-      await driver.tap(find.text('Show on map'));
-      await driver.tap(find.byTooltip('Close Campus Points'));
       await driver.tap(find.byType('TextField'));
       await driver.enterText('Geisel');
       await driver.requestData('submit-search');
-      check(
-        (await status(driver))['pointCounts'] is Map && ((await status(driver))['pointCounts'] as Map).isEmpty,
-        'Search did not suppress campus pins',
-      );
-      await driver.requestData('clear-search');
-      await waitFor(
+      final suppressed = await waitFor(
         driver,
-        (s) => s['pointsControl'] == true && s['pointsShowOnMap'] == false,
-        'manual visibility after clearing search',
+        (s) => s['pointsControl'] == true && (s['pointCounts'] as Map).isEmpty,
+        'search suppressed campus pins',
       );
+      check(suppressed['pointsControl'] == true, 'Search did not suppress campus pins');
+      await driver.requestData('clear-search');
+      final restored = await waitFor(
+        driver,
+        (s) => s['pointsControl'] == true && ((s['pointCounts'] as Map)['pointsOfInterest'] as int? ?? 0) > 0,
+        'campus pins after clearing search',
+      );
+      checkPins(restored, 'pointsOfInterest', requirePins: true);
 
       // A local lecture hall also exists in the Academic cache. A normal search
       // selection must retain its own detail/callout and never reopen that layer.
@@ -229,7 +261,7 @@ Future<void> main() async {
       await driver.requestData('clear-search');
       await waitFor(
         driver,
-        (s) => s['pointsLabel'] == 'Points of Interest' && s['pointsShowOnMap'] == false,
+        (s) => s['pointsLabel'] == 'Points of Interest',
         'unchanged campus category after normal details',
       );
 
@@ -244,8 +276,8 @@ Future<void> main() async {
       await driver.tap(find.byValueKey('esri_campus_points_fab'));
       returned = await waitFor(driver, (s) => s['pointsSelected'] == 'pointsOfInterest', 'restored selection');
       check(
-        returned['pointsSelected'] == 'pointsOfInterest' && returned['pointsShowOnMap'] == false,
-        'Tab switch lost selection or hidden state',
+        returned['pointsSelected'] == 'pointsOfInterest' && returned['pointsLabel'] == 'Points of Interest',
+        'Tab switch lost the campus points selection',
       );
       await driver.tap(find.byTooltip('Close Campus Points'));
 
@@ -255,8 +287,8 @@ Future<void> main() async {
         await android(['am', 'start', '-n', 'edu.ucsd/.MainActivity']);
         returned = await waitFor(driver, (s) => s['ready'] == true && s['pointsControl'] == true, 'background resume');
         check(
-          returned['controllerIdentity'] == identity && returned['pointsShowOnMap'] == false,
-          'Backgrounding lost map or hidden state',
+          returned['controllerIdentity'] == identity && returned['pointsLabel'] == 'Points of Interest',
+          'Backgrounding lost map or campus category state',
         );
       }
 
@@ -278,7 +310,7 @@ Future<void> main() async {
       checkPins(back, 'pointsOfInterest', requirePins: true);
       await screenshot(driver, 'campus-points-final');
       print(
-        'CAMPUS_POINTS_SMOKE_RESULT ${jsonEncode({'nativeReady': true, 'singleCategory': true, 'visibility': true, 'transit': true, 'pinDetails': true, 'search': true, 'retainedMap': true, 'backendUnavailable': unavailable})}',
+        'CAMPUS_POINTS_SMOKE_RESULT ${jsonEncode({'nativeReady': true, 'singleCategory': true, 'hints': true, 'chipList': true, 'leftFabStacking': true, 'suppression': true, 'transit': true, 'pinDetails': true, 'search': true, 'retainedMap': true, 'backendUnavailable': unavailable})}',
       );
     });
   } finally {

@@ -14,7 +14,8 @@ import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_d
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_category_list_panel.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_search_bar.dart';
 import 'package:campus_mobile_experimental/main.dart' as app;
-import 'package:flutter/widgets.dart';
+import 'package:flutter/gestures.dart' show HitTestResult;
+import 'package:flutter/material.dart';
 import 'package:flutter_driver/driver_extension.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -46,8 +47,13 @@ Future<String> _inspect(String? command) async {
   EsriMapLeftFabCluster? leftControls;
   EsriMapDetailSlideOver? detail;
   EsriMapCategoryListPanel? categoryList;
+  EsriMapCategoryListPanel? poiListPanel;
+  Element? poiListElement;
+  Element? poiScrollElement;
+  Element? campusPointsFabElement;
   EsriMapSearchBar? search;
   String? calloutName;
+  String? snackbarText;
   bool transitLegendRendered = false;
   final pinActions = <VoidCallback>[];
   void visit(Element element) {
@@ -66,8 +72,18 @@ Future<String> _inspect(String? command) async {
     if (element.widget case EsriMapLeftFabCluster cluster) leftControls = cluster;
     if (element.widget case EsriMapCalloutContent callout) calloutName = callout.result.name;
     if (element.widget case EsriMapDetailSlideOver panel) detail = panel;
-    if (element.widget case EsriMapCategoryListPanel panel) categoryList = panel;
+    if (element.widget case EsriMapCategoryListPanel panel) {
+      categoryList = panel;
+      if (panel.key == const Key('poi_list_panel')) {
+        poiListPanel = panel;
+        poiListElement = element;
+      }
+    }
+    if (element.widget.key == const Key('esri_campus_points_fab')) campusPointsFabElement = element;
     if (element.widget case EsriMapSearchBar bar) search = bar;
+    if (element.widget case SnackBar snack when snack.content is Text) {
+      snackbarText = (snack.content as Text).data;
+    }
     if (element.widget case Text text when text.data == 'Transit Routes') transitLegendRendered = true;
     if (element.widget case Semantics node
         when node.properties.label?.startsWith('Map pin: ') == true && node.properties.onTap != null)
@@ -76,10 +92,22 @@ Future<String> _inspect(String? command) async {
   }
 
   WidgetsBinding.instance.rootElement?.visitChildren(visit);
+  if (poiListElement != null) {
+    void findPoiScroll(Element element) {
+      if (element.widget is CustomScrollView) {
+        poiScrollElement = element;
+        return;
+      }
+      element.visitChildren(findPoiScroll);
+    }
+
+    poiListElement!.visitChildren(findPoiScroll);
+  }
   if (command == 'close-layers') layersPanel?.onClose();
   if ((command == 'tap-campus-pin' || command == 'tap-map-pin') && pinActions.isNotEmpty) pinActions.first();
   if (command == 'close-detail') detail?.onClose();
   if (command == 'close-category-list') categoryList?.onClearSearch();
+  if (command == 'close-poi-list') poiListPanel?.onClearSearch();
   if (command == 'clear-search') search?.onClearSearch();
   if (command == 'submit-search') search?.onPerformSearch(search!.searchController.text);
   if (navigationHost != null && (command == 'map-tab' || command == 'home-tab')) {
@@ -156,6 +184,34 @@ Future<String> _inspect(String? command) async {
       }
     }
   }
+
+  var leftFabStackingTested = false;
+  var leftFabCoveredByPoiList = false;
+  var leftFabTapHitsPoiList = false;
+  var leftFabTapHitsLeftFab = false;
+  if (command == 'check-left-fab-stacking' && poiListPanel?.controller.isAttached == true) {
+    await poiListPanel!.controller.animateTo(
+      0.9,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+    );
+    final fabRender = campusPointsFabElement?.findRenderObject();
+    final sheetRender = poiScrollElement?.findRenderObject();
+    if (fabRender is RenderBox && sheetRender is RenderBox && fabRender.hasSize && sheetRender.hasSize) {
+      final fabRect = fabRender.localToGlobal(Offset.zero) & fabRender.size;
+      final sheetRect = sheetRender.localToGlobal(Offset.zero) & sheetRender.size;
+      final tapPoint = fabRect.center;
+      leftFabCoveredByPoiList = sheetRect.contains(tapPoint);
+      if (leftFabCoveredByPoiList) {
+        final hitResult = HitTestResult();
+        WidgetsBinding.instance.hitTestInView(hitResult, tapPoint, View.of(campusPointsFabElement!).viewId);
+        leftFabTapHitsPoiList = hitResult.path.any((entry) => identical(entry.target, sheetRender));
+        leftFabTapHitsLeftFab = hitResult.path.any((entry) => identical(entry.target, fabRender));
+        leftFabStackingTested = true;
+      }
+    }
+  }
+
   return jsonEncode({
     'maps': mapCount,
     'ready': ready,
@@ -164,13 +220,15 @@ Future<String> _inspect(String? command) async {
     'controllerIdentity': controllerIdentity,
     'pointCounts': pointCounts,
     'pointsSelected': pointsPanel?.selectedKey,
-    'pointsShowOnMap': pointsPanel?.showOnMap ?? (pointsChip == null ? null : !pointsChip!.hidden),
     'pointsLoading': pointsPanel?.loading,
     'pointsError': pointsPanel?.error,
     'pointsEmpty': pointsPanel?.empty,
     'pointsControl': leftControls?.onMapPointsPressed != null,
     'pointsPopup': pointsPanel != null,
     'pointsLabel': pointsChip?.entry.label,
+    'pointsChipTappable': pointsChip?.onTap != null,
+    'poiListOpen': poiListPanel != null,
+    'snackbarText': snackbarText,
     'transitControl': leftControls?.onTransitPressed != null,
     'transitPopup': leftControls?.isTransitPanelOpen == true,
     'transitLegendRendered': transitLegendRendered,
@@ -178,6 +236,10 @@ Future<String> _inspect(String? command) async {
     'detailName': detail?.result.name,
     'calloutName': calloutName,
     'categoryListLabel': categoryList?.activeCategory?.label,
+    'leftFabStackingTested': leftFabStackingTested,
+    'leftFabCoveredByPoiList': leftFabCoveredByPoiList,
+    'leftFabTapHitsPoiList': leftFabTapHitsPoiList,
+    'leftFabTapHitsLeftFab': leftFabTapHitsLeftFab,
     'mapDiagnostics': mapDiagnostics,
   });
 }
