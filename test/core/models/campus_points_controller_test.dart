@@ -41,20 +41,6 @@ void main() {
     expect(requests['pointsOfInterest'], hasLength(1));
   });
 
-  test('switching while hidden waits for Show on map and preserves the preference', () async {
-    points.results['pointsOfInterest'] = ['landmark'];
-    await points.setEnabled(true);
-    await points.setShowOnMap(false);
-    await points.select('studentResidentPoints');
-    expect(points.enabled, isTrue);
-    expect(points.showOnMap, isFalse);
-    expect(requests, isEmpty);
-    final showing = points.setShowOnMap(true);
-    requests['studentResidentPoints']!.single.complete(['residence']);
-    await showing;
-    expect(points.selectedResults, ['residence']);
-  });
-
   test('out-of-order results and errors cannot overwrite the latest category', () async {
     final old = points.setEnabled(true);
     final current = points.select('academicPoints');
@@ -93,17 +79,6 @@ void main() {
     expect(points.selectedKey, 'pointsOfInterest');
   });
 
-  test('hiding during loading caches results without restoring visibility', () async {
-    final pending = points.setEnabled(true);
-    await points.setShowOnMap(false);
-    requests['pointsOfInterest']!.single.complete(['landmark']);
-    await pending;
-    expect(points.showsPoints, isFalse);
-    await points.setShowOnMap(true);
-    expect(points.selectedResults, ['landmark']);
-    expect(requests['pointsOfInterest'], hasLength(1));
-  });
-
   test('empty success remains loaded, while failure is explicitly retryable', () async {
     final empty = points.setEnabled(true);
     requests['pointsOfInterest']!.single.complete([]);
@@ -128,10 +103,8 @@ void main() {
   test('runtime controls choose the first remaining category or disable all points', () async {
     points.results['pointsOfInterest'] = ['landmark'];
     await points.setEnabled(true);
-    await points.setShowOnMap(false);
     points.configure(['studentResidentPoints', 'usefulPoints']);
     expect(points.selectedKey, 'usefulPoints');
-    expect(points.showOnMap, isFalse);
     expect(points.results, isEmpty);
     points.configure([]);
     expect(points.enabled, isFalse);
@@ -150,16 +123,6 @@ void main() {
     expect(points.loading, isFalse);
   });
 
-  test('restored hidden choice does not load on resume', () async {
-    points.restore(enabled: true, showOnMap: false, selectedKey: 'academicPoints');
-    points.suspend();
-    await points.resume();
-    expect(points.enabled, isTrue);
-    expect(points.selectedKey, 'academicPoints');
-    expect(points.showOnMap, isFalse);
-    expect(requests, isEmpty);
-  });
-
   test('suspend rejects unfinished work and resume restarts it once', () async {
     final old = points.setEnabled(true);
     points.suspend();
@@ -176,12 +139,11 @@ void main() {
   });
 
   test('configuration normalizes restored unavailable selection even with unchanged controls', () {
-    points.restore(enabled: true, showOnMap: false, selectedKey: 'removedCategory');
+    points.restore(enabled: true, selectedKey: 'removedCategory');
     points.configure(CampusPointsController.categoryKeys);
     expect(points.selectedKey, 'pointsOfInterest');
-    expect(points.showOnMap, isFalse);
     points.configure([]);
-    points.restore(enabled: true, showOnMap: true, selectedKey: 'academicPoints');
+    points.restore(enabled: true, selectedKey: 'academicPoints');
     points.configure([]);
     expect(points.enabled, isFalse);
     expect(points.selectedKey, isNull);
@@ -190,7 +152,6 @@ void main() {
   test('legacy multiple layers restore one category, and explicit disable overrides legacy visibility', () {
     points.restore(
       enabled: null,
-      showOnMap: true,
       selectedKey: 'academicPoints',
       legacyVisibleLayers: ['pointsOfInterest', 'academicPoints'],
     );
@@ -200,12 +161,7 @@ void main() {
     });
     points.configure(CampusPointsController.categoryKeys);
     expect(points.displayedResults(), ['library']);
-    points.restore(
-      enabled: false,
-      showOnMap: true,
-      selectedKey: 'academicPoints',
-      legacyVisibleLayers: ['academicPoints'],
-    );
+    points.restore(enabled: false, selectedKey: 'academicPoints', legacyVisibleLayers: ['academicPoints']);
     expect(points.enabled, isFalse);
     expect(points.displayedResults(), isEmpty);
   });
@@ -219,10 +175,7 @@ void main() {
     expect(points.displayedResults(), hasLength(250));
     expect(points.selectedResults, hasLength(500));
     expect(points.displayedResults(suppressed: true), isEmpty);
-    await points.setShowOnMap(false);
-    expect(points.displayedResults(), isEmpty);
     await points.select('academicPoints');
-    await points.setShowOnMap(true);
     expect(points.displayedResults(), ['library']);
   });
 

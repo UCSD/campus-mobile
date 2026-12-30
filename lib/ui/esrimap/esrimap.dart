@@ -30,6 +30,7 @@ import 'package:campus_mobile_experimental/core/utils/esri_map_feature_flags.dar
 import 'package:campus_mobile_experimental/core/utils/launch_diagnostics.dart';
 import 'package:campus_mobile_experimental/core/utils/esri_map_selection.dart';
 import 'package:campus_mobile_experimental/core/utils/esri_transit_symbols.dart';
+import 'package:campus_mobile_experimental/ui/common/app_snack_bar.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_ai_search_sheet.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_category_list_panel.dart';
 import 'package:campus_mobile_experimental/ui/esrimap/esri_map_widgets/esrimap_campus_points_panel.dart';
@@ -1033,7 +1034,6 @@ class _EsriMapSession {
   final mapPointResults = <String, List<MapSearchResult>>{};
   String? activeMapPointLayer;
   bool? campusPointsEnabled;
-  bool campusPointsShowOnMap = true;
   String? selectedMapPointLayer;
   bool showPoiSheet = false;
   bool mapPointsSuppressed = false;
@@ -1372,7 +1372,6 @@ class _EsriMapState extends State<_EsriMapScreen>
     _campusPoints.restore(
       enabled: session.campusPointsEnabled,
       legacyVisibleLayers: session.visibleLayers,
-      showOnMap: session.campusPointsShowOnMap,
       selectedKey: session.activeMapPointLayer,
     );
     _campusPoints.addListener(_onCampusPointsChanged);
@@ -2108,7 +2107,6 @@ class _EsriMapState extends State<_EsriMapScreen>
       ..addAll(_mapPointResults);
     session.activeMapPointLayer = _activeMapPointLayerKey;
     session.campusPointsEnabled = _campusPoints.enabled;
-    session.campusPointsShowOnMap = _campusPoints.showOnMap;
     session.selectedMapPointLayer = _selectedMapPointLayerKey;
     session.showPoiSheet = _showPoiSheet;
     session.mapPointsSuppressed = _mapPointsSuppressed;
@@ -2379,12 +2377,19 @@ class _EsriMapState extends State<_EsriMapScreen>
   void _toggleCampusPoints() {
     if (!canPerformMapActions || _campusPointEntries.isEmpty) return;
     final enable = !_campusPoints.enabled;
+    if (enable) _showCampusPointsHint(_activeMapPointLayerKey);
     setState(() {
       _showMapPointLayerPanel = enable;
       _showTransitLegendPanel = false;
       if (enable) _showLayersPanel = false;
     });
     unawaited(_campusPoints.setEnabled(enable));
+  }
+
+  void _showCampusPointsHint(String? key) {
+    final hint = _config?.layers[key]?.hint?.trim();
+    if (hint == null || hint.isEmpty) return;
+    AppSnackBar.show(context, hint);
   }
 
   void _toggleTransitRoute(String routeName, bool isVisible) {
@@ -3464,6 +3469,16 @@ class _EsriMapState extends State<_EsriMapScreen>
     });
   }
 
+  void _openCampusPointsList() {
+    performMapAction(() {
+      setState(() {
+        _showCategoryList = false;
+        _showMapPointLayerPanel = false;
+        _showPoiSheet = true;
+      });
+    });
+  }
+
   void _selectResultFromPoiList(MapSearchResult result) {
     if (!canPerformMapActions) return;
     final layerKey = _activeMapPointLayerKey;
@@ -4391,16 +4406,15 @@ class _EsriMapState extends State<_EsriMapScreen>
     key: const Key('esri_campus_points_selector'),
     entries: entries,
     selectedKey: _activeMapPointLayerKey,
-    showOnMap: _campusPoints.showOnMap,
     loading: _campusPoints.loading,
     error: _campusPoints.error != null,
     empty: _campusPoints.hasLoaded && _poiResults.isEmpty,
     onSelected: (key) => performMapAction(() {
       if (key == _activeMapPointLayerKey) return;
+      _showCampusPointsHint(key);
       setState(() => _showPoiSheet = false);
       unawaited(_campusPoints.select(key));
     }),
-    onShowChanged: (value) => performMapAction(() => unawaited(_campusPoints.setShowOnMap(value))),
     onRetry: () => performMapAction(() => unawaited(_campusPoints.ensureLoaded(retry: true))),
     onClose: () => performMapAction(() => setState(() => _showMapPointLayerPanel = false)),
   );
@@ -4440,6 +4454,8 @@ class _EsriMapState extends State<_EsriMapScreen>
         !_showSuggestions &&
         !_showResults;
     final isBottomChromeVisible = isFabVisible && !shouldShowPoiListPanel;
+    final canOpenCampusPointsList =
+        actionsEnabled && !_mapPointsSuppressed && !_showRouteFields && _poiResults.isNotEmpty;
     final isLayersPanelVisible = actionsEnabled && _showLayersPanel && _config != null;
     final isSearchEnabledAndDefault = FeatureFlags.MAP_SEARCH_ENABLED && isDefaultScene && _startupError == null;
     final visibleMapPointResults = _campusPoints.displayedResults(
@@ -4626,6 +4642,45 @@ class _EsriMapState extends State<_EsriMapScreen>
                       ),
                     );
                   },
+                ),
+
+              // Left-side FAB stays behind search and slide-over panels, matching the right FAB.
+              if ((hasTransitLayer || hasCampusPoints) && isFabVisible && _sceneMode == 'default')
+                Positioned(
+                  key: const Key('esri_left_fab_cluster'),
+                  top: MediaQuery.of(context).padding.top + 68,
+                  left: 16,
+                  child: Semantics(
+                    sortKey: const OrdinalSortKey(9.0),
+                    child: buildEsriMapControls(
+                      enabled: actionsEnabled,
+                      child: EsriMapLeftFabCluster(
+                        isDark: isDark,
+                        isTransitPanelOpen: _showTransitLegendPanel,
+                        isMapPointsPanelOpen: _showMapPointLayerPanel,
+                        onTransitPressed: hasTransitLayer
+                            ? () => performMapAction(() {
+                                setState(() {
+                                  _showLayersPanel = false;
+                                  _showMapPointLayerPanel = false;
+                                  _showTransitLegendPanel = !_showTransitLegendPanel;
+                                });
+                                if (_showTransitLegendPanel && _layerVisible['tritonTransit'] == true) {
+                                  unawaited(_fetchTransitLegendInfos(_layerInstances['tritonTransit'] ?? []));
+                                }
+                              })
+                            : null,
+                        onMapPointsPressed: hasCampusPoints
+                            ? () => performMapAction(() {
+                                setState(() {
+                                  _showTransitLegendPanel = false;
+                                  _showMapPointLayerPanel = !_showMapPointLayerPanel;
+                                });
+                              })
+                            : null,
+                      ),
+                    ),
+                  ),
                 ),
 
               // Floating top search bar & suggestion panel
@@ -4911,44 +4966,8 @@ class _EsriMapState extends State<_EsriMapScreen>
                   ),
                 ),
 
-              // Left-side FAB cluster and panels
+              // Left-side panels stay above search and list surfaces.
               if ((hasTransitLayer || hasCampusPoints) && isFabVisible && _sceneMode == 'default') ...[
-                Positioned(
-                  key: const Key('esri_left_fab_cluster'),
-                  top: MediaQuery.of(context).padding.top + 68,
-                  left: 16,
-                  child: Semantics(
-                    sortKey: const OrdinalSortKey(9.0),
-                    child: buildEsriMapControls(
-                      enabled: actionsEnabled,
-                      child: EsriMapLeftFabCluster(
-                        isDark: isDark,
-                        isTransitPanelOpen: _showTransitLegendPanel,
-                        isMapPointsPanelOpen: _showMapPointLayerPanel,
-                        onTransitPressed: hasTransitLayer
-                            ? () => performMapAction(() {
-                                setState(() {
-                                  _showLayersPanel = false;
-                                  _showMapPointLayerPanel = false;
-                                  _showTransitLegendPanel = !_showTransitLegendPanel;
-                                });
-                                if (_showTransitLegendPanel && _layerVisible['tritonTransit'] == true) {
-                                  unawaited(_fetchTransitLegendInfos(_layerInstances['tritonTransit'] ?? []));
-                                }
-                              })
-                            : null,
-                        onMapPointsPressed: hasCampusPoints
-                            ? () => performMapAction(() {
-                                setState(() {
-                                  _showTransitLegendPanel = false;
-                                  _showMapPointLayerPanel = !_showMapPointLayerPanel;
-                                });
-                              })
-                            : null,
-                      ),
-                    ),
-                  ),
-                ),
                 if (hasTransitLayer && _showTransitLegendPanel)
                   Positioned(
                     key: const Key('esri_transit_panel'),
@@ -4991,9 +5010,9 @@ class _EsriMapState extends State<_EsriMapScreen>
                 positionCampusPointsChip(
                   viewport: constraints.biggest,
                   entry: _activeMapPointEntry!,
-                  hidden: !_campusPoints.showOnMap,
                   suppressed: _mapPointsSuppressed,
                   textScale: MediaQuery.textScalerOf(context).scale(10) / 10,
+                  onTap: canOpenCampusPointsList ? _openCampusPointsList : null,
                 ),
 
               buildEsriMapControls(

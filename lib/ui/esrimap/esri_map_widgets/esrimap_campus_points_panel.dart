@@ -30,9 +30,7 @@ class EsriCampusPointsPanel extends StatelessWidget {
     super.key,
     required this.entries,
     required this.selectedKey,
-    required this.showOnMap,
     required this.onSelected,
-    required this.onShowChanged,
     required this.onClose,
     required this.onRetry,
     this.loading = false,
@@ -42,12 +40,10 @@ class EsriCampusPointsPanel extends StatelessWidget {
 
   final List<MapEntry<String, LayerEntry>> entries;
   final String? selectedKey;
-  final bool showOnMap;
   final bool loading;
   final bool error;
   final bool empty;
   final ValueChanged<String> onSelected;
-  final ValueChanged<bool> onShowChanged;
   final VoidCallback onClose;
   final VoidCallback onRetry;
 
@@ -62,7 +58,7 @@ class EsriCampusPointsPanel extends StatelessWidget {
       width: 240,
       child: Card(
         margin: EdgeInsets.zero,
-        color: theme.scaffoldBackgroundColor,
+        color: theme.scaffoldBackgroundColor.withValues(alpha: 0.9),
         elevation: 4,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
@@ -98,22 +94,6 @@ class EsriCampusPointsPanel extends StatelessWidget {
                     ],
                   ),
                 ),
-                SwitchListTile(
-                  contentPadding: const EdgeInsets.only(left: 6),
-                  dense: true,
-                  visualDensity: VisualDensity.compact,
-                  title: Text(
-                    'Show on map',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: foreground),
-                  ),
-                  activeThumbColor: accent,
-                  activeTrackColor: accent.withValues(alpha: 0.35),
-                  inactiveThumbColor: isDark ? Colors.grey[400] : Colors.grey[600],
-                  inactiveTrackColor: isDark ? Colors.white24 : Colors.black12,
-                  value: showOnMap,
-                  onChanged: onShowChanged,
-                ),
-                Divider(height: 8, color: isDark ? Colors.white12 : Colors.black12),
                 ListTileTheme(
                   data: theme.listTileTheme.copyWith(horizontalTitleGap: 8, minLeadingWidth: 22, minVerticalPadding: 2),
                   child: RadioGroup<String>(
@@ -200,13 +180,6 @@ class EsriCampusPointsPanel extends StatelessWidget {
                     padding: const EdgeInsets.all(8),
                     child: Semantics(liveRegion: true, child: Text('No points found', style: TextStyle(fontSize: 12))),
                   ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
-                  child: Text(
-                    'One point layer at a time',
-                    style: TextStyle(fontSize: 10.5, height: 1.25, color: secondary),
-                  ),
-                ),
               ],
             ),
           ),
@@ -217,43 +190,46 @@ class EsriCampusPointsPanel extends StatelessWidget {
 }
 
 class EsriCampusPointsChip extends StatelessWidget {
-  const EsriCampusPointsChip({super.key, required this.entry, required this.hidden, this.suppressed = false});
+  const EsriCampusPointsChip({super.key, required this.entry, this.suppressed = false, this.onTap});
   final LayerEntry entry;
-  final bool hidden;
   final bool suppressed;
+  final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    liveRegion: true,
-    child: Material(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      elevation: 3,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: colorFromHex(entry.color)),
-            ),
-            const SizedBox(width: 7),
-            Flexible(
-              child: Text(
-                '${entry.label}${hidden
-                    ? ' · Hidden'
-                    : suppressed
-                    ? ' · Hidden during search'
-                    : ''}',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87,
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).scaffoldBackgroundColor,
+    elevation: 3,
+    borderRadius: BorderRadius.circular(8),
+    child: Semantics(
+      liveRegion: true,
+      button: onTap != null,
+      onTap: onTap,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        excludeFromSemantics: true,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: colorFromHex(entry.color)),
+              ),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Text(
+                  '${entry.label}${suppressed ? ' · Hidden during search' : ''}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),
@@ -263,9 +239,9 @@ class EsriCampusPointsChip extends StatelessWidget {
 Widget positionCampusPointsChip({
   required Size viewport,
   required LayerEntry entry,
-  required bool hidden,
   required bool suppressed,
   double textScale = 1,
+  VoidCallback? onTap,
 }) => Positioned(
   key: const Key('esri_campus_points_chip'),
   left: 12,
@@ -273,6 +249,6 @@ Widget positionCampusPointsChip({
   child: ConstrainedBox(
     // Reserve the scale bar's 100px ruler, padding, and a gap between surfaces.
     constraints: BoxConstraints(maxWidth: math.max(0, viewport.width - math.max(108, 70 * textScale + 8) - 36)),
-    child: EsriCampusPointsChip(entry: entry, hidden: hidden, suppressed: suppressed),
+    child: EsriCampusPointsChip(entry: entry, suppressed: suppressed, onTap: onTap),
   ),
 );

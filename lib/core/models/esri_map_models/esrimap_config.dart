@@ -146,7 +146,7 @@ class LayerEntry {
   /// Optional data source for a map-point detail layer.
   final MapPointSource? dataSource;
 
-  /// Optional snackbar copy shown when this map-point detail opens with results.
+  /// Optional snackbar copy shown when this map-point detail is selected.
   final String? hint;
 
   /// Constructs a [LayerEntry] instance.

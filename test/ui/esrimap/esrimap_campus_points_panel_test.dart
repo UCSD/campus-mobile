@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show SemanticsAction;
 import 'package:campus_mobile_experimental/app_styles.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/campus_points_controller.dart';
 import 'package:campus_mobile_experimental/core/models/esri_map_models/esrimap_basemaps.dart';
@@ -43,20 +44,16 @@ Widget layers({
 
 Widget panel({
   String selected = 'pointsOfInterest',
-  bool show = true,
   bool loading = false,
   bool error = false,
   bool empty = false,
   ValueChanged<String>? onSelected,
-  ValueChanged<bool>? onShow,
   VoidCallback? onClose,
   VoidCallback? onRetry,
 }) => EsriCampusPointsPanel(
   entries: availableCampusPointEntries(configuration(), const EsriMapRuntimeControls()),
   selectedKey: selected,
-  showOnMap: show,
   onSelected: onSelected ?? (_) {},
-  onShowChanged: onShow ?? (_) {},
   onClose: onClose ?? () {},
   onRetry: onRetry ?? () {},
   loading: loading,
@@ -104,9 +101,11 @@ void main() {
       final labels = ['Points of Interest', 'Useful Points', 'Academic Points', 'Student Resident Points'];
       final positions = labels.map((label) => tester.getTopLeft(find.text(label)).dx).toList();
       expect(positions.every((x) => x == positions.first), isTrue);
-      for (final label in ['Campus Points', 'Show on map', ...labels]) {
+      for (final label in ['Campus Points', ...labels]) {
         expect(tester.widget<Text>(find.text(label)).style!.color, foreground);
       }
+      expect(find.text('Show on map'), findsNothing);
+      expect(find.text('One point layer at a time'), findsNothing);
       expect(tester.getSize(find.byType(EsriCampusPointsPanel)).width, 240);
       expect(tester.getSize(find.byType(EsriCampusPointsPanel)).height, lessThanOrEqualTo(275));
       final radio = tester.widget<RadioListTile<String>>(find.byKey(const ValueKey('campus_points_pointsOfInterest')));
@@ -185,10 +184,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('radio choices switch one category without closing and visibility is independent', (tester) async {
+  testWidgets('radio choices switch one category without closing', (tester) async {
     final semantics = tester.ensureSemantics();
     var selected = 'pointsOfInterest';
-    var show = true;
     var closes = 0;
     await tester.pumpWidget(
       MaterialApp(
@@ -197,9 +195,7 @@ void main() {
             child: StatefulBuilder(
               builder: (context, setState) => panel(
                 selected: selected,
-                show: show,
                 onSelected: (key) => setState(() => selected = key),
-                onShow: (value) => setState(() => show = value),
                 onClose: () => closes++,
               ),
             ),
@@ -223,10 +219,6 @@ void main() {
           .value,
       'academicPoints',
     );
-    await tester.tap(find.text('Show on map'));
-    await tester.pump();
-    expect(show, isFalse);
-    expect(selected, 'academicPoints');
     expect(find.bySemanticsLabel('Academic Points'), findsWidgets);
     for (final icon in tester.widgetList<Icon>(
       find.descendant(of: find.byType(CircleAvatar), matching: find.byType(Icon)),
@@ -312,30 +304,54 @@ void main() {
           await tester.ensureVisible(find.text('Student Resident Points'));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          expect(tester.widget<Card>(find.byType(Card)).color!.a, 1);
+          expect(tester.widget<Card>(find.byType(Card)).color!.a, closeTo(0.9, 0.01));
         }
       }
     }
   });
 
-  testWidgets('hidden chip and floating Campus Points control remain available', (tester) async {
+  testWidgets('campus points chip exposes button semantics and tap callback', (tester) async {
     var taps = 0;
+    final semantics = tester.ensureSemantics();
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Column(
             children: [
               EsriMapLeftFabCluster(isDark: false, isTransitPanelOpen: false, onMapPointsPressed: () => taps++),
-              EsriCampusPointsChip(entry: configuration().layers['academicPoints']!, hidden: true),
+              EsriCampusPointsChip(
+                entry: configuration().layers['academicPoints']!,
+                suppressed: true,
+                onTap: () => taps++,
+              ),
             ],
           ),
         ),
       ),
     );
-    expect(find.text('Academic Points · Hidden'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Campus Points'));
+    expect(find.text('Academic Points · Hidden during search'), findsOneWidget);
+    final chipSemantics = tester
+        .getSemantics(find.bySemanticsLabel('Academic Points \u00b7 Hidden during search'))
+        .getSemanticsData();
+    expect(chipSemantics.flagsCollection.isButton, isTrue);
+    expect(chipSemantics.hasAction(SemanticsAction.tap), isTrue);
+    await tester.tap(find.text('Academic Points · Hidden during search'));
     expect(taps, 1);
+    await tester.tap(find.bySemanticsLabel('Campus Points'));
+    expect(taps, 2);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: EsriCampusPointsChip(entry: configuration().layers['academicPoints']!, suppressed: true)),
+      ),
+    );
+    final disabledSemantics = tester
+        .getSemantics(find.bySemanticsLabel('Academic Points \u00b7 Hidden during search'))
+        .getSemanticsData();
+    expect(disabledSemantics.flagsCollection.isButton, isFalse);
+    expect(disabledSemantics.hasAction(SemanticsAction.tap), isFalse);
     expect(tester.takeException(), isNull);
+    semantics.dispose();
   });
 
   testWidgets('long category chip and scale bar do not overlap on small phones or with large text', (tester) async {
@@ -353,7 +369,6 @@ void main() {
                     positionCampusPointsChip(
                       viewport: const Size(320, 568),
                       entry: configuration().layers['studentResidentPoints']!,
-                      hidden: true,
                       suppressed: false,
                       textScale: textScale,
                     ),
